@@ -1,0 +1,19 @@
+fn classify(i64 value) -> i64 {
+    switch (value) {
+        case 0:
+        case 1:
+            return 100
+        case 2:
+            value = value + 10
+        default:
+            return value
+    }
+}
+
+fn main() -> i32 {
+    __writeln(classify(0))
+    __writeln(classify(1))
+    __writeln(classify(2))
+    __writeln(classify(7))
+    return 0
+}

@@ -191,7 +191,7 @@ Value invoke_extern(const std::shared_ptr<ExternTarget>& target, const std::vect
         return string_value(text ? text : "");
     }
     if (target->return_kind == 'b') {
-        return int_number(static_cast<unsigned char>(result));
+        return bool_value(result != 0);
     }
     return int_number(result);
 }

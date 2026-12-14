@@ -1,0 +1,15 @@
+fn twice(i64 value) -> i64 { return value * 2 }
+
+fn main() -> i32 {
+    i64[] values = __new_array(3)
+    values[0] = 4
+    values[1] = 6
+    values[2] = 8
+    __writeln(values[0] + values[1] + values[2])
+    values[-1] = 10
+    __writeln(values[2])
+    __writeln(twice(values[0]))
+    i64 missing = values[10]
+    __writeln(missing + 1)
+    return 0
+}

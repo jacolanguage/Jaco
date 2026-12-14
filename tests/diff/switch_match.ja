@@ -1,0 +1,15 @@
+fn main() -> i32 {
+    i64 x = 2
+    switch (x) {
+        case 1: __writeln("one") break
+        case 2: __writeln("two")
+        case 3: __writeln("three") break
+        default: __writeln("other")
+    }
+    match (x) {
+        0 => __writeln("zero")
+        1..5 => __writeln("small")
+        _ => __writeln("big")
+    }
+    return 0
+}

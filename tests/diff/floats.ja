@@ -1,0 +1,11 @@
+fn main() -> i32 {
+    f64 a = 2.5
+    f64 b = 4.0
+    __writeln(a * b + 1.0)
+    __writeln(a / b)
+    __writeln(a - b)
+    __writeln(a < b)
+    __writeln(a > b)
+    __writeln(2.5 == 2.5)
+    return 0
+}

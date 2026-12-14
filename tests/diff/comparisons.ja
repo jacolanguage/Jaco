@@ -1,0 +1,10 @@
+fn main() -> i32 {
+    __writeln(3 == 3)
+    __writeln(3 != 3)
+    __writeln(3 < 4)
+    __writeln(3 <= 3)
+    __writeln(4 > 3)
+    __writeln(3 >= 4)
+    __writeln(-1 < 0)
+    return 0
+}

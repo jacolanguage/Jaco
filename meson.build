@@ -45,6 +45,13 @@ if Python.found()
     timeout: 300)
 endif
 
+Clang = find_program('clang', required: false)
+if Python.found() and Clang.found()
+  test('jaco-differential', Python,
+    args: [files('tests/differential.py'), JacoExecutable],
+    timeout: 900)
+endif
+
 EmbedTest = executable('embed_test', 'tests/embed_test.cpp',
   include_directories: JacoInclude,
   link_with: JacoRuntime)

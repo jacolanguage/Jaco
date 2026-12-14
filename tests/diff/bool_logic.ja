@@ -1,0 +1,11 @@
+fn main() -> i32 {
+    bool a = true
+    bool b = false
+    __writeln(a)
+    __writeln(b)
+    __writeln(!a)
+    __writeln(a && b)
+    __writeln(a || b)
+    __writeln(!(a && b))
+    return 0
+}

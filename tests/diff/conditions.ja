@@ -1,0 +1,11 @@
+fn main() -> i32 {
+    if ("") { __writeln("empty is true") } else { __writeln("empty is false") }
+    if ("x") { __writeln("x is true") }
+    if (0.0) { __writeln("zero float is true") } else { __writeln("zero float is false") }
+    if (0.5) { __writeln("half is true") }
+    if (null) { __writeln("null is true") } else { __writeln("null is false") }
+    i64 count = 0
+    while (count < 3) { count++ }
+    __writeln(count)
+    return 0
+}

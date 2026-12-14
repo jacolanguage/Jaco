@@ -1,0 +1,10 @@
+fn scale(i64 value, i64 factor = 2) -> i64 { return value * factor }
+fn offset(i64 a, i64 b = a + 1) -> i64 { return a + b }
+
+fn main() -> i32 {
+    __writeln(scale(5))
+    __writeln(scale(5, 3))
+    __writeln(offset(10))
+    __writeln(offset(10, 100))
+    return 0
+}

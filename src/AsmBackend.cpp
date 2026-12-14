@@ -48,11 +48,12 @@ std::string resolve_existing(const std::string& relative) {
     return "";
 }
 
-enum class SlotKind { None, Function, String, Float };
+enum class SlotKind { None, Function, String, Float, Bool, Null };
 
 struct SlotMeta {
     SlotKind kind_value = SlotKind::None;
     std::string text;
+    bool unsigned_value = false;
 };
 
 class NativeEmitter {
@@ -64,6 +65,7 @@ private:
     std::map<std::string, int> function_indices;
     std::map<std::string, std::string> extern_symbols;
     std::map<std::string, char> extern_returns;
+    std::map<std::string, std::string> extern_params;
     std::vector<std::string> link_libraries;
     std::vector<std::string> runtime_libraries;
     std::set<int> compiled_functions;
@@ -142,6 +144,7 @@ bool NativeEmitter::emit(const Chunk& program_value, std::string& output_text, s
         extern_symbols[name] = symbol;
         size_t colon = signature.find(':');
         extern_returns[name] = colon == std::string::npos ? 'v' : signature[colon + 1];
+        extern_params[name] = colon == std::string::npos ? std::string() : signature.substr(0, colon);
         std::string resolved_runtime = resolve_existing(library);
         runtime_libraries.push_back(resolved_runtime.empty() ? library : resolved_runtime);
         if (!import_library.empty()) {
@@ -227,13 +230,21 @@ bool NativeEmitter::compile_function(int proto_index, std::string& error_text) {
         error_text = "native backend: at most 4 parameters are supported (" + proto.name + ")";
         return false;
     }
+    if (proto.name == "main" && proto.params.size() >= 2) {
+        error_text = "native backend: main with an argument vector is not supported";
+        return false;
+    }
     const int locals_count = static_cast<int>(proto.locals.size());
 
     std::ostringstream body;
     int eval_depth = 0;
     int max_depth = 1;
     std::vector<SlotMeta> meta(512);
-    std::vector<bool> slot_float(static_cast<size_t>(locals_count), false);
+    std::vector<SlotMeta> slot_meta(static_cast<size_t>(locals_count));
+    std::map<size_t, int> target_depth;
+    std::map<size_t, std::vector<SlotMeta>> target_meta;
+    std::map<size_t, int> passed_depth;
+    bool reachable = true;
 
     auto emit = [&body](const std::string& line) { body << "    " << line << "\n"; };
     auto label = [proto_index](size_t pc) {
@@ -248,8 +259,169 @@ bool NativeEmitter::compile_function(int proto_index, std::string& error_text) {
         return false;
     };
 
+    // keep the simulated evaluation stack exact across jumps: every target must
+    // be reached with one stack depth (and one value shape), never two
+    auto record_target = [&](size_t target) {
+        if (!reachable) {
+            return true;
+        }
+        auto passed = passed_depth.find(target);
+        if (passed != passed_depth.end()) {
+            return passed->second == eval_depth;
+        }
+        auto found = target_depth.find(target);
+        if (found != target_depth.end()) {
+            if (found->second != eval_depth) {
+                return false;
+            }
+            std::vector<SlotMeta>& snapshot = target_meta[target];
+            for (int index = 0; index < eval_depth && index < static_cast<int>(snapshot.size()); index++) {
+                if (snapshot[static_cast<size_t>(index)].kind_value != meta[static_cast<size_t>(index)].kind_value) {
+                    snapshot[static_cast<size_t>(index)].kind_value = SlotKind::None;
+                }
+            }
+            return true;
+        }
+        target_depth[target] = eval_depth;
+        target_meta[target].assign(meta.begin(), meta.begin() + eval_depth);
+        return true;
+    };
+
+    auto load_double = [&](int depth, const std::string& xmm) {
+        SlotKind kind = meta[static_cast<size_t>(depth)].kind_value;
+        if (kind == SlotKind::Float) {
+            emit("movq " + temp_address(depth) + ", " + xmm);
+        } else if (kind == SlotKind::Null) {
+            emit("xorpd " + xmm + ", " + xmm);
+        } else {
+            emit("movq " + temp_address(depth) + ", %rax");
+            emit("cvtsi2sdq %rax, " + xmm);
+        }
+    };
+
+    auto load_int = [&](int depth, const std::string& reg) {
+        if (meta[static_cast<size_t>(depth)].kind_value == SlotKind::Float) {
+            emit("movq " + temp_address(depth) + ", %xmm0");
+            emit("cvttsd2si %xmm0, " + reg);
+        } else {
+            emit("movq " + temp_address(depth) + ", " + reg);
+        }
+    };
+
+    // vm truthiness: null/false/0/0.0/"" are false, NaN is true
+    auto emit_condition_jump = [&](bool jump_if_true, size_t target) {
+        SlotMeta& condition = meta[static_cast<size_t>(eval_depth)];
+        std::string target_label = label(target);
+        switch (condition.kind_value) {
+            case SlotKind::String:
+                emit("movq " + temp_address(eval_depth) + ", %rax");
+                emit("cmpb $0, (%rax)");
+                emit((jump_if_true ? "jne " : "je ") + target_label);
+                break;
+            case SlotKind::Float: {
+                std::string skip = new_label("cond");
+                emit("movq " + temp_address(eval_depth) + ", %xmm0");
+                emit("xorpd %xmm1, %xmm1");
+                emit("ucomisd %xmm1, %xmm0");
+                if (jump_if_true) {
+                    emit("jp " + target_label);
+                    emit("jne " + target_label);
+                } else {
+                    emit("jp " + skip);
+                    emit("je " + target_label);
+                    body << skip << ":\n";
+                }
+                break;
+            }
+            case SlotKind::Null:
+                if (!jump_if_true) {
+                    emit("jmp " + target_label);
+                }
+                break;
+            case SlotKind::Function:
+                return fail("cannot branch on a function value");
+            default:
+                emit("movq " + temp_address(eval_depth) + ", %rax");
+                emit("testq %rax, %rax");
+                emit((jump_if_true ? "jne " : "je ") + target_label);
+                break;
+        }
+        return true;
+    };
+
+    auto emit_print = [&](const SlotMeta& argument, bool newline) {
+        std::string suffix = newline ? "\n" : "";
+        switch (argument.kind_value) {
+            case SlotKind::String: {
+                std::string format = intern_string("%s" + suffix);
+                emit("leaq " + format + "(%rip), %rcx");
+                emit("movq " + temp_address(eval_depth - 1) + ", %rdx");
+                emit("xorl %eax, %eax");
+                emit("call printf");
+                break;
+            }
+            case SlotKind::Float: {
+                std::string format = intern_string("%.15g" + suffix);
+                emit("leaq " + format + "(%rip), %rcx");
+                emit("movq " + temp_address(eval_depth - 1) + ", %xmm0");
+                emit("movq %xmm0, %rdx");
+                emit("movl $1, %eax");
+                emit("call printf");
+                break;
+            }
+            case SlotKind::Bool: {
+                std::string true_label = intern_string("true" + suffix);
+                std::string false_label = intern_string("false" + suffix);
+                std::string print_label = new_label("boolprint");
+                std::string false_branch = new_label("boolfalse");
+                emit("movq " + temp_address(eval_depth - 1) + ", %rax");
+                emit("testq %rax, %rax");
+                emit("je " + false_branch);
+                emit("leaq " + true_label + "(%rip), %rcx");
+                emit("jmp " + print_label);
+                body << false_branch << ":\n";
+                emit("leaq " + false_label + "(%rip), %rcx");
+                body << print_label << ":\n";
+                emit("xorl %eax, %eax");
+                emit("call printf");
+                break;
+            }
+            case SlotKind::Null: {
+                std::string text = intern_string("null" + suffix);
+                emit("leaq " + text + "(%rip), %rcx");
+                emit("xorl %eax, %eax");
+                emit("call printf");
+                break;
+            }
+            case SlotKind::Function:
+                return fail("cannot print a function value");
+            default: {
+                std::string format = intern_string((argument.unsigned_value ? "%llu" : "%lld") + suffix);
+                emit("leaq " + format + "(%rip), %rcx");
+                emit("movq " + temp_address(eval_depth - 1) + ", %rdx");
+                emit("xorl %eax, %eax");
+                emit("call printf");
+                break;
+            }
+        }
+        return true;
+    };
+
     for (size_t pc = 0; pc < proto.code.size(); pc++) {
         const Instruction& inst = proto.code[pc];
+        auto recorded = target_depth.find(pc);
+        if (recorded != target_depth.end()) {
+            if (reachable && recorded->second != eval_depth) {
+                return fail("inconsistent stack depth at a jump target");
+            }
+            eval_depth = recorded->second;
+            std::vector<SlotMeta>& snapshot = target_meta[pc];
+            for (int index = 0; index < eval_depth && index < static_cast<int>(snapshot.size()); index++) {
+                meta[static_cast<size_t>(index)] = snapshot[static_cast<size_t>(index)];
+            }
+            reachable = true;
+        }
+        passed_depth[pc] = eval_depth;
         body << label(pc) << ":\n";
         switch (inst.op) {
             case OpCode::Constant: {
@@ -285,17 +457,23 @@ bool NativeEmitter::compile_function(int proto_index, std::string& error_text) {
                 }
                 break;
             }
-            case OpCode::Null:
-            case OpCode::False:
+            case OpCode::Null: {
                 emit("movq $0, " + temp_address(eval_depth));
-                meta[static_cast<size_t>(eval_depth)] = SlotMeta{};
+                SlotMeta m;
+                m.kind_value = SlotKind::Null;
+                meta[static_cast<size_t>(eval_depth)] = m;
                 eval_depth++;
                 break;
-            case OpCode::True:
-                emit("movq $1, " + temp_address(eval_depth));
-                meta[static_cast<size_t>(eval_depth)] = SlotMeta{};
+            }
+            case OpCode::False:
+            case OpCode::True: {
+                emit("movq $" + std::string(inst.op == OpCode::True ? "1" : "0") + ", " + temp_address(eval_depth));
+                SlotMeta m;
+                m.kind_value = SlotKind::Bool;
+                meta[static_cast<size_t>(eval_depth)] = m;
                 eval_depth++;
                 break;
+            }
             case OpCode::Pop:
                 eval_depth--;
                 break;
@@ -312,9 +490,8 @@ bool NativeEmitter::compile_function(int proto_index, std::string& error_text) {
                 emit("movq " + slot_address(inst.operand2) + ", %rax");
                 emit("movq %rax, " + temp_address(eval_depth));
                 SlotMeta local_meta;
-                if (inst.operand2 >= 0 && inst.operand2 < locals_count &&
-                    slot_float[static_cast<size_t>(inst.operand2)]) {
-                    local_meta.kind_value = SlotKind::Float;
+                if (inst.operand2 >= 0 && inst.operand2 < locals_count) {
+                    local_meta = slot_meta[static_cast<size_t>(inst.operand2)];
                 }
                 meta[static_cast<size_t>(eval_depth)] = local_meta;
                 eval_depth++;
@@ -324,13 +501,23 @@ bool NativeEmitter::compile_function(int proto_index, std::string& error_text) {
                 if (inst.operand != 0) {
                     return fail("closures are not supported");
                 }
-                if (meta[static_cast<size_t>(eval_depth - 1)].kind_value == SlotKind::Function) {
+                SlotKind incoming = meta[static_cast<size_t>(eval_depth - 1)].kind_value;
+                if (incoming == SlotKind::Function) {
                     return fail("function values cannot be stored in the native subset");
                 }
                 emit("movq " + temp_address(eval_depth - 1) + ", %rax");
                 if (inst.operand2 >= 0 && inst.operand2 < locals_count) {
-                    slot_float[static_cast<size_t>(inst.operand2)] =
-                        meta[static_cast<size_t>(eval_depth - 1)].kind_value == SlotKind::Float;
+                    SlotMeta& stored = slot_meta[static_cast<size_t>(inst.operand2)];
+                    const SlotMeta& stored_from = meta[static_cast<size_t>(eval_depth - 1)];
+                    if (stored.kind_value == SlotKind::None) {
+                        stored.kind_value = incoming;
+                        stored.unsigned_value = stored_from.unsigned_value;
+                    } else if (stored.kind_value != incoming) {
+                        stored.kind_value = SlotKind::None;
+                        stored.unsigned_value = false;
+                    } else if (stored.unsigned_value != stored_from.unsigned_value) {
+                        stored.unsigned_value = false;
+                    }
                 }
                 emit("movq %rax, " + slot_address(inst.operand2));
                 break;
@@ -358,23 +545,22 @@ bool NativeEmitter::compile_function(int proto_index, std::string& error_text) {
                                    : inst.op == OpCode::BitAnd ? "andq"
                                    : inst.op == OpCode::BitOr ? "orq" : "xorq";
                 eval_depth -= 2;
-                bool left_float = meta[static_cast<size_t>(eval_depth)].kind_value == SlotKind::Float;
-                bool right_float = meta[static_cast<size_t>(eval_depth + 1)].kind_value == SlotKind::Float;
-                if ((inst.op == OpCode::Add || inst.op == OpCode::Sub || inst.op == OpCode::Mul) &&
-                    (left_float || right_float)) {
-                    if (left_float) {
-                        emit("movq " + temp_address(eval_depth) + ", %xmm0");
-                    } else {
-                        emit("movq " + temp_address(eval_depth) + ", %rax");
-                        emit("cvtsi2sdq %rax, %xmm0");
-                    }
-                    if (right_float) {
-                        emit("movq " + temp_address(eval_depth + 1) + ", %xmm1");
-                    } else {
-                        emit("movq " + temp_address(eval_depth + 1) + ", %rax");
-                        emit("cvtsi2sdq %rax, %xmm1");
-                    }
-                    emit(std::string(inst.op == OpCode::Add ? "addsd" : inst.op == OpCode::Sub ? "subsd" : "mulsd") + " %xmm1, %xmm0");
+                SlotMeta left = meta[static_cast<size_t>(eval_depth)];
+                SlotMeta right = meta[static_cast<size_t>(eval_depth + 1)];
+                bool arithmetic_op = inst.op == OpCode::Add ||
+                                     inst.op == OpCode::Sub ||
+                                     inst.op == OpCode::Mul;
+                if (left.kind_value == SlotKind::String || right.kind_value == SlotKind::String) {
+                    return fail(arithmetic_op && inst.op == OpCode::Add
+                        ? "string concatenation is not supported"
+                        : "string arithmetic is not supported");
+                }
+                if (arithmetic_op &&
+                    (left.kind_value == SlotKind::Float || right.kind_value == SlotKind::Float)) {
+                    load_double(eval_depth, "%xmm0");
+                    load_double(eval_depth + 1, "%xmm1");
+                    emit(std::string(inst.op == OpCode::Add ? "addsd"
+                                     : inst.op == OpCode::Sub ? "subsd" : "mulsd") + " %xmm1, %xmm0");
                     emit("movq %xmm0, " + temp_address(eval_depth));
                     SlotMeta m;
                     m.kind_value = SlotKind::Float;
@@ -382,8 +568,15 @@ bool NativeEmitter::compile_function(int proto_index, std::string& error_text) {
                     eval_depth++;
                     break;
                 }
-                emit("movq " + temp_address(eval_depth) + ", %rax");
-                emit(op_text + " " + temp_address(eval_depth + 1) + ", %rax");
+                if (!arithmetic_op &&
+                    (left.kind_value == SlotKind::Float || right.kind_value == SlotKind::Float)) {
+                    load_int(eval_depth, "%rax");
+                    load_int(eval_depth + 1, "%rcx");
+                    emit(op_text + " %rcx, %rax");
+                } else {
+                    emit("movq " + temp_address(eval_depth) + ", %rax");
+                    emit(op_text + " " + temp_address(eval_depth + 1) + ", %rax");
+                }
                 emit("movq %rax, " + temp_address(eval_depth));
                 meta[static_cast<size_t>(eval_depth)] = SlotMeta{};
                 eval_depth++;
@@ -392,8 +585,12 @@ bool NativeEmitter::compile_function(int proto_index, std::string& error_text) {
             case OpCode::Shl:
             case OpCode::Shr: {
                 eval_depth -= 2;
-                emit("movq " + temp_address(eval_depth + 1) + ", %rcx");
-                emit("movq " + temp_address(eval_depth) + ", %rax");
+                if (meta[static_cast<size_t>(eval_depth)].kind_value == SlotKind::String ||
+                    meta[static_cast<size_t>(eval_depth + 1)].kind_value == SlotKind::String) {
+                    return fail("shifting a string is not supported");
+                }
+                load_int(eval_depth, "%rax");
+                load_int(eval_depth + 1, "%rcx");
                 emit(inst.op == OpCode::Shl ? "shlq %cl, %rax" : "sarq %cl, %rax");
                 emit("movq %rax, " + temp_address(eval_depth));
                 meta[static_cast<size_t>(eval_depth)] = SlotMeta{};
@@ -403,6 +600,32 @@ bool NativeEmitter::compile_function(int proto_index, std::string& error_text) {
             case OpCode::Div:
             case OpCode::Mod: {
                 eval_depth -= 2;
+                SlotMeta left = meta[static_cast<size_t>(eval_depth)];
+                SlotMeta right = meta[static_cast<size_t>(eval_depth + 1)];
+                if (left.kind_value == SlotKind::String || right.kind_value == SlotKind::String) {
+                    return fail("string division is not supported");
+                }
+                bool use_float = left.kind_value == SlotKind::Float ||
+                                 right.kind_value == SlotKind::Float ||
+                                 left.kind_value == SlotKind::Bool ||
+                                 right.kind_value == SlotKind::Bool ||
+                                 left.kind_value == SlotKind::Null ||
+                                 right.kind_value == SlotKind::Null;
+                if (use_float) {
+                    load_double(eval_depth, "%xmm0");
+                    load_double(eval_depth + 1, "%xmm1");
+                    if (inst.op == OpCode::Mod) {
+                        emit("call fmod");
+                    } else {
+                        emit("divsd %xmm1, %xmm0");
+                    }
+                    emit("movq %xmm0, " + temp_address(eval_depth));
+                    SlotMeta m;
+                    m.kind_value = SlotKind::Float;
+                    meta[static_cast<size_t>(eval_depth)] = m;
+                    eval_depth++;
+                    break;
+                }
                 std::string done = new_label("divdone");
                 std::string do_div = new_label("dodiv");
                 emit("movq " + temp_address(eval_depth + 1) + ", %rcx");
@@ -424,6 +647,9 @@ bool NativeEmitter::compile_function(int proto_index, std::string& error_text) {
                 break;
             }
             case OpCode::Neg:
+                if (meta[static_cast<size_t>(eval_depth - 1)].kind_value == SlotKind::String) {
+                    return fail("negating a string is not supported");
+                }
                 if (meta[static_cast<size_t>(eval_depth - 1)].kind_value == SlotKind::Float) {
                     emit("movq " + temp_address(eval_depth - 1) + ", %xmm0");
                     emit("movabsq $0x8000000000000000, %rax");
@@ -435,51 +661,148 @@ bool NativeEmitter::compile_function(int proto_index, std::string& error_text) {
                 emit("movq " + temp_address(eval_depth - 1) + ", %rax");
                 emit("negq %rax");
                 emit("movq %rax, " + temp_address(eval_depth - 1));
+                meta[static_cast<size_t>(eval_depth - 1)] = SlotMeta{};
                 break;
-            case OpCode::Not:
-                emit("cmpq $0, " + temp_address(eval_depth - 1));
-                emit("sete %al");
-                emit("movzbq %al, %rax");
+            case OpCode::Not: {
+                SlotMeta& operand = meta[static_cast<size_t>(eval_depth - 1)];
+                if (operand.kind_value == SlotKind::String) {
+                    emit("movq " + temp_address(eval_depth - 1) + ", %rax");
+                    emit("cmpb $0, (%rax)");
+                    emit("sete %al");
+                    emit("movzbq %al, %rax");
+                } else if (operand.kind_value == SlotKind::Float) {
+                    emit("movq " + temp_address(eval_depth - 1) + ", %xmm0");
+                    emit("xorpd %xmm1, %xmm1");
+                    emit("ucomisd %xmm1, %xmm0");
+                    emit("sete %al");
+                    emit("setnp %cl");
+                    emit("andb %cl, %al");
+                    emit("movzbq %al, %rax");
+                } else if (operand.kind_value == SlotKind::Null) {
+                    emit("movq $1, %rax");
+                } else {
+                    emit("cmpq $0, " + temp_address(eval_depth - 1));
+                    emit("sete %al");
+                    emit("movzbq %al, %rax");
+                }
+                emit("movq %rax, " + temp_address(eval_depth - 1));
+                SlotMeta m;
+                m.kind_value = SlotKind::Bool;
+                meta[static_cast<size_t>(eval_depth - 1)] = m;
+                break;
+            }
+            case OpCode::BitNot: {
+                SlotKind kind = meta[static_cast<size_t>(eval_depth - 1)].kind_value;
+                if (kind == SlotKind::String) {
+                    return fail("bitwise not of a string is not supported");
+                }
+                load_int(eval_depth - 1, "%rax");
+                emit("notq %rax");
                 emit("movq %rax, " + temp_address(eval_depth - 1));
                 meta[static_cast<size_t>(eval_depth - 1)] = SlotMeta{};
                 break;
-            case OpCode::BitNot:
-                emit("movq " + temp_address(eval_depth - 1) + ", %rax");
-                emit("notq %rax");
-                emit("movq %rax, " + temp_address(eval_depth - 1));
-                break;
+            }
             case OpCode::Eq:
             case OpCode::Ne:
             case OpCode::Lt:
             case OpCode::Le:
             case OpCode::Gt:
             case OpCode::Ge: {
-                const char* suffix = inst.op == OpCode::Eq ? "e"
-                                   : inst.op == OpCode::Ne ? "ne"
-                                   : inst.op == OpCode::Lt ? "l"
-                                   : inst.op == OpCode::Le ? "le"
-                                   : inst.op == OpCode::Gt ? "g" : "ge";
                 eval_depth -= 2;
-                emit("movq " + temp_address(eval_depth) + ", %rax");
-                emit("cmpq " + temp_address(eval_depth + 1) + ", %rax");
-                emit(std::string("set") + suffix + " %al");
-                emit("movzbq %al, %rax");
+                SlotMeta left = meta[static_cast<size_t>(eval_depth)];
+                SlotMeta right = meta[static_cast<size_t>(eval_depth + 1)];
+                bool equality = inst.op == OpCode::Eq || inst.op == OpCode::Ne;
+                if (left.kind_value == SlotKind::Function || right.kind_value == SlotKind::Function) {
+                    return fail("cannot compare a function value");
+                }
+                if (left.kind_value == SlotKind::String || right.kind_value == SlotKind::String) {
+                    if (left.kind_value == SlotKind::String && right.kind_value == SlotKind::String) {
+                        emit("movq " + temp_address(eval_depth) + ", %rcx");
+                        emit("movq " + temp_address(eval_depth + 1) + ", %rdx");
+                        emit("call strcmp");
+                        emit("cmpq $0, %rax");
+                        const char* suffix = inst.op == OpCode::Eq ? "e"
+                                           : inst.op == OpCode::Ne ? "ne"
+                                           : inst.op == OpCode::Lt ? "l"
+                                           : inst.op == OpCode::Le ? "le"
+                                           : inst.op == OpCode::Gt ? "g" : "ge";
+                        emit(std::string("set") + suffix + " %al");
+                        emit("movzbq %al, %rax");
+                    } else if (equality) {
+                        emit("movq $" + std::string(inst.op == OpCode::Eq ? "0" : "1") + ", %rax");
+                    } else {
+                        return fail("ordering between a string and a non-string is not supported");
+                    }
+                } else if ((left.kind_value == SlotKind::Null || right.kind_value == SlotKind::Null) &&
+                           equality) {
+                    bool equal = left.kind_value == SlotKind::Null && right.kind_value == SlotKind::Null;
+                    if (inst.op == OpCode::Ne) {
+                        equal = !equal;
+                    }
+                    emit("movq $" + std::to_string(equal ? 1 : 0) + ", %rax");
+                } else if (left.kind_value == SlotKind::Float || right.kind_value == SlotKind::Float ||
+                           left.kind_value == SlotKind::Null || right.kind_value == SlotKind::Null) {
+                    load_double(eval_depth, "%xmm0");
+                    load_double(eval_depth + 1, "%xmm1");
+                    emit("ucomisd %xmm1, %xmm0");
+                    if (inst.op == OpCode::Eq) {
+                        emit("sete %al");
+                        emit("setnp %cl");
+                        emit("andb %cl, %al");
+                    } else if (inst.op == OpCode::Ne) {
+                        emit("setne %al");
+                        emit("setp %cl");
+                        emit("orb %cl, %al");
+                    } else if (inst.op == OpCode::Lt) {
+                        emit("setb %al");
+                        emit("setnp %cl");
+                        emit("andb %cl, %al");
+                    } else if (inst.op == OpCode::Le) {
+                        emit("setbe %al");
+                        emit("setnp %cl");
+                        emit("andb %cl, %al");
+                    } else if (inst.op == OpCode::Gt) {
+                        emit("seta %al");
+                    } else {
+                        emit("setae %al");
+                    }
+                    emit("movzbq %al, %rax");
+                } else {
+                    const char* suffix = inst.op == OpCode::Eq ? "e"
+                                       : inst.op == OpCode::Ne ? "ne"
+                                       : inst.op == OpCode::Lt ? "l"
+                                       : inst.op == OpCode::Le ? "le"
+                                       : inst.op == OpCode::Gt ? "g" : "ge";
+                    emit("movq " + temp_address(eval_depth) + ", %rax");
+                    emit("cmpq " + temp_address(eval_depth + 1) + ", %rax");
+                    emit(std::string("set") + suffix + " %al");
+                    emit("movzbq %al, %rax");
+                }
                 emit("movq %rax, " + temp_address(eval_depth));
-                meta[static_cast<size_t>(eval_depth)] = SlotMeta{};
+                SlotMeta m;
+                m.kind_value = SlotKind::Bool;
+                meta[static_cast<size_t>(eval_depth)] = m;
                 eval_depth++;
                 break;
             }
             case OpCode::Jump:
             case OpCode::Loop:
+                if (!record_target(static_cast<size_t>(inst.operand))) {
+                    return fail("inconsistent stack depth at a jump target");
+                }
                 emit("jmp " + label(static_cast<size_t>(inst.operand)));
+                reachable = false;
                 break;
             case OpCode::JumpIfFalse:
             case OpCode::JumpIfTrue: {
                 eval_depth--;
-                emit("movq " + temp_address(eval_depth) + ", %rax");
-                emit("testq %rax, %rax");
-                emit(std::string(inst.op == OpCode::JumpIfFalse ? "je " : "jne ") +
-                     label(static_cast<size_t>(inst.operand)));
+                if (!emit_condition_jump(inst.op == OpCode::JumpIfTrue,
+                                         static_cast<size_t>(inst.operand))) {
+                    return false;
+                }
+                if (!record_target(static_cast<size_t>(inst.operand))) {
+                    return fail("inconsistent stack depth at a jump target");
+                }
                 break;
             }
             case OpCode::Call: {
@@ -524,19 +847,15 @@ bool NativeEmitter::compile_function(int proto_index, std::string& error_text) {
                     if (arg_count != 1) {
                         return fail("print needs exactly one argument in the native subset");
                     }
-                    bool is_string = meta[static_cast<size_t>(callee_index + 1)].kind_value == SlotKind::String;
-                    std::string format = is_string
-                        ? (is_println ? "%s\n" : "%s")
-                        : (is_println ? "%lld\n" : "%lld");
-                    std::string format_label = intern_string(format);
-                    emit("leaq " + format_label + "(%rip), %rcx");
-                    emit("movq " + temp_address(callee_index + 1) + ", %rdx");
-                    emit("xorl %eax, %eax");
-                    emit("call printf");
+                    if (!emit_print(meta[static_cast<size_t>(callee_index + 1)], is_println)) {
+                        return false;
+                    }
                     emit("xorl %eax, %eax");
                     emit("movq %rax, " + temp_address(callee_index));
                     eval_depth = callee_index + 1;
-                    meta[static_cast<size_t>(callee_index)] = SlotMeta{};
+                    SlotMeta result;
+                    result.kind_value = SlotKind::Null;
+                    meta[static_cast<size_t>(callee_index)] = result;
                     break;
                 }
                 auto external = extern_symbols.find(name);
@@ -544,24 +863,59 @@ bool NativeEmitter::compile_function(int proto_index, std::string& error_text) {
                     if (arg_count > 6) {
                         return fail("at most 6 external arguments are supported");
                     }
-                    static const char* extern_registers[4] = {"%rcx", "%rdx", "%r8", "%r9"};
+                    std::string signature = extern_params[name];
+                    static const char* int_registers[4] = {"%rcx", "%rdx", "%r8", "%r9"};
+                    static const char* float_registers[4] = {"%xmm0", "%xmm1", "%xmm2", "%xmm3"};
+                    int int_used = 0;
+                    int float_used = 0;
+                    int stack_used = 0;
                     for (int index = 0; index < arg_count; index++) {
-                        if (index < 4) {
-                            emit("movq " + temp_address(callee_index + 1 + index) + ", " + extern_registers[index]);
+                        char code = index < static_cast<int>(signature.size()) ? signature[index] : 'i';
+                        SlotMeta& argument = meta[static_cast<size_t>(callee_index + 1 + index)];
+                        if (argument.kind_value == SlotKind::Function) {
+                            return fail("function values cannot be passed to external functions");
+                        }
+                        if (code == 'f') {
+                            if (float_used >= 4) {
+                                return fail("at most 4 float external arguments are supported");
+                            }
+                            if (argument.kind_value == SlotKind::Float) {
+                                emit("movq " + temp_address(callee_index + 1 + index) + ", " +
+                                     float_registers[float_used]);
+                            } else {
+                                emit("movq " + temp_address(callee_index + 1 + index) + ", %rax");
+                                emit("cvtsi2sdq %rax, " + std::string(float_registers[float_used]));
+                            }
+                            float_used++;
+                        } else if (int_used < 4) {
+                            emit("movq " + temp_address(callee_index + 1 + index) + ", " +
+                                 int_registers[int_used]);
+                            int_used++;
                         } else {
                             emit("movq " + temp_address(callee_index + 1 + index) + ", %rax");
-                            emit("movq %rax, " + std::to_string(32 + 8 * (index - 4)) + "(%rsp)");
+                            emit("movq %rax, " + std::to_string(32 + 8 * stack_used) + "(%rsp)");
+                            stack_used++;
                         }
                     }
                     emit("call " + external->second);
-                    if (extern_returns[name] == 'v') {
+                    char returned = extern_returns[name];
+                    SlotMeta result;
+                    if (returned == 'v') {
                         emit("xorl %eax, %eax");
-                    } else if (extern_returns[name] == 'b') {
+                        result.kind_value = SlotKind::Null;
+                    } else if (returned == 'b') {
                         emit("movzbq %al, %rax");
+                        result.kind_value = SlotKind::Bool;
+                    } else if (returned == 'f') {
+                        emit("movq %xmm0, %rax");
+                        result.kind_value = SlotKind::Float;
+                    } else if (returned == 'p') {
+                        // the vm turns pointer returns into strings
+                        result.kind_value = SlotKind::String;
                     }
                     emit("movq %rax, " + temp_address(callee_index));
                     eval_depth = callee_index + 1;
-                    meta[static_cast<size_t>(callee_index)] = SlotMeta{};
+                    meta[static_cast<size_t>(callee_index)] = result;
                     break;
                 }
                 auto target = function_indices.find(name);
@@ -573,6 +927,13 @@ bool NativeEmitter::compile_function(int proto_index, std::string& error_text) {
                     return fail("at most 4 call arguments are supported");
                 }
                 for (int index = 0; index < arg_count; index++) {
+                    SlotKind kind = meta[static_cast<size_t>(callee_index + 1 + index)].kind_value;
+                    if (kind == SlotKind::Float) {
+                        return fail("float arguments to user functions are not supported");
+                    }
+                    if (kind == SlotKind::Function) {
+                        return fail("function values cannot be passed as arguments");
+                    }
                     emit("movq " + temp_address(callee_index + 1 + index) + ", " + registers[index]);
                 }
                 call_queue.push_back(target->second);
@@ -586,9 +947,23 @@ bool NativeEmitter::compile_function(int proto_index, std::string& error_text) {
             case OpCode::Cast: {
                 std::string type = proto.constants[static_cast<size_t>(inst.operand)].string_value;
                 std::string base = type.substr(0, type.find_first_of("<*["));
+                SlotMeta& operand = meta[static_cast<size_t>(eval_depth - 1)];
+                bool operand_float = operand.kind_value == SlotKind::Float;
+                bool operand_string = operand.kind_value == SlotKind::String;
+                bool target_float = base == "f32" || base == "f64" || base == "f16";
+                bool target_bool = base == "bool";
+                bool target_string = base == "string" || base == "char";
+                if (base == "i128" || base == "u128") {
+                    return fail("128-bit integers are not supported");
+                }
+                if (target_string && !operand_string) {
+                    return fail("casting to string is not supported");
+                }
+                if (operand_string && !target_string && !target_bool) {
+                    return fail("casting a string to a number is not supported");
+                }
                 emit("movq " + temp_address(eval_depth - 1) + ", %rax");
-                bool operand_float = meta[static_cast<size_t>(eval_depth - 1)].kind_value == SlotKind::Float;
-                if (base == "f32" || base == "f64" || base == "f16") {
+                if (target_float) {
                     if (!operand_float) {
                         emit("cvtsi2sdq %rax, %xmm0");
                         emit("movq %xmm0, %rax");
@@ -599,15 +974,33 @@ bool NativeEmitter::compile_function(int proto_index, std::string& error_text) {
                         emit("cvtss2sd %xmm0, %xmm0");
                         emit("movq %xmm0, %rax");
                     }
-                    meta[static_cast<size_t>(eval_depth - 1)].kind_value = SlotKind::Float;
+                    SlotMeta m;
+                    m.kind_value = SlotKind::Float;
+                    meta[static_cast<size_t>(eval_depth - 1)] = m;
+                    emit("movq %rax, " + temp_address(eval_depth - 1));
+                    break;
+                }
+                if (target_bool && operand_string) {
+                    emit("cmpb $0, (%rax)");
+                    emit("setne %al");
+                    emit("movzbq %al, %rax");
+                    SlotMeta m;
+                    m.kind_value = SlotKind::Bool;
+                    meta[static_cast<size_t>(eval_depth - 1)] = m;
                     emit("movq %rax, " + temp_address(eval_depth - 1));
                     break;
                 }
                 if (operand_float) {
                     emit("movq %rax, %xmm0");
                     emit("cvttsd2si %xmm0, %rax");
-                    meta[static_cast<size_t>(eval_depth - 1)] = SlotMeta{};
                 }
+                SlotMeta m;
+                if (base == "bool") {
+                    m.kind_value = SlotKind::Bool;
+                } else if (target_string) {
+                    m.kind_value = SlotKind::String;
+                }
+                m.unsigned_value = base == "u64";
                 if (base == "bool") {
                     emit("testq %rax, %rax");
                     emit("setne %al");
@@ -630,6 +1023,7 @@ bool NativeEmitter::compile_function(int proto_index, std::string& error_text) {
                 } else if (base == "u32") {
                     emit("movl %eax, %eax");
                 }
+                meta[static_cast<size_t>(eval_depth - 1)] = m;
                 emit("movq %rax, " + temp_address(eval_depth - 1));
                 break;
             }
@@ -675,6 +1069,7 @@ bool NativeEmitter::compile_function(int proto_index, std::string& error_text) {
                 emit("xorl %eax, %eax");
                 body << done << ":\n";
                 emit("movq %rax, " + temp_address(eval_depth));
+                meta[static_cast<size_t>(eval_depth)] = SlotMeta{};
                 eval_depth++;
                 break;
             }
@@ -699,6 +1094,7 @@ bool NativeEmitter::compile_function(int proto_index, std::string& error_text) {
                 body << done << ":\n";
                 emit("movq " + temp_address(eval_depth + 2) + ", %rax");
                 emit("movq %rax, " + temp_address(eval_depth));
+                meta[static_cast<size_t>(eval_depth)] = meta[static_cast<size_t>(eval_depth + 2)];
                 eval_depth++;
                 break;
             }
@@ -711,6 +1107,7 @@ bool NativeEmitter::compile_function(int proto_index, std::string& error_text) {
                 emit("leave");
                 emit("ret");
                 eval_depth = 0;
+                reachable = false;
                 break;
             }
             default:

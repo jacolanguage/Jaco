@@ -1,0 +1,10 @@
+class Counter {
+    i64 value;
+    fn bump() -> i64 { this->value = this->value + 1; return this->value }
+}
+
+fn main() -> i32 {
+    Counter counter = Counter()
+    __writeln(counter.bump())
+    return 0
+}

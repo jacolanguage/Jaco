@@ -180,6 +180,7 @@ source .ja
 - `src/` – lexer, parser, compiler, VM, value model, native core, CLI
 - `std/` – the standard library, written in Jaco
 - `tests/cases/` – golden tests, run with `python tests/run_tests.py`
+- `tests/diff/` – VM vs native differential corpus, run with `python tests/differential.py` (`tests/fuzz_diff.py` fuzzes the same comparison)
 
 Code style in the compiler: `snake_case` for functions, variables, parameters
 and members; `PascalCase` for structs, classes, enums and namespaces; lowercase
@@ -193,6 +194,11 @@ reference. Objects are managed with `std::shared_ptr` (no cycle collector yet).
 The reference VM backend is complete and tested. The native x86-64 backend
 covers a numeric subset (integer arithmetic, control flow, direct calls and
 printing), producing one assembly file that assembles and links with clang.
+Its behavior is checked against the VM by `tests/differential.py` (run as part
+of the test suite when clang is available): every program in `tests/diff/` must
+produce the same stdout and exit code on both backends, and constructs the
+backend cannot support are rejected at compile time with an error instead of
+being miscompiled. `tests/fuzz_diff.py` does the same for generated programs.
 The LLVM backend is compiled when LLVM is available (`-Dllvm=enabled` with
 Meson, `-DJACO_ENABLE_LLVM=ON` with CMake). Type annotations are required and
 type names are validated; the full static type checker is the next milestone.

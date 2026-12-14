@@ -46,6 +46,12 @@ if (Python3_Interpreter_FOUND)
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/run_tests.py $<TARGET_FILE:jaco>)
 endif()
 
+find_program(CLANG_EXECUTABLE clang)
+if (Python3_Interpreter_FOUND AND CLANG_EXECUTABLE)
+    add_test(NAME jaco-differential
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/differential.py $<TARGET_FILE:jaco>)
+endif()
+
 add_executable(embed_test tests/embed_test.cpp)
 target_link_libraries(embed_test PRIVATE jaco_runtime)
 add_test(NAME jaco-embed COMMAND embed_test)

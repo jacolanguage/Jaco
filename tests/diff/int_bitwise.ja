@@ -1,0 +1,10 @@
+fn main() -> i32 {
+    __writeln(12 & 10)
+    __writeln(12 | 10)
+    __writeln(12 ^ 10)
+    __writeln(~12)
+    __writeln(1 << 10)
+    __writeln(-16 >> 2)
+    __writeln(16 >> 2)
+    return 0
+}

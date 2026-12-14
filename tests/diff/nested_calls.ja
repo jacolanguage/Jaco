@@ -1,0 +1,8 @@
+fn add(i64 a, i64 b) -> i64 { return a + b }
+fn mul(i64 a, i64 b) -> i64 { return a * b }
+
+fn main() -> i32 {
+    __writeln(add(mul(2, 3), mul(4, 5)))
+    __writeln(add(add(1, 2), add(3, 4)))
+    return 0
+}

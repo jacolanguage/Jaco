@@ -1,0 +1,6 @@
+fn half(f64 value) -> f64 { return value / 2.0 }
+
+fn main() -> i32 {
+    __writeln(half(5.0))
+    return 0
+}

@@ -1,0 +1,7 @@
+fn main() -> i32 {
+    string greeting = "hello"
+    __writeln(greeting)
+    __writeln("world")
+    __writeln(greeting == "hello")
+    return 0
+}

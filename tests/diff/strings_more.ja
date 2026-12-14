@@ -1,0 +1,10 @@
+fn main() -> i32 {
+    string text = "alpha"
+    __writeln(text)
+    text = "beta"
+    __writeln(text)
+    __writeln("abc" < "abd")
+    __writeln("abc" == "abc")
+    __writeln("abc" != "abd")
+    return 0
+}

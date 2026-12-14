@@ -250,7 +250,9 @@ loudly at compile time - never miscompile silently.
 - [ ] Phase 2 - runtime errors and stack traces
 - [ ] Phase 3 - garbage collection
 - [ ] Phase 4 - libffi + raylib headers
-- [ ] Phase 5 - asm parity and differential tests
+- [x] Phase 5 - asm parity and differential tests (`tests/differential.py`,
+      `tests/fuzz_diff.py`, corpus in `tests/diff/`; the `input_probe` hang and
+      the `&&`/`||` depth miscompile are fixed)
 - [ ] Phase 6 - polish list
 
 ## Decision log
@@ -280,3 +282,29 @@ loudly at compile time - never miscompile silently.
   `int_signed`, so mixed-signedness comparisons and division use the signed
   128-bit value (`u128 x = (u128)-1; x > 0` is false). Width is enforced at
   destinations, which is what Phase 1 asks for.
+- Phase 5: the native backend reconciles the simulated evaluation stack at
+  every jump target (depth and value shape); a target reached with two
+  different depths is a compile error. This fixed the `input_probe` hang and
+  the `&&` / `||` miscompile.
+- Phase 5: the native backend tracks value kinds (int, float, string, bool,
+  null) through locals and expressions. Printing now matches the VM:
+  `%lld` / `%llu` for signed / unsigned, `%.15g` for floats (with the Windows
+  varargs duplicate in `%rdx`), `true` / `false`, `null`, `%s` for strings.
+  String comparisons call `strcmp`.
+- Phase 5: external calls follow the Windows x64 ABI: integer and float
+  arguments in their own register classes (`%rcx/%rdx/%r8/%r9`, `%xmm0-3`),
+  the 5th+ integer argument at `32(%rsp)`, bool returns normalized with
+  `movzbq`, float returns read from `%xmm0`.
+- Phase 5: unsupported operand combinations fail loudly at compile time
+  (string arithmetic, string-to-number casts, 128-bit casts, printing or
+  branching on function values, float arguments to user functions, `main`
+  with an argument vector).
+- Phase 5: known native-subset limits, documented rather than silently
+  miscompiled: arithmetic is 64-bit two's complement while the VM is 128-bit
+  exact (overflow past i64, and `u64` values above i64 during arithmetic,
+  differ); array elements and parameters carry no static kind, so printing a
+  non-integer value read from an array or a float / string parameter is
+  assumed integer; division by zero and out-of-range indexes produce `0`
+  natively where the VM produces `null`; shift counts >= 64 wrap at 64 bits.
+- FFI `bool` returns are now real `Bool` values in the VM (they were raw
+  integers), matching the declared type and the native backend.

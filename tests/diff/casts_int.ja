@@ -1,0 +1,13 @@
+fn main() -> i32 {
+    __writeln((i8)300)
+    __writeln((u8)300)
+    __writeln((i16)70000)
+    __writeln((u16)70000)
+    __writeln((i32)4294967297)
+    __writeln((u32)-1)
+    __writeln((i1)3)
+    __writeln((u1)3)
+    __writeln((bool)0)
+    __writeln((bool)5)
+    return 0
+}

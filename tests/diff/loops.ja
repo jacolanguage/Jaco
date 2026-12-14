@@ -1,0 +1,18 @@
+fn main() -> i32 {
+    i64 total = 0
+    for (i64 i = 0; i < 5; i++) { total = total + i }
+    __writeln(total)
+    i64 n = 0
+    while (n < 10) { n++ }
+    __writeln(n)
+    do { n-- } while (n > 5)
+    __writeln(n)
+    i64 skipped = 0
+    for (i64 i = 0; i < 6; i++) {
+        if (i % 2 == 0) { continue }
+        if (i > 3) { break }
+        skipped = skipped + i
+    }
+    __writeln(skipped)
+    return 0
+}

@@ -1,0 +1,7 @@
+fn main() -> i32 {
+    __writeln(2.5)
+    f64 a = 2.5
+    __writeln(a)
+    __writeln((f64)3)
+    return 0
+}
