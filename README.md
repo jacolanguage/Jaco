@@ -34,6 +34,11 @@ Meson is the primary build system:
 ```powershell
 meson setup build
 meson compile -C build
+
+# smaller compiler binary (no code changes involved):
+meson setup build-release --buildtype=release -Db_lto=true
+meson compile -C build-release
+llvm-strip build-release/jaco.exe     # ~2.1 MB debug -> ~0.9 MB release+strip
 ```
 
 CMake works too:
@@ -82,6 +87,8 @@ auto inferred = 5
 | --- | --- |
 | `jaco <file.ja> [args...]` | run a program (shorthand for `run`) |
 | `jaco run <file.ja> [args...]` | compile to bytecode and execute on the VM |
+| `jaco <file.ja> -o app.exe [--run]` | build a standalone executable (embedded VM, full language) |
+| `jaco <file.ja> -o app.exe --backend asm` | build a native x86-64 executable (supported subset) |
 | `jaco compile <file.ja> [-o out.jbc] [--disasm]` | save bytecode, optionally print a listing |
 | `jaco runbc <file.jbc> [args...]` | run saved bytecode |
 | `jaco disasm <file.ja\|file.jbc>` | print a bytecode listing |

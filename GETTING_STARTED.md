@@ -51,16 +51,19 @@ jaco hello.ja                    # run on the bytecode VM
 jaco hello.ja -O3                # same, with IR constant folding
 jaco hello.ja -o hello.jbc        # save bytecode
 jaco runbc hello.jbc             # run saved bytecode
-jaco hello.ja -o hello.exe -O2    # native exe (asm subset backend + clang)
+jaco hello.ja -o hello.exe -O2    # standalone executable (embedded VM)
+jaco hello.ja -o hello.exe --backend asm   # native code for the supported subset
 jaco hello.ja --emit-asm         # just emit build/hello.asm
 jaco disasm hello.ja             # inspect bytecode
 jaco check hello.ja              # compile only
 ```
 
-The native executable path uses the assembly backend, which supports a numeric
-subset of the language (integers, control flow, direct calls, simple printing).
-Programs that use classes, strings beyond simple prints, or the full stdlib
-should use the VM path (`jaco hello.ja`).
+The default executable output embeds the bytecode in a copy of `jaco` and runs it
+on the VM, so every language feature and the whole standard library work. The
+`asm` backend produces real x86-64 machine code for a subset (integer
+arithmetic, control flow, direct calls, printing, arrays, externs); it rejects
+unsupported constructs at compile time instead of miscompiling them. Use
+`--backend asm` to select it.
 
 ## 4. Variables and types
 

@@ -266,9 +266,13 @@ loudly at compile time - never miscompile silently.
       `tests/fuzz_diff.py`, corpus in `tests/diff/`; the `input_probe` hang and
       the `&&`/`||` depth miscompile are fixed)
 - [ ] Phase 6 - polish list
-      Started: `jaco lsp` (diagnostics over stdio, `tests/lsp_test.py`),
-      `editor/tree-sitter-jaco` and `editor/zed-jaco` (Zed extension with
-      highlighting and the LSP adapter), `#elif` in the preprocessor.
+      Started: `jaco lsp` (diagnostics and completion over stdio,
+      `tests/lsp_test.py`), `editor/tree-sitter-jaco` and `editor/zed-jaco`
+      (Zed extension with highlighting and the LSP adapter), `#elif` in the
+      preprocessor. Executable output now embeds the VM by default
+      (`tests/embedded_test.py`), the native backend gained `std.io.println`,
+      `.Length` and `**`, and a release+LTO+strip build cuts the compiler
+      binary from ~2.1 MB to ~0.9 MB.
 
 ## Decision log
 
@@ -380,3 +384,19 @@ loudly at compile time - never miscompile silently.
   OS argv into a VM-style array of strings, so `argc`, `argv[i]` and string
   comparisons agree with the VM. Struct-by-value raylib calls stay VM-only in
   the native subset.
+- Executable output (`.exe`) now defaults to an embedded-VM executable: a copy
+  of the jaco binary with the bytecode appended (`[exe][payload][length]
+  [magic]`) that runs the payload at startup. This gives executables the whole
+  language and standard library. `--backend asm` still produces real machine
+  code for the native subset, which is checked against the VM by
+  `tests/differential.py`.
+- The native backend now lowers `std.io.println`/`print` (any argument count),
+  `.Length` on arrays and strings, and `**`; these are the last non-OOP pieces
+  it was missing. Full stdlib parity for the asm backend would need runtime
+  type tags in every value, which is a separate runtime rewrite - the embedded
+  VM executable covers that need meanwhile.
+- Binary size: nothing needs to change in the code. `--buildtype=release`
+  removes debug info (2.13 MB -> 1.62 MB), `-Db_lto=true` removes dead code
+  (-> 1.45 MB) and stripping the symbol table finishes it (-> ~0.89 MB). The
+  remaining big item is `<iostream>` (~85 KB in a minimal program); replacing
+  it with `<cstdio>` is a later cleanup.

@@ -79,6 +79,9 @@ if Python.found()
   test('jaco-lsp', Python,
     args: [files('tests/lsp_test.py'), JacoExecutable],
     timeout: 120)
+  test('jaco-embedded', Python,
+    args: [files('tests/embedded_test.py'), JacoExecutable],
+    timeout: 300)
 endif
 
 Clang = find_program('clang', required: false)

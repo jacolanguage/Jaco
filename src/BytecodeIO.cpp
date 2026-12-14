@@ -98,11 +98,9 @@ bool read_bool(std::istream& stream) {
 
 }
 
-void save_chunk(const Chunk& program, const std::string& path) {
-    std::ofstream stream(path, std::ios::binary);
-    if (!stream) {
-        throw CompileError("cannot write bytecode: " + path);
-    }
+namespace {
+
+void write_chunk(std::ostream& stream, const Chunk& program) {
     stream.write(magic, sizeof magic);
     write_int32(stream, program.entry);
     write_int32(stream, static_cast<int32_t>(program.functions.size()));
@@ -140,16 +138,12 @@ void save_chunk(const Chunk& program, const std::string& path) {
     }
 }
 
-Chunk load_chunk(const std::string& path) {
-    std::ifstream stream(path, std::ios::binary);
-    if (!stream) {
-        throw CompileError("cannot read bytecode: " + path);
-    }
+Chunk read_chunk(std::istream& stream) {
     char header[8] = {};
     stream.read(header, sizeof header);
     for (size_t index = 0; index < sizeof magic; index++) {
         if (header[index] != magic[index]) {
-            throw CompileError("not a Jaco bytecode file: " + path);
+            throw CompileError("not a Jaco bytecode file");
         }
     }
     Chunk program;
@@ -196,6 +190,35 @@ Chunk load_chunk(const std::string& path) {
         program.functions.push_back(function);
     }
     return program;
+}
+
+}
+
+void save_chunk(const Chunk& program, const std::string& path) {
+    std::ofstream stream(path, std::ios::binary);
+    if (!stream) {
+        throw CompileError("cannot write bytecode: " + path);
+    }
+    write_chunk(stream, program);
+}
+
+Chunk load_chunk(const std::string& path) {
+    std::ifstream stream(path, std::ios::binary);
+    if (!stream) {
+        throw CompileError("cannot read bytecode: " + path);
+    }
+    return read_chunk(stream);
+}
+
+std::string chunk_to_bytes(const Chunk& program) {
+    std::ostringstream stream(std::ios::binary);
+    write_chunk(stream, program);
+    return stream.str();
+}
+
+Chunk chunk_from_bytes(const std::string& bytes) {
+    std::istringstream stream(bytes, std::ios::binary);
+    return read_chunk(stream);
 }
 
 std::string disassemble_chunk(const Chunk& program) {

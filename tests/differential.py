@@ -66,7 +66,7 @@ def main():
             failures += 1
             continue
         exe = BUILD / (case.stem + ".exe")
-        native_compile = run([jaco, "run", str(case), "-o", str(exe)], 120)
+        native_compile = run([jaco, "run", str(case), "-o", str(exe), "--backend", "asm"], 120)
         if isinstance(native_compile, subprocess.TimeoutExpired):
             print(f"FAIL {name}: the native compile timed out")
             failures += 1

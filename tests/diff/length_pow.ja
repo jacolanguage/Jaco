@@ -1,0 +1,10 @@
+fn main() -> i32 {
+    i64[] values = [4, 5, 6]
+    string text = "hello"
+    __writeln(values.Length)
+    __writeln(text.Length)
+    __writeln(values.Length + text.Length)
+    __writeln(2 ** 10)
+    __writeln(2.0 ** 0.5)
+    return 0
+}

@@ -2,6 +2,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -108,6 +109,91 @@ std::string find_on_path(const std::string& program) {
     return "";
 }
 
+// An embedded executable is jaco.exe with a bytecode payload appended:
+//   [jaco executable][payload][i64 payload length][8 byte magic]
+// Running it executes the payload on the VM, so it supports the whole
+// language instead of the native backend subset.
+const char embedded_magic[8] = {'J', 'A', 'C', 'O', 'E', 'M', 'B', '1'};
+const std::streamoff embedded_footer_size = 16;
+
+std::string executable_path;
+
+std::string find_executable_file() {
+    std::error_code error;
+    if (!executable_path.empty() && std::filesystem::exists(executable_path, error)) {
+        return std::filesystem::absolute(executable_path).string();
+    }
+    return find_on_path("jaco");
+}
+
+std::string read_binary_file(const std::string& path) {
+    std::ifstream stream(path, std::ios::binary);
+    if (!stream) {
+        throw CompileError("cannot read file: " + path);
+    }
+    std::ostringstream buffer;
+    buffer << stream.rdbuf();
+    return buffer.str();
+}
+
+int run_embedded_payload(int argument_count, char** argument_values) {
+    std::string self = find_executable_file();
+    if (self.empty()) {
+        return -1;
+    }
+    std::ifstream stream(self, std::ios::binary);
+    if (!stream) {
+        return -1;
+    }
+    stream.seekg(0, std::ios::end);
+    std::streamoff size = stream.tellg();
+    if (size < embedded_footer_size) {
+        return -1;
+    }
+    stream.seekg(size - embedded_footer_size);
+    long long payload_length = 0;
+    char magic[8] = {};
+    stream.read(reinterpret_cast<char*>(&payload_length), sizeof payload_length);
+    stream.read(magic, sizeof magic);
+    if (!stream || std::string(magic, sizeof magic) != std::string(embedded_magic, sizeof embedded_magic)) {
+        return -1;
+    }
+    std::streamoff payload_start = size - embedded_footer_size - payload_length;
+    if (payload_start < 0) {
+        return -1;
+    }
+    stream.seekg(payload_start);
+    std::string payload(static_cast<size_t>(payload_length), '\0');
+    stream.read(&payload[0], payload_length);
+    if (!stream) {
+        return -1;
+    }
+    Chunk program = chunk_from_bytes(payload);
+    std::vector<std::string> arguments;
+    for (int index = 0; index < argument_count; index++) {
+        arguments.push_back(argument_values[index] ? argument_values[index] : "");
+    }
+    return run_chunk(program, arguments);
+}
+
+void write_embedded_executable(const Chunk& program, const std::string& output) {
+    std::string self = find_executable_file();
+    if (self.empty()) {
+        throw CompileError("cannot locate the jaco executable to embed");
+    }
+    std::string executable = read_binary_file(self);
+    std::string payload = chunk_to_bytes(program);
+    std::ofstream stream(output, std::ios::binary);
+    if (!stream) {
+        throw CompileError("cannot write executable: " + output);
+    }
+    stream.write(executable.data(), static_cast<std::streamsize>(executable.size()));
+    stream.write(payload.data(), static_cast<std::streamsize>(payload.size()));
+    long long payload_length = static_cast<long long>(payload.size());
+    stream.write(reinterpret_cast<const char*>(&payload_length), sizeof payload_length);
+    stream.write(embedded_magic, sizeof embedded_magic);
+}
+
 int command_run(const std::vector<std::string>& args) {
     if (args.empty()) {
         std::cerr << "jaco: run needs a .ja file\n";
@@ -163,7 +249,9 @@ int command_run(const std::vector<std::string>& args) {
 
     std::string chosen = backend;
     if (chosen.empty()) {
-        if (emit_bytecode || (!output.empty() && output.size() >= 4 && output.substr(output.size() - 4) == ".jbc")) {
+        bool is_exe = !output.empty() && output.size() >= 4 && output.substr(output.size() - 4) == ".exe";
+        if (emit_bytecode || is_exe ||
+            (!output.empty() && output.size() >= 4 && output.substr(output.size() - 4) == ".jbc")) {
             chosen = "vm";
         } else {
             chosen = "asm";
@@ -172,6 +260,19 @@ int command_run(const std::vector<std::string>& args) {
 
     if (chosen == "vm") {
         std::string target = output.empty() ? join_path("build", stem + ".jbc") : output;
+        bool is_exe = target.size() >= 4 && target.substr(target.size() - 4) == ".exe";
+        if (is_exe) {
+            write_embedded_executable(compiled, target);
+            std::cout << "executable: " << target << "\n";
+            if (run_after) {
+                std::string run_command = "\"" + target + "\"";
+                for (const std::string& program_arg : program_args) {
+                    run_command += " \"" + program_arg + "\"";
+                }
+                return std::system(run_command.c_str());
+            }
+            return 0;
+        }
         save_chunk(compiled, target);
         std::cout << "bytecode: " << target << "\n";
         if (run_after) {
@@ -474,6 +575,11 @@ int run_cli_unchecked(int argument_count, char** argument_values) {
     }
     if (argument_count > 0 && argument_values[0]) {
         executable_directory = directory_of(argument_values[0]);
+        executable_path = argument_values[0];
+    }
+    int embedded = run_embedded_payload(argument_count, argument_values);
+    if (embedded >= 0) {
+        return embedded;
     }
     if (args.empty()) {
         print_usage();

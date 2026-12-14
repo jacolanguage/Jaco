@@ -1,0 +1,15 @@
+import std/io
+
+using namespace std
+
+fn hello() -> void {
+    io.println("hello, world!")
+}
+
+fn main() -> i32 {
+    hello()
+    io.println("x:", 10, " y:", 20)
+    io.print("no newline")
+    io.println()
+    return 0
+}

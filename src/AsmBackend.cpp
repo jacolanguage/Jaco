@@ -372,13 +372,13 @@ bool NativeEmitter::compile_function(int proto_index, std::string& error_text) {
         return true;
     };
 
-    auto emit_print = [&](const SlotMeta& argument, bool newline) {
+    auto emit_print = [&](int depth, bool newline) {
         std::string suffix = newline ? "\n" : "";
-        switch (argument.kind_value) {
+        switch (meta[static_cast<size_t>(depth)].kind_value) {
             case SlotKind::String: {
                 std::string format = intern_string("%s" + suffix);
                 emit("leaq " + format + "(%rip), %rcx");
-                emit("movq " + temp_address(eval_depth - 1) + ", %rdx");
+                emit("movq " + temp_address(depth) + ", %rdx");
                 emit("xorl %eax, %eax");
                 emit("call printf");
                 break;
@@ -386,7 +386,7 @@ bool NativeEmitter::compile_function(int proto_index, std::string& error_text) {
             case SlotKind::Float: {
                 std::string format = intern_string("%.15g" + suffix);
                 emit("leaq " + format + "(%rip), %rcx");
-                emit("movq " + temp_address(eval_depth - 1) + ", %xmm0");
+                emit("movq " + temp_address(depth) + ", %xmm0");
                 emit("movq %xmm0, %rdx");
                 emit("movl $1, %eax");
                 emit("call printf");
@@ -397,7 +397,7 @@ bool NativeEmitter::compile_function(int proto_index, std::string& error_text) {
                 std::string false_label = intern_string("false" + suffix);
                 std::string print_label = new_label("boolprint");
                 std::string false_branch = new_label("boolfalse");
-                emit("movq " + temp_address(eval_depth - 1) + ", %rax");
+                emit("movq " + temp_address(depth) + ", %rax");
                 emit("testq %rax, %rax");
                 emit("je " + false_branch);
                 emit("leaq " + true_label + "(%rip), %rcx");
@@ -419,9 +419,9 @@ bool NativeEmitter::compile_function(int proto_index, std::string& error_text) {
             case SlotKind::Function:
                 return fail("cannot print a function value");
             default: {
-                std::string format = intern_string((argument.unsigned_value ? "%llu" : "%lld") + suffix);
+                std::string format = intern_string((meta[static_cast<size_t>(depth)].unsigned_value ? "%llu" : "%lld") + suffix);
                 emit("leaq " + format + "(%rip), %rcx");
-                emit("movq " + temp_address(eval_depth - 1) + ", %rdx");
+                emit("movq " + temp_address(depth) + ", %rdx");
                 emit("xorl %eax, %eax");
                 emit("call printf");
                 break;
@@ -669,6 +669,18 @@ bool NativeEmitter::compile_function(int proto_index, std::string& error_text) {
                 eval_depth++;
                 break;
             }
+            case OpCode::Pow: {
+                eval_depth -= 2;
+                load_double(eval_depth, "%xmm0");
+                load_double(eval_depth + 1, "%xmm1");
+                emit("call pow");
+                emit("movq %xmm0, " + temp_address(eval_depth));
+                SlotMeta m;
+                m.kind_value = SlotKind::Float;
+                meta[static_cast<size_t>(eval_depth)] = m;
+                eval_depth++;
+                break;
+            }
             case OpCode::Neg:
                 if (meta[static_cast<size_t>(eval_depth - 1)].kind_value == SlotKind::String) {
                     return fail("negating a string is not supported");
@@ -864,14 +876,26 @@ bool NativeEmitter::compile_function(int proto_index, std::string& error_text) {
                     meta[static_cast<size_t>(callee_index)] = SlotMeta{};
                     break;
                 }
-                bool is_println = name == "__writeln" || name == "io.println";
-                bool is_print = name == "__write" || name == "io.print";
+                bool is_println = name == "__writeln" || name == "io.println" || name == "std.io.println";
+                bool is_print = name == "__write" || name == "io.print" || name == "std.io.print";
                 if (is_println || is_print) {
-                    if (arg_count != 1) {
-                        return fail("print needs exactly one argument in the native subset");
+                    for (int index = 0; index < arg_count; index++) {
+                        if (index > 0) {
+                            std::string space = intern_string(" ");
+                            emit("leaq " + space + "(%rip), %rcx");
+                            emit("xorl %eax, %eax");
+                            emit("call printf");
+                        }
+                        bool last = index + 1 == arg_count;
+                        if (!emit_print(callee_index + 1 + index, is_println && last)) {
+                            return false;
+                        }
                     }
-                    if (!emit_print(meta[static_cast<size_t>(callee_index + 1)], is_println)) {
-                        return false;
+                    if (is_println && arg_count == 0) {
+                        std::string newline = intern_string("\n");
+                        emit("leaq " + newline + "(%rip), %rcx");
+                        emit("xorl %eax, %eax");
+                        emit("call printf");
                     }
                     emit("xorl %eax, %eax");
                     emit("movq %rax, " + temp_address(callee_index));
@@ -1096,6 +1120,20 @@ bool NativeEmitter::compile_function(int proto_index, std::string& error_text) {
                 emit("movq %rax, " + temp_address(base));
                 meta[static_cast<size_t>(base)] = SlotMeta{};
                 eval_depth = base + 1;
+                break;
+            }
+            case OpCode::GetField: {
+                // in the native subset the only field-like value is Length:
+                // arrays are [count][capacity][elements...] and strings are C strings
+                if (meta[static_cast<size_t>(eval_depth - 1)].kind_value == SlotKind::String) {
+                    emit("movq " + temp_address(eval_depth - 1) + ", %rcx");
+                    emit("call strlen");
+                } else {
+                    emit("movq " + temp_address(eval_depth - 1) + ", %rax");
+                    emit("movq 0(%rax), %rax");
+                }
+                emit("movq %rax, " + temp_address(eval_depth - 1));
+                meta[static_cast<size_t>(eval_depth - 1)] = SlotMeta{};
                 break;
             }
             case OpCode::GetIndex: {

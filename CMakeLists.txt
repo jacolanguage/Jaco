@@ -81,6 +81,8 @@ if (Python3_Interpreter_FOUND)
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/run_error_tests.py $<TARGET_FILE:jaco>)
     add_test(NAME jaco-lsp
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/lsp_test.py $<TARGET_FILE:jaco>)
+    add_test(NAME jaco-embedded
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/embedded_test.py $<TARGET_FILE:jaco>)
 endif()
 
 find_program(CLANG_EXECUTABLE clang)
