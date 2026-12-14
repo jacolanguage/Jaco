@@ -5,6 +5,8 @@
 #include <cstdio>
 #include <cstdlib>
 
+#include "jaco/Gc.hpp"
+
 namespace Jaco {
 
 Value null_value() {
@@ -49,6 +51,7 @@ Value array_value(std::vector<Value> items) {
     Value result;
     result.kind = ValueKind::Array;
     result.array_data = std::make_shared<ArrayObject>();
+    gc_track(result.array_data);
     result.array_data->items = std::move(items);
     return result;
 }
@@ -57,6 +60,7 @@ Value object_value(std::shared_ptr<ClassObject> klass) {
     Value result;
     result.kind = ValueKind::Object;
     result.object_data = std::make_shared<ObjectInstance>();
+    gc_track(result.object_data);
     result.object_data->klass = std::move(klass);
     return result;
 }
@@ -65,6 +69,7 @@ Value class_value(std::shared_ptr<ClassObject> klass) {
     Value result;
     result.kind = ValueKind::Class;
     result.class_data = std::move(klass);
+    gc_track(result.class_data);
     return result;
 }
 
@@ -72,6 +77,7 @@ Value function_value(const std::shared_ptr<FunctionProto>& proto, std::shared_pt
     Value result;
     result.kind = ValueKind::Function;
     result.function_data = std::make_shared<FunctionObject>();
+    gc_track(result.function_data);
     result.function_data->proto = proto;
     result.function_data->captured = std::move(captured);
     return result;

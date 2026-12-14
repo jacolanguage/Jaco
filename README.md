@@ -187,7 +187,9 @@ and members; `PascalCase` for structs, classes, enums and namespaces; lowercase
 comments, kept short.
 
 The VM is a stack machine with heap frames, so closures capture variables by
-reference. Objects are managed with `std::shared_ptr` (no cycle collector yet).
+reference. Heap objects are owned by `std::shared_ptr`; a mark-sweep cycle
+collector (`src/Gc.cpp`) breaks unreachable object/closure/frame cycles at safe
+points between instructions.
 
 ## Status and roadmap
 

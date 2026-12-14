@@ -252,7 +252,9 @@ loudly at compile time - never miscompile silently.
       render clang-style with the source line and a frame trace; `error(msg)`
       intrinsic; FFI and null-pointer failures are clean errors;
       `tests/errors/` + `tests/run_error_tests.py`)
-- [ ] Phase 3 - garbage collection
+- [x] Phase 3 - garbage collection (`src/Gc.cpp`: weak heap registry +
+      mark-sweep cycle collector rooted at the VM; `tests/cases/gc.ja`;
+      200k stress iterations peak at ~13 MB)
 - [ ] Phase 4 - libffi + raylib headers
 - [x] Phase 5 - asm parity and differential tests (`tests/differential.py`,
       `tests/fuzz_diff.py`, corpus in `tests/diff/`; the `input_probe` hang and
@@ -327,3 +329,23 @@ loudly at compile time - never miscompile silently.
   `__cstr`/`__peek_*`/`__poke_*` are hard errors. `tests/errors/*.expected`
   compares stderr; a `@platform <name>` first line marks platform-specific
   cases.
+- Phase 3: ownership stays with `std::shared_ptr`; the collector is a cycle
+  breaker. A process-wide registry of weak references tracks frames,
+  function objects, instances, arrays and classes, and a mark pass from every
+  VM root set finds the unreachable ones, whose outgoing references are then
+  cleared so their refcounts reach zero. This keeps `Value`, the bytecode and
+  the embedding API unchanged (the arena/mark-sweep option in this brief would
+  have changed all of them).
+- Phase 3: roots are the operand stack, live call frames, globals and VM
+  temporaries; each `Vm` registers a root provider on construction and removes
+  it on destruction. The C API only returns exit codes and error text (no
+  `Value` escapes), so the `Vm` itself is the host root - no handle table is
+  needed.
+- Phase 3: collection runs only at instruction boundaries, triggered every
+  4096 tracked allocations or by `__gc_collect()`; `__gc_objects()` reports
+  live tracked objects and is what `tests/cases/gc.ja` asserts on.
+- Phase 3: known limits: the heap registry is process-wide and unsynchronised
+  (the VM was already single-threaded), and native function captures
+  (`std::function`) are not traced, so a native closure must not capture
+  `Value`s (none of the current ones do). Strings, native functions and
+  function prototypes are not tracked because they cannot form cycles.

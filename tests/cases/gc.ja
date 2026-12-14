@@ -1,0 +1,43 @@
+import std/io
+
+class Node {
+    i64 id;
+    any callback;
+}
+
+fn make_node(i64 seed) -> Node {
+    Node node = Node()
+    node.id = seed
+    node.callback = lambda (i64 x) -> i64 => x + node.id
+    return node
+}
+
+fn make_adder(i64 amount) -> any {
+    i64 captured = amount
+    return lambda (i64 x) -> i64 => x + captured
+}
+
+fn main() -> i32 {
+    any add_five = make_adder(5)
+    __gc_collect()
+    std::io::println("escaping closure:", add_five(10))
+
+    i64 before = __gc_objects()
+    for (i64 i = 0; i < 5000; i++) {
+        Node node = make_node(i)
+        node.id = node.id + 1
+    }
+    __gc_collect()
+    i64 after = __gc_objects()
+    std::io::println("object/closure/frame cycles collected:", after - before <= 5)
+    std::io::println("escaping closure still works:", add_five(20))
+
+    i64 objects_before = __gc_objects()
+    for (i64 i = 0; i < 3000; i++) {
+        Node node = Node()
+        node.callback = node
+    }
+    __gc_collect()
+    std::io::println("self-referencing objects collected:", __gc_objects() - objects_before <= 5)
+    return 0
+}

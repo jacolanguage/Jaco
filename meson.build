@@ -11,6 +11,7 @@ JacoRuntimeSources = files(
   'src/Parser.cpp',
   'src/Compiler.cpp',
   'src/Value.cpp',
+  'src/Gc.cpp',
   'src/Vm.cpp',
   'src/Builtins.cpp',
   'src/Ffi.cpp',

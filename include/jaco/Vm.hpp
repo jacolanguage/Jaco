@@ -12,12 +12,16 @@ namespace Jaco {
 class Vm {
 public:
     Vm();
+    ~Vm();
 
     int run(const Chunk& program, const std::vector<std::string>& arguments);
     Value invoke(Value callee, std::vector<Value> args);
 
     Value get_global(const std::string& name) const;
     void set_global(const std::string& name, Value Value);
+
+    // Safe between runs, never while the VM is executing an instruction.
+    void collect_garbage();
 
 private:
     struct CallFrame {
@@ -32,6 +36,7 @@ private:
     std::vector<CallFrame> frames;
     const Chunk* current_chunk = nullptr;
     Value skip_argument_marker;
+    int root_provider_id = 0;
 
     void push(Value Value);
     Value pop();

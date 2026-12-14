@@ -8,6 +8,7 @@
 
 #include "jaco/Builtins.hpp"
 #include "jaco/Ffi.hpp"
+#include "jaco/Gc.hpp"
 
 namespace Jaco {
 
@@ -18,6 +19,26 @@ Vm::Vm() {
         return null_value();
     });
     set_global("skiparg", skip_argument_marker);
+    root_provider_id = gc_add_root_provider([this](GcMarker& marker) {
+        for (const Value& value : stack) {
+            marker.value(value);
+        }
+        for (const CallFrame& frame : frames) {
+            marker.frame(frame.frame_pointer);
+        }
+        for (const auto& pair : global_values) {
+            marker.value(pair.second);
+        }
+        marker.value(skip_argument_marker);
+    });
+}
+
+Vm::~Vm() {
+    gc_remove_root_provider(root_provider_id);
+}
+
+void Vm::collect_garbage() {
+    gc_collect();
 }
 
 Value Vm::get_global(const std::string& name) const {
@@ -58,6 +79,7 @@ int Vm::run(const Chunk& program, const std::vector<std::string>& arguments) {
     current_chunk = &program;
     auto entry_proto = program.functions[program.entry];
     auto entry_frame = std::make_shared<Frame>();
+    gc_track(entry_frame);
     entry_frame->slots.assign(entry_proto->locals.size(), null_value());
     CallFrame entry_call;
     entry_call.proto = entry_proto;
@@ -113,6 +135,7 @@ void Vm::call_into(Value callee, std::vector<Value> args) {
 void Vm::setup_function_call(Value callee, const std::vector<Value>& args) {
     auto function = callee.function_data;
     auto new_frame = std::make_shared<Frame>();
+    gc_track(new_frame);
     new_frame->parent = function->captured;
     new_frame->slots.assign(function->proto->locals.size(), null_value());
     int offset = function->has_bound_this ? 1 : 0;
@@ -205,6 +228,7 @@ Value Vm::bind_method(Value method, Value this_) const {
     }
     Value result = method;
     result.function_data = std::make_shared<FunctionObject>(*method.function_data);
+    gc_track(result.function_data);
     result.function_data->bound_this = this_;
     result.function_data->has_bound_this = true;
     return result;
@@ -449,6 +473,9 @@ Value Vm::cast_value(const Value& input, const std::string& type, int mode) {
 
 Value Vm::execute(size_t stop_depth) {
     while (frames.size() > stop_depth) {
+        if (gc_should_collect()) {
+            gc_collect();
+        }
         Instruction inst;
         {
             CallFrame& current_frame = frames.back();
@@ -699,6 +726,7 @@ Value Vm::execute(size_t stop_depth) {
             case OpCode::MakeClass: {
                 std::string name = frames.back().proto->constants[inst.operand].string_value;
                 auto klass = std::make_shared<ClassObject>();
+                gc_track(klass);
                 klass->name = name;
                 push(class_value(klass));
                 break;

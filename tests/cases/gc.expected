@@ -1,0 +1,4 @@
+escaping closure: 15
+object/closure/frame cycles collected: true
+escaping closure still works: 25
+self-referencing objects collected: true

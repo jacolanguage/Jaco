@@ -11,6 +11,8 @@
 
 #include "jaco/Vm.hpp"
 
+#include "jaco/Gc.hpp"
+
 namespace Jaco {
 
 namespace {
@@ -41,6 +43,13 @@ void install_standard_library(Vm& machine) {
     });
     add("error", [](Vm&, std::vector<Value>& args) -> Value {
         throw RuntimeError(arg_string(args, 0));
+    });
+    add("__gc_objects", [](Vm&, std::vector<Value>&) {
+        return int_number(static_cast<long long>(gc_live_objects()));
+    });
+    add("__gc_collect", [](Vm&, std::vector<Value>&) {
+        gc_request_collection();
+        return null_value();
     });
     add("__writeln", [](Vm&, std::vector<Value>& args) {
         std::cout << arg_string(args, 0) << '\n';
