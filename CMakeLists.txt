@@ -16,6 +16,8 @@ set(JACO_RUNTIME_SOURCES
     src/Compiler.cpp
     src/Value.cpp
     src/Gc.cpp
+    src/Json.cpp
+    src/Lsp.cpp
     src/Vm.cpp
     src/Builtins.cpp
     src/Ffi.cpp
@@ -77,6 +79,8 @@ if (Python3_Interpreter_FOUND)
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/run_tests.py $<TARGET_FILE:jaco>)
     add_test(NAME jaco-error-tests
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/run_error_tests.py $<TARGET_FILE:jaco>)
+    add_test(NAME jaco-lsp
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/lsp_test.py $<TARGET_FILE:jaco>)
 endif()
 
 find_program(CLANG_EXECUTABLE clang)

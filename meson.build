@@ -14,6 +14,8 @@ JacoRuntimeSources = files(
   'src/Compiler.cpp',
   'src/Value.cpp',
   'src/Gc.cpp',
+  'src/Json.cpp',
+  'src/Lsp.cpp',
   'src/Vm.cpp',
   'src/Builtins.cpp',
   'src/Ffi.cpp',
@@ -73,6 +75,9 @@ if Python.found()
     timeout: 300)
   test('jaco-error-tests', Python,
     args: [files('tests/run_error_tests.py'), JacoExecutable],
+    timeout: 120)
+  test('jaco-lsp', Python,
+    args: [files('tests/lsp_test.py'), JacoExecutable],
     timeout: 120)
 endif
 

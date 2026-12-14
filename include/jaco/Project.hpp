@@ -18,5 +18,8 @@ struct ProjectConfig {
 
 ProjectConfig load_project(const std::string& path);
 NodePtr load_program(const std::string& path, const std::vector<std::string>& source_directories);
+// Like load_program, but uses `source` for the root file (an unsaved editor buffer).
+NodePtr load_program_from_source(const std::string& path, const std::string& source,
+                                 const std::vector<std::string>& source_directories);
 
 }

@@ -266,6 +266,9 @@ loudly at compile time - never miscompile silently.
       `tests/fuzz_diff.py`, corpus in `tests/diff/`; the `input_probe` hang and
       the `&&`/`||` depth miscompile are fixed)
 - [ ] Phase 6 - polish list
+      Started: `jaco lsp` (diagnostics over stdio, `tests/lsp_test.py`),
+      `editor/tree-sitter-jaco` and `editor/zed-jaco` (Zed extension with
+      highlighting and the LSP adapter), `#elif` in the preprocessor.
 
 ## Decision log
 

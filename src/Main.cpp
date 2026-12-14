@@ -10,6 +10,7 @@
 #include "jaco/Compiler.hpp"
 #include "jaco/Diagnostics.hpp"
 #include "jaco/LlvmBackend.hpp"
+#include "jaco/Lsp.hpp"
 #include "jaco/Parser.hpp"
 #include "jaco/Project.hpp"
 #include "jaco/Vm.hpp"
@@ -39,6 +40,7 @@ void print_usage() {
         "  jaco tokens <file.ja>             dump the token stream (colored)\n"
         "  jaco ast <file.ja>                dump the AST (colored)\n"
         "  jaco build [Project.japroj] [--backend vm|asm|llvm] [--run] [-- args...]\n"
+        "  jaco lsp                          run the language server (stdio)\n"
         "  jaco init [directory]             create Project.japroj + src/Main.ja\n"
         "  jaco version\n"
         "\n"
@@ -486,6 +488,7 @@ int run_cli_unchecked(int argument_count, char** argument_values) {
     if (command == "disasm") return command_disassemble(rest);
     if (command == "check") return command_check(rest);
     if (command == "asm") return command_asm(rest);
+    if (command == "lsp") return run_language_server();
     if (command == "tokens" && !rest.empty()) { dump_tokens(rest[0]); return 0; }
     if (command == "ast" && !rest.empty()) { dump_ast(rest[0]); return 0; }
     if (command == "init") return command_init(rest);

@@ -1,0 +1,14 @@
+name = "Jaco"
+grammar = "jaco"
+path_suffixes = ["ja"]
+line_comments = ["// "]
+block_comment = ["/* ", " */"]
+autoclose_before = ";:.,=}])>"
+brackets = [
+    { start = "(", end = ")", close = true, newline = false },
+    { start = "[", end = "]", close = true, newline = false },
+    { start = "{", end = "}", close = true, newline = true },
+    { start = "\"", end = "\"", close = true, newline = false, not_in = ["comment", "string"] },
+]
+word_characters = ["_", "$"]
+scope_opt_in_language_servers = ["tailwindcss-language-server"]

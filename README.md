@@ -88,6 +88,7 @@ auto inferred = 5
 | `jaco check <file.ja>` | parse, resolve and compile only |
 | `jaco asm <file.ja> [-o out.asm]` | emit native x86-64 assembly |
 | `jaco build [Project.japroj] [--backend vm\|asm\|llvm] [--run] [-- args...]` | build a project |
+| `jaco lsp` | run the language server over stdio (used by editors) |
 | `jaco init [directory]` | create `Project.japroj` and `src/Main.ja` |
 | `jaco version` | print the version |
 

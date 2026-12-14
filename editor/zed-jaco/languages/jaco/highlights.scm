@@ -1,0 +1,65 @@
+; Highlighting for the Jaco tree-sitter grammar.
+
+[
+  "fn" "struct" "class" "enum" "namespace" "import" "from" "using" "extern"
+  "typedef" "return" "break" "continue" "if" "else" "while" "do" "for"
+  "foreach" "in" "switch" "case" "default" "match" "constructor" "public"
+  "private" "static" "mutable" "constexpr" "as" "lambda"
+  "set_all" "zero_all" "static_cast" "dynamic_cast" "bit_cast"
+] @keyword
+
+[
+  "true" "false"
+] @constant.builtin
+
+(boolean) @constant.builtin
+(null) @constant.builtin
+(skiparg) @constant.builtin
+
+(primitive_type) @type.builtin
+(type (identifier) @type)
+(generic_type name: (identifier) @type)
+(generic_parameters (identifier) @type.parameter)
+
+(struct_declaration name: (identifier) @type)
+(class_declaration name: (identifier) @type)
+(enum_declaration name: (identifier) @type)
+
+(function_declaration name: (identifier) @function)
+(extern_declaration name: (identifier) @function)
+
+(call_expression function: (identifier) @function.call)
+(call_expression function: (member_expression member: (identifier) @function.method))
+
+(member_expression member: (identifier) @property)
+(named_field name: (identifier) @property)
+(designated_initializer name: (identifier) @property)
+(field_declaration name: (identifier) @property)
+
+(parameter name: (identifier) @variable.parameter)
+(variable_declaration name: (identifier) @variable)
+(identifier) @variable
+
+(integer) @number
+(float) @number.float
+(string) @string
+
+(line_comment) @comment
+(block_comment) @comment
+(preproc) @preproc
+
+[
+  "=" "+=" "-=" "*=" "/=" "%=" "&=" "|=" "^=" "<<=" ">>="
+  "?" ":" "::" "." "->" ".." "=>" "!" "~" "++" "--"
+  "*" "/" "%" "+" "-" "**"
+  "<" ">" "<=" ">=" "==" "!=" "<<" ">>"
+  "&" "^" "|" "&&" "||"
+] @operator
+
+[
+  "(" ")" "[" "]" "{" "}"
+] @punctuation.bracket
+
+[
+  "," ";"
+] @punctuation.delimiter

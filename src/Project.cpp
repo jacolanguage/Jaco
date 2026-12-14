@@ -217,13 +217,24 @@ std::string resolve_directory(const std::string& relative, const std::string& cu
 }
 
 NodePtr load_module(const std::string& path, const std::vector<std::string>& source_directories,
+                   std::set<std::string>& loaded);
+NodePtr load_module_from_source(const std::string& path, const std::string& source,
+                                const std::vector<std::string>& source_directories,
+                                std::set<std::string>& loaded);
+
+NodePtr load_module(const std::string& path, const std::vector<std::string>& source_directories,
                    std::set<std::string>& loaded) {
     std::string canonical = std::filesystem::absolute(path).lexically_normal().string();
     if (loaded.count(canonical)) {
         return make_node(NodeKind::Program);
     }
     loaded.insert(canonical);
-    std::string source = read_text_file(path);
+    return load_module_from_source(path, read_text_file(path), source_directories, loaded);
+}
+
+NodePtr load_module_from_source(const std::string& path, const std::string& source,
+                                const std::vector<std::string>& source_directories,
+                                std::set<std::string>& loaded) {
     NodePtr program = parse_source(source);
     std::vector<NodePtr> imported_items;
     auto import_file = [&](const std::string& file_path) {
@@ -292,6 +303,13 @@ ProjectConfig load_project(const std::string& path) {
 NodePtr load_program(const std::string& path, const std::vector<std::string>& source_directories) {
     std::set<std::string> loaded;
     return load_module(path, source_directories, loaded);
+}
+
+NodePtr load_program_from_source(const std::string& path, const std::string& source,
+                                 const std::vector<std::string>& source_directories) {
+    std::set<std::string> loaded;
+    loaded.insert(std::filesystem::absolute(path).lexically_normal().string());
+    return load_module_from_source(path, source, source_directories, loaded);
 }
 
 }
