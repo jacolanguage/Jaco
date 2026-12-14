@@ -1,0 +1,38 @@
+import std/raylib/mod
+
+using namespace raylib
+
+fn main() -> i32 {
+    InitWindow(480, 320, "Jaco raylib demo")
+    SetTargetFPS(60)
+
+    Texture2D texture = LoadTexture("examples/assets/checker.png")
+    Vector2 position = Vector2 { x: 40, y: 40 }
+    Color tint = WHITE
+    Rectangle source = Rectangle {
+        x: 0,
+        y: 0,
+        width: (f32)texture.width,
+        height: (f32)texture.height
+    }
+
+    i64 frames = 0
+    while (!WindowShouldClose() && frames < 120) {
+        if (IsKeyDown(KeyboardKey::KEY_RIGHT)) { position.x += 4 }
+        if (IsKeyDown(KeyboardKey::KEY_LEFT)) { position.x -= 4 }
+        if (IsKeyPressed(KeyboardKey::KEY_SPACE)) { tint = Fade(SKYBLUE, 0.5) }
+
+        BeginDrawing()
+        ClearBackground(RAYWHITE)
+        DrawTextureRec(texture, source, position, tint)
+        DrawRectangle(300, 40, 120, 80, Fade(MAROON, 0.6))
+        DrawText("Jaco + raylib", 40, 240, 24, DARKGRAY)
+        DrawText(TextFormat("frame %i", frames), 40, 280, 20, GRAY)
+        EndDrawing()
+        frames++
+    }
+
+    UnloadTexture(texture)
+    CloseWindow()
+    return 0
+}

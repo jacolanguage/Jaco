@@ -1,6 +1,8 @@
 #include "jaco/Compiler.hpp"
 
 #include <algorithm>
+#include <cctype>
+#include <functional>
 #include <map>
 #include <sstream>
 
@@ -161,6 +163,7 @@ void Compiler::collect_globals(const std::vector<NodePtr>& items, const std::str
                 global_names.insert(prefix + item->name);
                 if (item->kind == NodeKind::StructDecl || item->kind == NodeKind::ClassDecl) {
                     type_names.insert(item->name);
+                    class_qualified[item->name] = prefix + item->name;
                     if (!item->text.empty()) {
                         class_parents[prefix + item->name] = prefix + item->text;
                         class_parents[item->name] = item->text;
@@ -174,6 +177,10 @@ void Compiler::collect_globals(const std::vector<NodePtr>& items, const std::str
                         } else {
                             class_fields[prefix + item->name + "." + member->name] = member->type;
                             class_fields[item->name + "." + member->name] = member->type;
+                            class_field_order[prefix + item->name].push_back(member->name);
+                            if (prefix + item->name != item->name) {
+                                class_field_order[item->name].push_back(member->name);
+                            }
                         }
                     }
                 }
@@ -189,6 +196,9 @@ void Compiler::collect_globals(const std::vector<NodePtr>& items, const std::str
                 break;
             case NodeKind::TypedefDecl:
                 type_names.insert(item->name);
+                if (!item->type.name.empty() && item->type.name != item->name) {
+                    typedef_aliases[item->name] = item->type;
+                }
                 break;
             case NodeKind::Namespace:
                 collect_globals(item->body, prefix + item->name + ".");
@@ -346,6 +356,46 @@ std::string Compiler::qualified_name(const std::string& name) {
         result += part + ".";
     }
     return result + name;
+}
+
+std::string Compiler::resolve_global_path(const std::string& name) {
+    if (global_names.count(name)) {
+        return name;
+    }
+    for (auto entry = using_namespaces.rbegin(); entry != using_namespaces.rend(); ++entry) {
+        std::string candidate = *entry + "." + name;
+        if (global_names.count(candidate)) {
+            return candidate;
+        }
+    }
+    std::vector<std::string> parts;
+    for (const std::string& part : namespace_stack) {
+        std::string current;
+        for (char character : part) {
+            if (character == '.') {
+                if (!current.empty()) {
+                    parts.push_back(current);
+                    current.clear();
+                }
+            } else {
+                current += character;
+            }
+        }
+        if (!current.empty()) {
+            parts.push_back(current);
+        }
+    }
+    for (size_t count = parts.size() + 1; count > 0; count--) {
+        std::string prefix;
+        for (size_t index = 0; index + 1 < count; index++) {
+            prefix += parts[index] + ".";
+        }
+        std::string candidate = prefix + name;
+        if (global_names.count(candidate)) {
+            return candidate;
+        }
+    }
+    return "";
 }
 
 int Compiler::add_local(const std::string& name) {
@@ -1289,9 +1339,10 @@ void Compiler::compile_assign(const NodePtr& Node) {
         std::vector<std::string> path = flatten_path(target);
         if (path.size() > 1) {
             std::string joined = join_names(path, ".");
-            if (global_names.count(joined)) {
+            std::string resolved_path = resolve_global_path(joined);
+            if (!resolved_path.empty()) {
                 TypeRef* declared = nullptr;
-                auto found = global_types.find(joined);
+                auto found = global_types.find(resolved_path);
                 if (found != global_types.end()) {
                     declared = &found->second;
                 }
@@ -1300,15 +1351,15 @@ void Compiler::compile_assign(const NodePtr& Node) {
                     if (declared) {
                         emit_numeric_cast(*declared);
                     }
-                    emit(OpCode::SetGlobal, string_constant(joined));
+                    emit(OpCode::SetGlobal, string_constant(resolved_path));
                 } else {
-                    emit(OpCode::GetGlobal, string_constant(joined));
+                    emit(OpCode::GetGlobal, string_constant(resolved_path));
                     compile_expression(Value);
                     emit(arithmetic);
                     if (declared) {
                         emit_numeric_cast(*declared);
                     }
-                    emit(OpCode::SetGlobal, string_constant(joined));
+                    emit(OpCode::SetGlobal, string_constant(resolved_path));
                 }
                 return;
             }
@@ -1439,8 +1490,9 @@ void Compiler::compile_member(const NodePtr& Node) {
     std::vector<std::string> path = flatten_path(Node);
     if (path.size() > 1) {
         std::string joined = join_names(path, ".");
-        if (global_names.count(joined)) {
-            emit(OpCode::GetGlobal, string_constant(joined));
+        std::string resolved_path = resolve_global_path(joined);
+        if (!resolved_path.empty()) {
+            emit(OpCode::GetGlobal, string_constant(resolved_path));
             return;
         }
         if (resolve_name(path[0]).kind_value == ResolvedKind::None) {
@@ -1590,25 +1642,83 @@ void Compiler::compile_class(const NodePtr& Node, bool is_struct) {
 }
 
 std::string Compiler::extern_type_code(const TypeRef& type) {
-    if (type.name == "string") {
-        return "p";
-    }
-    if (type.name == "char" && type.pointer_depth == 1) {
-        return "p";
-    }
-    if (type.pointer_depth > 0 || type.is_array) {
-        return "P";
-    }
-    if (type.name == "void") {
-        return "v";
-    }
-    if (type.name == "f32" || type.name == "f64" || type.name == "f16") {
-        return "f";
-    }
-    if (type.name == "bool") {
-        return "b";
-    }
-    return "i";
+    std::function<std::string(TypeRef, int)> encode = [&](TypeRef current, int depth) -> std::string {
+        for (int guard = 0; guard < 16; guard++) {
+            auto alias = typedef_aliases.find(current.name);
+            if (alias == typedef_aliases.end() || alias->second.name == current.name) {
+                break;
+            }
+            current.pointer_depth += alias->second.pointer_depth;
+            if (alias->second.is_array) {
+                current.is_array = true;
+            }
+            current.name = alias->second.name;
+        }
+        if (current.is_array) {
+            return "P";
+        }
+        if (current.pointer_depth > 0) {
+            if (current.name == "char" && current.pointer_depth == 1) {
+                return "p";
+            }
+            return "P";
+        }
+        if (current.name == "string") {
+            return "p";
+        }
+        if (current.name == "void") {
+            return "v";
+        }
+        if (current.name == "bool") {
+            return "b";
+        }
+        if (current.name == "f32" || current.name == "f16") {
+            return "F32";
+        }
+        if (current.name == "f64") {
+            return "f";
+        }
+        if (current.name.size() > 1 && (current.name[0] == 'i' || current.name[0] == 'u') &&
+            std::isdigit(static_cast<unsigned char>(current.name[1]))) {
+            bool is_signed = current.name[0] == 'i';
+            int bits = 64;
+            try {
+                bits = std::stoi(current.name.substr(1));
+            } catch (...) {
+                bits = 64;
+            }
+            if (bits >= 128) {
+                return "Q";
+            }
+            if (bits == 64) {
+                return is_signed ? "i" : "U64";
+            }
+            return std::string(is_signed ? "I" : "U") + std::to_string(bits);
+        }
+        auto order = class_field_order.find(current.name);
+        if (order != class_field_order.end() && !order->second.empty()) {
+            if (depth > 16) {
+                throw CompileError("struct '" + current.name + "' is recursive by value and cannot be passed to extern functions");
+            }
+            std::string qualified = current.name;
+            auto known = class_qualified.find(current.name);
+            if (known != class_qualified.end()) {
+                qualified = known->second;
+            }
+            std::string code = "S" + qualified + "{";
+            for (const std::string& field : order->second) {
+                auto field_type = class_fields.find(current.name + "." + field);
+                if (field_type == class_fields.end()) {
+                    continue;
+                }
+                code += field + ":" + encode(field_type->second, depth + 1) + ",";
+            }
+            code += "}";
+            return code;
+        }
+        return "i";
+    };
+    return encode(type, 0);
 }
 
 void Compiler::emit_extern_binding(const NodePtr& fn) {
@@ -1617,6 +1727,10 @@ void Compiler::emit_extern_binding(const NodePtr& fn) {
     emit(OpCode::Constant, string_constant(fn->name));
     std::string signature;
     for (const Param& parameter : fn->params) {
+        if (parameter.is_variadic) {
+            signature += "...";
+            continue;
+        }
         signature += extern_type_code(parameter.type);
     }
     signature += ":";

@@ -1,0 +1,1404 @@
+/* raylib bindings for Jaco - generated from raylib.h by tools/translate_raylib.py */
+
+#ifndef RAYLIB_LIBRARY
+#ifdef JACO_OS_WINDOWS
+#define RAYLIB_LIBRARY "test_ports/raylib.dll"
+#define RAYLIB_IMPORT_LIBRARY "test_ports/raylibdll.lib"
+#else
+#define RAYLIB_LIBRARY "test_ports/libraylib.so"
+#define RAYLIB_IMPORT_LIBRARY "test_ports/libraylib.so"
+#endif
+#endif
+
+namespace raylib {
+#define RAYLIB_VERSION_MAJOR 6
+#define RAYLIB_VERSION_MINOR 5
+#define RAYLIB_VERSION_PATCH 0
+#define RAYLIB_VERSION "6.5-dev"
+#define PI 3.14159265358979323846f
+#define DEG2RAD (PI/180.0f)
+#define RAD2DEG (180.0f/PI)
+#define MOUSE_LEFT_BUTTON MOUSE_BUTTON_LEFT
+#define MOUSE_RIGHT_BUTTON MOUSE_BUTTON_RIGHT
+#define MOUSE_MIDDLE_BUTTON MOUSE_BUTTON_MIDDLE
+#define MATERIAL_MAP_DIFFUSE MATERIAL_MAP_ALBEDO
+#define MATERIAL_MAP_SPECULAR MATERIAL_MAP_METALNESS
+#define SHADER_LOC_MAP_DIFFUSE SHADER_LOC_MAP_ALBEDO
+#define SHADER_LOC_MAP_SPECULAR SHADER_LOC_MAP_METALNESS
+
+enum ConfigFlags {
+    FLAG_VSYNC_HINT = 0x00000040,
+    FLAG_FULLSCREEN_MODE = 0x00000002,
+    FLAG_WINDOW_RESIZABLE = 0x00000004,
+    FLAG_WINDOW_UNDECORATED = 0x00000008,
+    FLAG_WINDOW_HIDDEN = 0x00000080,
+    FLAG_WINDOW_MINIMIZED = 0x00000200,
+    FLAG_WINDOW_MAXIMIZED = 0x00000400,
+    FLAG_WINDOW_UNFOCUSED = 0x00000800,
+    FLAG_WINDOW_TOPMOST = 0x00001000,
+    FLAG_WINDOW_ALWAYS_RUN = 0x00000100,
+    FLAG_WINDOW_TRANSPARENT = 0x00000010,
+    FLAG_WINDOW_HIGHDPI = 0x00002000,
+    FLAG_WINDOW_MOUSE_PASSTHROUGH = 0x00004000,
+    FLAG_BORDERLESS_WINDOWED_MODE = 0x00008000,
+    FLAG_MSAA_4X_HINT = 0x00000020,
+    FLAG_INTERLACED_HINT = 0x00010000,
+}
+
+enum TraceLogLevel {
+    LOG_ALL = 0,
+    LOG_TRACE,
+    LOG_DEBUG,
+    LOG_INFO,
+    LOG_WARNING,
+    LOG_ERROR,
+    LOG_FATAL,
+    LOG_NONE,
+}
+
+enum KeyboardKey {
+    KEY_NULL = 0,
+    KEY_APOSTROPHE = 39,
+    KEY_COMMA = 44,
+    KEY_MINUS = 45,
+    KEY_PERIOD = 46,
+    KEY_SLASH = 47,
+    KEY_ZERO = 48,
+    KEY_ONE = 49,
+    KEY_TWO = 50,
+    KEY_THREE = 51,
+    KEY_FOUR = 52,
+    KEY_FIVE = 53,
+    KEY_SIX = 54,
+    KEY_SEVEN = 55,
+    KEY_EIGHT = 56,
+    KEY_NINE = 57,
+    KEY_SEMICOLON = 59,
+    KEY_EQUAL = 61,
+    KEY_A = 65,
+    KEY_B = 66,
+    KEY_C = 67,
+    KEY_D = 68,
+    KEY_E = 69,
+    KEY_F = 70,
+    KEY_G = 71,
+    KEY_H = 72,
+    KEY_I = 73,
+    KEY_J = 74,
+    KEY_K = 75,
+    KEY_L = 76,
+    KEY_M = 77,
+    KEY_N = 78,
+    KEY_O = 79,
+    KEY_P = 80,
+    KEY_Q = 81,
+    KEY_R = 82,
+    KEY_S = 83,
+    KEY_T = 84,
+    KEY_U = 85,
+    KEY_V = 86,
+    KEY_W = 87,
+    KEY_X = 88,
+    KEY_Y = 89,
+    KEY_Z = 90,
+    KEY_LEFT_BRACKET = 91,
+    KEY_BACKSLASH = 92,
+    KEY_RIGHT_BRACKET = 93,
+    KEY_GRAVE = 96,
+    KEY_SPACE = 32,
+    KEY_ESCAPE = 256,
+    KEY_ENTER = 257,
+    KEY_TAB = 258,
+    KEY_BACKSPACE = 259,
+    KEY_INSERT = 260,
+    KEY_DELETE = 261,
+    KEY_RIGHT = 262,
+    KEY_LEFT = 263,
+    KEY_DOWN = 264,
+    KEY_UP = 265,
+    KEY_PAGE_UP = 266,
+    KEY_PAGE_DOWN = 267,
+    KEY_HOME = 268,
+    KEY_END = 269,
+    KEY_CAPS_LOCK = 280,
+    KEY_SCROLL_LOCK = 281,
+    KEY_NUM_LOCK = 282,
+    KEY_PRINT_SCREEN = 283,
+    KEY_PAUSE = 284,
+    KEY_F1 = 290,
+    KEY_F2 = 291,
+    KEY_F3 = 292,
+    KEY_F4 = 293,
+    KEY_F5 = 294,
+    KEY_F6 = 295,
+    KEY_F7 = 296,
+    KEY_F8 = 297,
+    KEY_F9 = 298,
+    KEY_F10 = 299,
+    KEY_F11 = 300,
+    KEY_F12 = 301,
+    KEY_LEFT_SHIFT = 340,
+    KEY_LEFT_CONTROL = 341,
+    KEY_LEFT_ALT = 342,
+    KEY_LEFT_SUPER = 343,
+    KEY_RIGHT_SHIFT = 344,
+    KEY_RIGHT_CONTROL = 345,
+    KEY_RIGHT_ALT = 346,
+    KEY_RIGHT_SUPER = 347,
+    KEY_KB_MENU = 348,
+    KEY_KP_0 = 320,
+    KEY_KP_1 = 321,
+    KEY_KP_2 = 322,
+    KEY_KP_3 = 323,
+    KEY_KP_4 = 324,
+    KEY_KP_5 = 325,
+    KEY_KP_6 = 326,
+    KEY_KP_7 = 327,
+    KEY_KP_8 = 328,
+    KEY_KP_9 = 329,
+    KEY_KP_DECIMAL = 330,
+    KEY_KP_DIVIDE = 331,
+    KEY_KP_MULTIPLY = 332,
+    KEY_KP_SUBTRACT = 333,
+    KEY_KP_ADD = 334,
+    KEY_KP_ENTER = 335,
+    KEY_KP_EQUAL = 336,
+    KEY_BACK = 4,
+    KEY_MENU = 5,
+    KEY_VOLUME_UP = 24,
+    KEY_VOLUME_DOWN = 25,
+}
+
+enum MouseButton {
+    MOUSE_BUTTON_LEFT = 0,
+    MOUSE_BUTTON_RIGHT = 1,
+    MOUSE_BUTTON_MIDDLE = 2,
+    MOUSE_BUTTON_SIDE = 3,
+    MOUSE_BUTTON_EXTRA = 4,
+    MOUSE_BUTTON_FORWARD = 5,
+    MOUSE_BUTTON_BACK = 6,
+}
+
+enum MouseCursor {
+    MOUSE_CURSOR_DEFAULT = 0,
+    MOUSE_CURSOR_ARROW = 1,
+    MOUSE_CURSOR_IBEAM = 2,
+    MOUSE_CURSOR_CROSSHAIR = 3,
+    MOUSE_CURSOR_POINTING_HAND = 4,
+    MOUSE_CURSOR_RESIZE_EW = 5,
+    MOUSE_CURSOR_RESIZE_NS = 6,
+    MOUSE_CURSOR_RESIZE_NWSE = 7,
+    MOUSE_CURSOR_RESIZE_NESW = 8,
+    MOUSE_CURSOR_RESIZE_ALL = 9,
+    MOUSE_CURSOR_NOT_ALLOWED = 10,
+}
+
+enum GamepadButton {
+    GAMEPAD_BUTTON_UNKNOWN = 0,
+    GAMEPAD_BUTTON_LEFT_FACE_UP,
+    GAMEPAD_BUTTON_LEFT_FACE_RIGHT,
+    GAMEPAD_BUTTON_LEFT_FACE_DOWN,
+    GAMEPAD_BUTTON_LEFT_FACE_LEFT,
+    GAMEPAD_BUTTON_RIGHT_FACE_UP,
+    GAMEPAD_BUTTON_RIGHT_FACE_RIGHT,
+    GAMEPAD_BUTTON_RIGHT_FACE_DOWN,
+    GAMEPAD_BUTTON_RIGHT_FACE_LEFT,
+    GAMEPAD_BUTTON_LEFT_TRIGGER_1,
+    GAMEPAD_BUTTON_LEFT_TRIGGER_2,
+    GAMEPAD_BUTTON_RIGHT_TRIGGER_1,
+    GAMEPAD_BUTTON_RIGHT_TRIGGER_2,
+    GAMEPAD_BUTTON_MIDDLE_LEFT,
+    GAMEPAD_BUTTON_MIDDLE,
+    GAMEPAD_BUTTON_MIDDLE_RIGHT,
+    GAMEPAD_BUTTON_LEFT_THUMB,
+    GAMEPAD_BUTTON_RIGHT_THUMB,
+}
+
+enum GamepadAxis {
+    GAMEPAD_AXIS_LEFT_X = 0,
+    GAMEPAD_AXIS_LEFT_Y = 1,
+    GAMEPAD_AXIS_RIGHT_X = 2,
+    GAMEPAD_AXIS_RIGHT_Y = 3,
+    GAMEPAD_AXIS_LEFT_TRIGGER = 4,
+    GAMEPAD_AXIS_RIGHT_TRIGGER = 5,
+}
+
+enum MaterialMapIndex {
+    MATERIAL_MAP_ALBEDO = 0,
+    MATERIAL_MAP_METALNESS,
+    MATERIAL_MAP_NORMAL,
+    MATERIAL_MAP_ROUGHNESS,
+    MATERIAL_MAP_OCCLUSION,
+    MATERIAL_MAP_EMISSION,
+    MATERIAL_MAP_HEIGHT,
+    MATERIAL_MAP_CUBEMAP,
+    MATERIAL_MAP_IRRADIANCE,
+    MATERIAL_MAP_PREFILTER,
+    MATERIAL_MAP_BRDF,
+}
+
+enum ShaderLocationIndex {
+    SHADER_LOC_VERTEX_POSITION = 0,
+    SHADER_LOC_VERTEX_TEXCOORD01,
+    SHADER_LOC_VERTEX_TEXCOORD02,
+    SHADER_LOC_VERTEX_NORMAL,
+    SHADER_LOC_VERTEX_TANGENT,
+    SHADER_LOC_VERTEX_COLOR,
+    SHADER_LOC_MATRIX_MVP,
+    SHADER_LOC_MATRIX_VIEW,
+    SHADER_LOC_MATRIX_PROJECTION,
+    SHADER_LOC_MATRIX_MODEL,
+    SHADER_LOC_MATRIX_NORMAL,
+    SHADER_LOC_VECTOR_VIEW,
+    SHADER_LOC_COLOR_DIFFUSE,
+    SHADER_LOC_COLOR_SPECULAR,
+    SHADER_LOC_COLOR_AMBIENT,
+    SHADER_LOC_MAP_ALBEDO,
+    SHADER_LOC_MAP_METALNESS,
+    SHADER_LOC_MAP_NORMAL,
+    SHADER_LOC_MAP_ROUGHNESS,
+    SHADER_LOC_MAP_OCCLUSION,
+    SHADER_LOC_MAP_EMISSION,
+    SHADER_LOC_MAP_HEIGHT,
+    SHADER_LOC_MAP_CUBEMAP,
+    SHADER_LOC_MAP_IRRADIANCE,
+    SHADER_LOC_MAP_PREFILTER,
+    SHADER_LOC_MAP_BRDF,
+    SHADER_LOC_VERTEX_BONEIDS,
+    SHADER_LOC_VERTEX_BONEWEIGHTS,
+    SHADER_LOC_MATRIX_BONETRANSFORMS,
+    SHADER_LOC_VERTEX_INSTANCETRANSFORM,
+}
+
+enum ShaderUniformDataType {
+    SHADER_UNIFORM_FLOAT = 0,
+    SHADER_UNIFORM_VEC2,
+    SHADER_UNIFORM_VEC3,
+    SHADER_UNIFORM_VEC4,
+    SHADER_UNIFORM_INT,
+    SHADER_UNIFORM_IVEC2,
+    SHADER_UNIFORM_IVEC3,
+    SHADER_UNIFORM_IVEC4,
+    SHADER_UNIFORM_UINT,
+    SHADER_UNIFORM_UIVEC2,
+    SHADER_UNIFORM_UIVEC3,
+    SHADER_UNIFORM_UIVEC4,
+    SHADER_UNIFORM_SAMPLER2D,
+}
+
+enum ShaderAttributeDataType {
+    SHADER_ATTRIB_FLOAT = 0,
+    SHADER_ATTRIB_VEC2,
+    SHADER_ATTRIB_VEC3,
+    SHADER_ATTRIB_VEC4,
+}
+
+enum PixelFormat {
+    PIXELFORMAT_UNCOMPRESSED_GRAYSCALE = 1,
+    PIXELFORMAT_UNCOMPRESSED_GRAY_ALPHA,
+    PIXELFORMAT_UNCOMPRESSED_R5G6B5,
+    PIXELFORMAT_UNCOMPRESSED_R8G8B8,
+    PIXELFORMAT_UNCOMPRESSED_R5G5B5A1,
+    PIXELFORMAT_UNCOMPRESSED_R4G4B4A4,
+    PIXELFORMAT_UNCOMPRESSED_R8G8B8A8,
+    PIXELFORMAT_UNCOMPRESSED_R32,
+    PIXELFORMAT_UNCOMPRESSED_R32G32B32,
+    PIXELFORMAT_UNCOMPRESSED_R32G32B32A32,
+    PIXELFORMAT_UNCOMPRESSED_R16,
+    PIXELFORMAT_UNCOMPRESSED_R16G16B16,
+    PIXELFORMAT_UNCOMPRESSED_R16G16B16A16,
+    PIXELFORMAT_COMPRESSED_DXT1_RGB,
+    PIXELFORMAT_COMPRESSED_DXT1_RGBA,
+    PIXELFORMAT_COMPRESSED_DXT3_RGBA,
+    PIXELFORMAT_COMPRESSED_DXT5_RGBA,
+    PIXELFORMAT_COMPRESSED_ETC1_RGB,
+    PIXELFORMAT_COMPRESSED_ETC2_RGB,
+    PIXELFORMAT_COMPRESSED_ETC2_EAC_RGBA,
+    PIXELFORMAT_COMPRESSED_PVRT_RGB,
+    PIXELFORMAT_COMPRESSED_PVRT_RGBA,
+    PIXELFORMAT_COMPRESSED_ASTC_4x4_RGBA,
+    PIXELFORMAT_COMPRESSED_ASTC_8x8_RGBA,
+}
+
+enum TextureFilter {
+    TEXTURE_FILTER_POINT = 0,
+    TEXTURE_FILTER_BILINEAR,
+    TEXTURE_FILTER_TRILINEAR,
+    TEXTURE_FILTER_ANISOTROPIC_4X,
+    TEXTURE_FILTER_ANISOTROPIC_8X,
+    TEXTURE_FILTER_ANISOTROPIC_16X,
+}
+
+enum TextureWrap {
+    TEXTURE_WRAP_REPEAT = 0,
+    TEXTURE_WRAP_CLAMP,
+    TEXTURE_WRAP_MIRROR_REPEAT,
+    TEXTURE_WRAP_MIRROR_CLAMP,
+}
+
+enum CubemapLayout {
+    CUBEMAP_LAYOUT_AUTO_DETECT = 0,
+    CUBEMAP_LAYOUT_LINE_VERTICAL,
+    CUBEMAP_LAYOUT_LINE_HORIZONTAL,
+    CUBEMAP_LAYOUT_CROSS_THREE_BY_FOUR,
+    CUBEMAP_LAYOUT_CROSS_FOUR_BY_THREE,
+    CUBEMAP_LAYOUT_PANORAMA,
+}
+
+enum FontType {
+    FONT_DEFAULT = 0,
+    FONT_BITMAP,
+    FONT_SDF,
+}
+
+enum BlendMode {
+    BLEND_ALPHA = 0,
+    BLEND_ADDITIVE,
+    BLEND_MULTIPLIED,
+    BLEND_ADD_COLORS,
+    BLEND_SUBTRACT_COLORS,
+    BLEND_ALPHA_PREMULTIPLY,
+    BLEND_CUSTOM,
+    BLEND_CUSTOM_SEPARATE,
+}
+
+enum Gesture {
+    GESTURE_NONE = 0,
+    GESTURE_TAP = 1,
+    GESTURE_DOUBLETAP = 2,
+    GESTURE_HOLD = 4,
+    GESTURE_DRAG = 8,
+    GESTURE_SWIPE_RIGHT = 16,
+    GESTURE_SWIPE_LEFT = 32,
+    GESTURE_SWIPE_UP = 64,
+    GESTURE_SWIPE_DOWN = 128,
+    GESTURE_PINCH_IN = 256,
+    GESTURE_PINCH_OUT = 512,
+}
+
+enum CameraMode {
+    CAMERA_CUSTOM = 0,
+    CAMERA_FREE,
+    CAMERA_ORBITAL,
+    CAMERA_FIRST_PERSON,
+    CAMERA_THIRD_PERSON,
+}
+
+enum CameraProjection {
+    CAMERA_PERSPECTIVE = 0,
+    CAMERA_ORTHOGRAPHIC,
+}
+
+enum NPatchLayout {
+    NPATCH_NINE_PATCH = 0,
+    NPATCH_THREE_PATCH_VERTICAL,
+    NPATCH_THREE_PATCH_HORIZONTAL,
+}
+
+struct Vector2 {
+    f32 x;
+    f32 y;
+}
+
+struct Vector3 {
+    f32 x;
+    f32 y;
+    f32 z;
+}
+
+struct Vector4 {
+    f32 x;
+    f32 y;
+    f32 z;
+    f32 w;
+}
+
+struct Matrix {
+    i64 m12;
+    i64 m13;
+    i64 m14;
+    i64 m15;
+}
+
+struct Color {
+    u8 r;
+    u8 g;
+    u8 b;
+    u8 a;
+}
+
+struct Rectangle {
+    f32 x;
+    f32 y;
+    f32 width;
+    f32 height;
+}
+
+struct Image {
+    void* data;
+    i32 width;
+    i32 height;
+    i32 mipmaps;
+    i32 format;
+}
+
+struct Texture {
+    u32 id;
+    i32 width;
+    i32 height;
+    i32 mipmaps;
+    i32 format;
+}
+
+struct RenderTexture {
+    u32 id;
+    Texture texture;
+    Texture depth;
+}
+
+struct NPatchInfo {
+    Rectangle source;
+    i32 left;
+    i32 top;
+    i32 right;
+    i32 bottom;
+    i32 layout;
+}
+
+struct GlyphInfo {
+    i32 value;
+    i32 offsetX;
+    i32 offsetY;
+    i32 advanceX;
+    Image image;
+}
+
+struct Font {
+    i32 baseSize;
+    i32 glyphCount;
+    i32 glyphPadding;
+    Texture2D texture;
+    Rectangle* recs;
+    GlyphInfo* glyphs;
+}
+
+struct Camera3D {
+    Vector3 position;
+    Vector3 target;
+    Vector3 up;
+    f32 fovy;
+    i32 projection;
+}
+
+struct Camera2D {
+    Vector2 offset;
+    Vector2 target;
+    f32 rotation;
+    f32 zoom;
+}
+
+struct Mesh {
+    i32 vertexCount;
+    i32 triangleCount;
+    f32* vertices;
+    f32* texcoords;
+    f32* texcoords2;
+    f32* normals;
+    f32* tangents;
+    u8* colors;
+    u16* indices;
+    i32 boneCount;
+    u8* boneIndices;
+    f32* boneWeights;
+    f32* animVertices;
+    f32* animNormals;
+    u32 vaoId;
+    u32* vboId;
+}
+
+struct Shader {
+    u32 id;
+    i32* locs;
+}
+
+struct MaterialMap {
+    Texture2D texture;
+    Color color;
+    f32 value;
+}
+
+struct Material {
+    Shader shader;
+    MaterialMap* maps;
+    f32 params0;
+    f32 params1;
+    f32 params2;
+    f32 params3;
+}
+
+struct Transform {
+    Vector3 translation;
+    Quaternion rotation;
+    Vector3 scale;
+}
+
+struct BoneInfo {
+    i8 name0;
+    i8 name1;
+    i8 name2;
+    i8 name3;
+    i8 name4;
+    i8 name5;
+    i8 name6;
+    i8 name7;
+    i8 name8;
+    i8 name9;
+    i8 name10;
+    i8 name11;
+    i8 name12;
+    i8 name13;
+    i8 name14;
+    i8 name15;
+    i8 name16;
+    i8 name17;
+    i8 name18;
+    i8 name19;
+    i8 name20;
+    i8 name21;
+    i8 name22;
+    i8 name23;
+    i8 name24;
+    i8 name25;
+    i8 name26;
+    i8 name27;
+    i8 name28;
+    i8 name29;
+    i8 name30;
+    i8 name31;
+    i32 parent;
+}
+
+struct ModelSkeleton {
+    u32 boneCount;
+    BoneInfo* bones;
+    ModelAnimPose bindPose;
+}
+
+struct Model {
+    Matrix transform;
+    i32 meshCount;
+    i32 materialCount;
+    Mesh* meshes;
+    Material* materials;
+    i32* meshMaterial;
+    ModelSkeleton skeleton;
+    ModelAnimPose currentPose;
+    Matrix* boneMatrices;
+}
+
+struct ModelAnimation {
+    i8 name0;
+    i8 name1;
+    i8 name2;
+    i8 name3;
+    i8 name4;
+    i8 name5;
+    i8 name6;
+    i8 name7;
+    i8 name8;
+    i8 name9;
+    i8 name10;
+    i8 name11;
+    i8 name12;
+    i8 name13;
+    i8 name14;
+    i8 name15;
+    i8 name16;
+    i8 name17;
+    i8 name18;
+    i8 name19;
+    i8 name20;
+    i8 name21;
+    i8 name22;
+    i8 name23;
+    i8 name24;
+    i8 name25;
+    i8 name26;
+    i8 name27;
+    i8 name28;
+    i8 name29;
+    i8 name30;
+    i8 name31;
+    u32 boneCount;
+    i32 keyframeCount;
+    ModelAnimPose* keyframePoses;
+}
+
+struct Ray {
+    Vector3 position;
+    Vector3 direction;
+}
+
+struct RayCollision {
+    bool hit;
+    f32 distance;
+    Vector3 point;
+    Vector3 normal;
+}
+
+struct BoundingBox {
+    Vector3 min;
+    Vector3 max;
+}
+
+struct Wave {
+    u32 frameCount;
+    u32 sampleRate;
+    u32 sampleSize;
+    u32 channels;
+    void* data;
+}
+
+struct AudioStream {
+    rAudioBuffer* buffer;
+    rAudioProcessor* processor;
+    u32 sampleRate;
+    u32 sampleSize;
+    u32 channels;
+}
+
+struct Sound {
+    AudioStream stream;
+    u32 frameCount;
+}
+
+struct Music {
+    AudioStream stream;
+    u32 frameCount;
+    bool looping;
+    i32 ctxType;
+    void* ctxData;
+}
+
+struct VrDeviceInfo {
+    i32 hResolution;
+    i32 vResolution;
+    f32 hScreenSize;
+    f32 vScreenSize;
+    f32 eyeToScreenDistance;
+    f32 lensSeparationDistance;
+    f32 interpupillaryDistance;
+    f32 lensDistortionValues0;
+    f32 lensDistortionValues1;
+    f32 lensDistortionValues2;
+    f32 lensDistortionValues3;
+    f32 chromaAbCorrection0;
+    f32 chromaAbCorrection1;
+    f32 chromaAbCorrection2;
+    f32 chromaAbCorrection3;
+}
+
+struct VrStereoConfig {
+    Matrix projection0;
+    Matrix projection1;
+    Matrix viewOffset0;
+    Matrix viewOffset1;
+    f32 leftLensCenter0;
+    f32 leftLensCenter1;
+    f32 rightLensCenter0;
+    f32 rightLensCenter1;
+    f32 leftScreenCenter0;
+    f32 leftScreenCenter1;
+    f32 rightScreenCenter0;
+    f32 rightScreenCenter1;
+    f32 scale0;
+    f32 scale1;
+    f32 scaleIn0;
+    f32 scaleIn1;
+}
+
+struct FilePathList {
+    u32 count;
+    char** paths;
+}
+
+struct AutomationEvent {
+    u32 frame;
+    u32 type;
+    i32 params0;
+    i32 params1;
+    i32 params2;
+    i32 params3;
+}
+
+struct AutomationEventList {
+    u32 capacity;
+    u32 count;
+    AutomationEvent* events;
+}
+
+typedef i64 TraceLogCallback;
+typedef i64 LoadFileDataCallback;
+typedef i64 SaveFileDataCallback;
+typedef i64 LoadFileTextCallback;
+typedef i64 SaveFileTextCallback;
+typedef i64 AudioCallback;
+typedef Vector4 Quaternion;
+typedef Texture Texture2D;
+typedef Texture TextureCubemap;
+typedef RenderTexture RenderTexture2D;
+typedef Camera3D Camera;
+typedef Transform* ModelAnimPose;
+typedef i64 rAudioBuffer;
+typedef i64 rAudioProcessor;
+
+Color LIGHTGRAY = Color { r: 200, g: 200, b: 200, a: 255 }
+Color GRAY = Color { r: 130, g: 130, b: 130, a: 255 }
+Color DARKGRAY = Color { r: 80, g: 80, b: 80, a: 255 }
+Color YELLOW = Color { r: 253, g: 249, b: 0, a: 255 }
+Color GOLD = Color { r: 255, g: 203, b: 0, a: 255 }
+Color ORANGE = Color { r: 255, g: 161, b: 0, a: 255 }
+Color PINK = Color { r: 255, g: 109, b: 194, a: 255 }
+Color RED = Color { r: 230, g: 41, b: 55, a: 255 }
+Color MAROON = Color { r: 190, g: 33, b: 55, a: 255 }
+Color GREEN = Color { r: 0, g: 228, b: 48, a: 255 }
+Color LIME = Color { r: 0, g: 158, b: 47, a: 255 }
+Color DARKGREEN = Color { r: 0, g: 117, b: 44, a: 255 }
+Color SKYBLUE = Color { r: 102, g: 191, b: 255, a: 255 }
+Color BLUE = Color { r: 0, g: 121, b: 241, a: 255 }
+Color DARKBLUE = Color { r: 0, g: 82, b: 172, a: 255 }
+Color PURPLE = Color { r: 200, g: 122, b: 255, a: 255 }
+Color VIOLET = Color { r: 135, g: 60, b: 190, a: 255 }
+Color DARKPURPLE = Color { r: 112, g: 31, b: 126, a: 255 }
+Color BEIGE = Color { r: 211, g: 176, b: 131, a: 255 }
+Color BROWN = Color { r: 127, g: 106, b: 79, a: 255 }
+Color DARKBROWN = Color { r: 76, g: 63, b: 47, a: 255 }
+Color WHITE = Color { r: 255, g: 255, b: 255, a: 255 }
+Color BLACK = Color { r: 0, g: 0, b: 0, a: 255 }
+Color BLANK = Color { r: 0, g: 0, b: 0, a: 0 }
+Color MAGENTA = Color { r: 255, g: 0, b: 255, a: 255 }
+Color RAYWHITE = Color { r: 245, g: 245, b: 245, a: 255 }
+
+extern "C" from RAYLIB_LIBRARY using RAYLIB_IMPORT_LIBRARY {
+    void InitWindow(i32 width, i32 height, char* title);
+    void CloseWindow();
+    bool WindowShouldClose();
+    bool IsWindowReady();
+    bool IsWindowFullscreen();
+    bool IsWindowHidden();
+    bool IsWindowMinimized();
+    bool IsWindowMaximized();
+    bool IsWindowFocused();
+    bool IsWindowResized();
+    bool IsWindowState(u32 flag);
+    void SetWindowState(u32 flags);
+    void ClearWindowState(u32 flags);
+    void ToggleFullscreen();
+    void ToggleBorderlessWindowed();
+    void MaximizeWindow();
+    void MinimizeWindow();
+    void RestoreWindow();
+    void SetWindowIcon(Image image);
+    void SetWindowIcons(Image* images, i32 count);
+    void SetWindowTitle(char* title);
+    void SetWindowPosition(i32 x, i32 y);
+    void SetWindowMonitor(i32 monitor);
+    void SetWindowMinSize(i32 width, i32 height);
+    void SetWindowMaxSize(i32 width, i32 height);
+    void SetWindowSize(i32 width, i32 height);
+    void SetWindowOpacity(f32 opacity);
+    void SetWindowFocused();
+    void* GetWindowHandle();
+    i32 GetScreenWidth();
+    i32 GetScreenHeight();
+    i32 GetRenderWidth();
+    i32 GetRenderHeight();
+    i32 GetMonitorCount();
+    i32 GetCurrentMonitor();
+    Vector2 GetMonitorPosition(i32 monitor);
+    i32 GetMonitorWidth(i32 monitor);
+    i32 GetMonitorHeight(i32 monitor);
+    i32 GetMonitorPhysicalWidth(i32 monitor);
+    i32 GetMonitorPhysicalHeight(i32 monitor);
+    i32 GetMonitorRefreshRate(i32 monitor);
+    Vector2 GetWindowPosition();
+    Vector2 GetWindowScaleDPI();
+    char* GetMonitorName(i32 monitor);
+    void SetClipboardText(char* text);
+    char* GetClipboardText();
+    bool SetClipboardImage(Image image);
+    Image GetClipboardImage();
+    void EnableEventWaiting();
+    void DisableEventWaiting();
+    void ShowCursor();
+    void HideCursor();
+    bool IsCursorHidden();
+    void EnableCursor();
+    void DisableCursor();
+    bool IsCursorOnScreen();
+    void ClearBackground(Color color);
+    void BeginDrawing();
+    void EndDrawing();
+    void BeginMode2D(Camera2D camera);
+    void EndMode2D();
+    void BeginMode3D(Camera3D camera);
+    void EndMode3D();
+    void BeginTextureMode(RenderTexture2D target);
+    void EndTextureMode();
+    void BeginShaderMode(Shader shader);
+    void EndShaderMode();
+    void BeginBlendMode(i32 mode);
+    void EndBlendMode();
+    void BeginScissorMode(i32 x, i32 y, i32 width, i32 height);
+    void EndScissorMode();
+    void BeginVrStereoMode(VrStereoConfig config);
+    void EndVrStereoMode();
+    VrStereoConfig LoadVrStereoConfig(VrDeviceInfo device);
+    void UnloadVrStereoConfig(VrStereoConfig config);
+    Shader LoadShader(char* vsFileName, char* fsFileName);
+    Shader LoadShaderFromMemory(char* vsCode, char* fsCode);
+    bool IsShaderValid(Shader shader);
+    i32 GetShaderLocation(Shader shader, char* uniformName);
+    i32 GetShaderLocationAttrib(Shader shader, char* attribName);
+    void SetShaderValue(Shader shader, i32 locIndex, void* value, i32 uniformType);
+    void SetShaderValueV(Shader shader, i32 locIndex, void* value, i32 uniformType, i32 count);
+    void SetShaderValueMatrix(Shader shader, i32 locIndex, Matrix mat);
+    void SetShaderValueTexture(Shader shader, i32 locIndex, Texture2D texture);
+    void UnloadShader(Shader shader);
+    Ray GetScreenToWorldRay(Vector2 position, Camera camera);
+    Ray GetScreenToWorldRayEx(Vector2 position, Camera camera, i32 width, i32 height);
+    Vector2 GetWorldToScreen(Vector3 position, Camera camera);
+    Vector2 GetWorldToScreenEx(Vector3 position, Camera camera, i32 width, i32 height);
+    Vector2 GetWorldToScreen2D(Vector2 position, Camera2D camera);
+    Vector2 GetScreenToWorld2D(Vector2 position, Camera2D camera);
+    Matrix GetCameraMatrix(Camera camera);
+    Matrix GetCameraMatrix2D(Camera2D camera);
+    void SetTargetFPS(i32 fps);
+    f32 GetFrameTime();
+    f64 GetTime();
+    i32 GetFPS();
+    void SwapScreenBuffer();
+    void PollInputEvents();
+    void WaitTime(f64 seconds);
+    void SetRandomSeed(u32 seed);
+    i32 GetRandomValue(i32 min, i32 max);
+    i32* LoadRandomSequence(u32 count, i32 min, i32 max);
+    void UnloadRandomSequence(i32* sequence);
+    void TakeScreenshot(char* fileName);
+    void SetConfigFlags(u32 flags);
+    void OpenURL(char* url);
+    void SetTraceLogLevel(i32 logLevel);
+    void TraceLog(i32 logLevel, char* text, any...);
+    void SetTraceLogCallback(TraceLogCallback callback);
+    void* MemAlloc(u32 size);
+    void* MemRealloc(void* ptr, u32 size);
+    void MemFree(void* ptr);
+    u8* LoadFileData(char* fileName, i32* dataSize);
+    void UnloadFileData(u8* data);
+    bool SaveFileData(char* fileName, void* data, i32 dataSize);
+    bool ExportDataAsCode(u8* data, i32 dataSize, char* fileName);
+    char* LoadFileText(char* fileName);
+    void UnloadFileText(char* text);
+    bool SaveFileText(char* fileName, char* text);
+    void SetLoadFileDataCallback(LoadFileDataCallback callback);
+    void SetSaveFileDataCallback(SaveFileDataCallback callback);
+    void SetLoadFileTextCallback(LoadFileTextCallback callback);
+    void SetSaveFileTextCallback(SaveFileTextCallback callback);
+    i32 FileRename(char* fileName, char* fileRename);
+    i32 FileRemove(char* fileName);
+    i32 FileCopy(char* srcPath, char* dstPath);
+    i32 FileMove(char* srcPath, char* dstPath);
+    i32 FileTextReplace(char* fileName, char* search, char* replacement);
+    i32 FileTextFindIndex(char* fileName, char* search);
+    bool FileExists(char* fileName);
+    bool DirectoryExists(char* dirPath);
+    bool IsFileExtension(char* fileName, char* ext);
+    bool IsFileHidden(char* filePath);
+    i32 GetFileLength(char* fileName);
+    i32 GetFileModTime(char* fileName);
+    char* GetFileExtension(char* fileName);
+    char* GetFileName(char* filePath);
+    char* GetFileNameWithoutExt(char* filePath);
+    char* GetDirectoryPath(char* filePath);
+    char* GetPrevDirectoryPath(char* dirPath);
+    char* GetWorkingDirectory();
+    char* GetApplicationDirectory();
+    i32 MakeDirectory(char* dirPath);
+    i32 ChangeDirectory(char* dirPath);
+    bool IsPathFile(char* path);
+    bool IsPathDirectory(char* path);
+    bool IsPathAbsolute(char* path);
+    bool IsFileNameValid(char* fileName);
+    FilePathList LoadDirectoryFiles(char* dirPath);
+    FilePathList LoadDirectoryFilesEx(char* basePath, char* filter, bool scanSubdirs);
+    void UnloadDirectoryFiles(FilePathList files);
+    bool IsFileDropped();
+    FilePathList LoadDroppedFiles();
+    void UnloadDroppedFiles(FilePathList files);
+    u32 GetDirectoryFileCount(char* dirPath);
+    u32 GetDirectoryFileCountEx(char* basePath, char* filter, bool scanSubdirs);
+    u8* CompressData(u8* data, i32 dataSize, i32* compDataSize);
+    u8* DecompressData(u8* compData, i32 compDataSize, i32* dataSize);
+    char* EncodeDataBase64(u8* data, i32 dataSize, i32* outputSize);
+    u8* DecodeDataBase64(char* text, i32* outputSize);
+    u32 ComputeCRC32(u8* data, i32 dataSize);
+    u32* ComputeMD5(u8* data, i32 dataSize);
+    u32* ComputeSHA1(u8* data, i32 dataSize);
+    u32* ComputeSHA256(u8* data, i32 dataSize);
+    AutomationEventList LoadAutomationEventList(char* fileName);
+    void UnloadAutomationEventList(AutomationEventList list);
+    bool ExportAutomationEventList(AutomationEventList list, char* fileName);
+    void SetAutomationEventList(AutomationEventList* list);
+    void SetAutomationEventBaseFrame(i32 frame);
+    void StartAutomationEventRecording();
+    void StopAutomationEventRecording();
+    void PlayAutomationEvent(AutomationEvent event);
+    bool IsKeyPressed(i32 key);
+    bool IsKeyPressedRepeat(i32 key);
+    bool IsKeyDown(i32 key);
+    bool IsKeyReleased(i32 key);
+    bool IsKeyUp(i32 key);
+    i32 GetKeyPressed();
+    i32 GetCharPressed();
+    char* GetKeyName(i32 key);
+    void SetExitKey(i32 key);
+    bool IsGamepadAvailable(i32 gamepad);
+    char* GetGamepadName(i32 gamepad);
+    bool IsGamepadButtonPressed(i32 gamepad, i32 button);
+    bool IsGamepadButtonDown(i32 gamepad, i32 button);
+    bool IsGamepadButtonReleased(i32 gamepad, i32 button);
+    bool IsGamepadButtonUp(i32 gamepad, i32 button);
+    i32 GetGamepadButtonPressed();
+    i32 GetGamepadAxisCount(i32 gamepad);
+    f32 GetGamepadAxisMovement(i32 gamepad, i32 axis);
+    i32 SetGamepadMappings(char* mappings);
+    void SetGamepadVibration(i32 gamepad, f32 leftMotor, f32 rightMotor, f32 duration);
+    bool IsMouseButtonPressed(i32 button);
+    bool IsMouseButtonDown(i32 button);
+    bool IsMouseButtonReleased(i32 button);
+    bool IsMouseButtonUp(i32 button);
+    i32 GetMouseX();
+    i32 GetMouseY();
+    Vector2 GetMousePosition();
+    Vector2 GetMouseDelta();
+    void SetMousePosition(i32 x, i32 y);
+    void SetMouseOffset(i32 offsetX, i32 offsetY);
+    void SetMouseScale(f32 scaleX, f32 scaleY);
+    f32 GetMouseWheelMove();
+    Vector2 GetMouseWheelMoveV();
+    void SetMouseCursor(i32 cursor);
+    i32 GetTouchX();
+    i32 GetTouchY();
+    Vector2 GetTouchPosition(i32 index);
+    i32 GetTouchPointId(i32 index);
+    i32 GetTouchPointCount();
+    void SetGesturesEnabled(u32 flags);
+    bool IsGestureDetected(u32 gesture);
+    i32 GetGestureDetected();
+    f32 GetGestureHoldDuration();
+    Vector2 GetGestureDragVector();
+    f32 GetGestureDragAngle();
+    Vector2 GetGesturePinchVector();
+    f32 GetGesturePinchAngle();
+    void UpdateCamera(Camera* camera, i32 mode);
+    void UpdateCameraPro(Camera* camera, Vector3 movement, Vector3 rotation, f32 zoom);
+    void SetShapesTexture(Texture2D texture, Rectangle rec);
+    Texture2D GetShapesTexture();
+    Rectangle GetShapesTextureRectangle();
+    void DrawPixel(i32 posX, i32 posY, Color color);
+    void DrawPixelV(Vector2 position, Color color);
+    void DrawLine(i32 startPosX, i32 startPosY, i32 endPosX, i32 endPosY, Color color);
+    void DrawLineV(Vector2 startPos, Vector2 endPos, Color color);
+    void DrawLineEx(Vector2 startPos, Vector2 endPos, f32 thick, Color color);
+    void DrawLineStrip(Vector2* points, i32 pointCount, Color color);
+    void DrawLineBezier(Vector2 startPos, Vector2 endPos, f32 thick, Color color);
+    void DrawLineDashed(Vector2 startPos, Vector2 endPos, i32 dashSize, i32 spaceSize, Color color);
+    void DrawTriangle(Vector2 v1, Vector2 v2, Vector2 v3, Color color);
+    void DrawTriangleGradient(Vector2 v1, Vector2 v2, Vector2 v3, Color c1, Color c2, Color c3);
+    void DrawTriangleLines(Vector2 v1, Vector2 v2, Vector2 v3, Color color);
+    void DrawTriangleLinesEx(Vector2 v1, Vector2 v2, Vector2 v3, f32 thick, Color color);
+    void DrawTriangleFan(Vector2* points, i32 pointCount, Color color);
+    void DrawTriangleStrip(Vector2* points, i32 pointCount, Color color);
+    void DrawRectangle(i32 posX, i32 posY, i32 width, i32 height, Color color);
+    void DrawRectangleV(Vector2 position, Vector2 size, Color color);
+    void DrawRectangleRec(Rectangle rec, Color color);
+    void DrawRectanglePro(Rectangle rec, Vector2 origin, f32 rotation, Color color);
+    void DrawRectangleGradientV(i32 posX, i32 posY, i32 width, i32 height, Color top, Color bottom);
+    void DrawRectangleGradientH(i32 posX, i32 posY, i32 width, i32 height, Color left, Color right);
+    void DrawRectangleGradientEx(Rectangle rec, Color col1, Color col2, Color col3, Color col4);
+    void DrawRectangleLines(i32 posX, i32 posY, i32 width, i32 height, Color color);
+    void DrawRectangleLinesEx(Rectangle rec, f32 thick, Color color);
+    void DrawRectangleRounded(Rectangle rec, f32 roundness, i32 segments, Color color);
+    void DrawRectangleRoundedLines(Rectangle rec, f32 roundness, i32 segments, Color color);
+    void DrawRectangleRoundedLinesEx(Rectangle rec, f32 roundness, i32 segments, f32 thick, Color color);
+    void DrawPoly(Vector2 center, i32 sides, f32 radius, f32 rotation, Color color);
+    void DrawPolyLines(Vector2 center, i32 sides, f32 radius, f32 rotation, Color color);
+    void DrawPolyLinesEx(Vector2 center, i32 sides, f32 radius, f32 rotation, f32 thick, Color color);
+    void DrawCircle(i32 centerX, i32 centerY, f32 radius, Color color);
+    void DrawCircleV(Vector2 center, f32 radius, Color color);
+    void DrawCircleGradient(Vector2 center, f32 radius, Color inner, Color outer);
+    void DrawCircleSector(Vector2 center, f32 radius, f32 startAngle, f32 endAngle, i32 segments, Color color);
+    void DrawCircleSectorLines(Vector2 center, f32 radius, f32 startAngle, f32 endAngle, i32 segments, Color color);
+    void DrawCircleSectorLinesEx(Vector2 center, f32 radius, f32 startAngle, f32 endAngle, i32 segments, f32 thick, Color color);
+    void DrawCircleLines(i32 centerX, i32 centerY, f32 radius, Color color);
+    void DrawCircleLinesV(Vector2 center, f32 radius, Color color);
+    void DrawCircleLinesEx(Vector2 center, f32 radius, f32 thick, Color color);
+    void DrawEllipse(i32 centerX, i32 centerY, f32 radiusH, f32 radiusV, Color color);
+    void DrawEllipseV(Vector2 center, f32 radiusH, f32 radiusV, Color color);
+    void DrawEllipseLines(i32 centerX, i32 centerY, f32 radiusH, f32 radiusV, Color color);
+    void DrawEllipseLinesV(Vector2 center, f32 radiusH, f32 radiusV, Color color);
+    void DrawEllipseLinesEx(Vector2 center, f32 radiusH, f32 radiusV, f32 thick, Color color);
+    void DrawRing(Vector2 center, f32 innerRadius, f32 outerRadius, f32 startAngle, f32 endAngle, i32 segments, Color color);
+    void DrawRingLines(Vector2 center, f32 innerRadius, f32 outerRadius, f32 startAngle, f32 endAngle, i32 segments, Color color);
+    void DrawRingLinesEx(Vector2 center, f32 innerRadius, f32 outerRadius, f32 startAngle, f32 endAngle, i32 segments, f32 thick, Color color);
+    void DrawSplineLinear(Vector2* points, i32 pointCount, f32 thick, Color color);
+    void DrawSplineBasis(Vector2* points, i32 pointCount, f32 thick, Color color);
+    void DrawSplineCatmullRom(Vector2* points, i32 pointCount, f32 thick, Color color);
+    void DrawSplineBezierQuadratic(Vector2* points, i32 pointCount, f32 thick, Color color);
+    void DrawSplineBezierCubic(Vector2* points, i32 pointCount, f32 thick, Color color);
+    void DrawSplineSegmentLinear(Vector2 p1, Vector2 p2, f32 thick, Color color);
+    void DrawSplineSegmentBasis(Vector2 p1, Vector2 p2, Vector2 p3, Vector2 p4, f32 thick, Color color);
+    void DrawSplineSegmentCatmullRom(Vector2 p1, Vector2 p2, Vector2 p3, Vector2 p4, f32 thick, Color color);
+    void DrawSplineSegmentBezierQuadratic(Vector2 p1, Vector2 c2, Vector2 p3, f32 thick, Color color);
+    void DrawSplineSegmentBezierCubic(Vector2 p1, Vector2 c2, Vector2 c3, Vector2 p4, f32 thick, Color color);
+    Vector2 GetSplinePointLinear(Vector2 startPos, Vector2 endPos, f32 t);
+    Vector2 GetSplinePointBasis(Vector2 p1, Vector2 p2, Vector2 p3, Vector2 p4, f32 t);
+    Vector2 GetSplinePointCatmullRom(Vector2 p1, Vector2 p2, Vector2 p3, Vector2 p4, f32 t);
+    Vector2 GetSplinePointBezierQuadratic(Vector2 p1, Vector2 c2, Vector2 p3, f32 t);
+    Vector2 GetSplinePointBezierCubic(Vector2 p1, Vector2 c2, Vector2 c3, Vector2 p4, f32 t);
+    bool CheckCollisionRecs(Rectangle rec1, Rectangle rec2);
+    bool CheckCollisionCircles(Vector2 center1, f32 radius1, Vector2 center2, f32 radius2);
+    bool CheckCollisionCircleRec(Vector2 center, f32 radius, Rectangle rec);
+    bool CheckCollisionCircleLine(Vector2 center, f32 radius, Vector2 p1, Vector2 p2);
+    bool CheckCollisionPointRec(Vector2 point, Rectangle rec);
+    bool CheckCollisionPointCircle(Vector2 point, Vector2 center, f32 radius);
+    bool CheckCollisionPointTriangle(Vector2 point, Vector2 p1, Vector2 p2, Vector2 p3);
+    bool CheckCollisionPointLine(Vector2 point, Vector2 p1, Vector2 p2, i32 threshold);
+    bool CheckCollisionPointPoly(Vector2 point, Vector2* points, i32 pointCount);
+    bool CheckCollisionLines(Vector2 startPos1, Vector2 endPos1, Vector2 startPos2, Vector2 endPos2, Vector2* collisionPoint);
+    Rectangle GetCollisionRec(Rectangle rec1, Rectangle rec2);
+    Image LoadImage(char* fileName);
+    Image LoadImageRaw(char* fileName, i32 width, i32 height, i32 format, i32 headerSize);
+    Image LoadImageAnim(char* fileName, i32* frames);
+    Image LoadImageAnimFromMemory(char* fileType, u8* fileData, i32 dataSize, i32* frames);
+    Image LoadImageFromMemory(char* fileType, u8* fileData, i32 dataSize);
+    Image LoadImageFromTexture(Texture2D texture);
+    Image LoadImageFromScreen();
+    bool IsImageValid(Image image);
+    void UnloadImage(Image image);
+    bool ExportImage(Image image, char* fileName);
+    u8* ExportImageToMemory(Image image, char* fileType, i32* fileSize);
+    bool ExportImageAsCode(Image image, char* fileName);
+    Image GenImageColor(i32 width, i32 height, Color color);
+    Image GenImageGradientLinear(i32 width, i32 height, i32 direction, Color start, Color end);
+    Image GenImageGradientRadial(i32 width, i32 height, f32 density, Color inner, Color outer);
+    Image GenImageGradientSquare(i32 width, i32 height, f32 density, Color inner, Color outer);
+    Image GenImageChecked(i32 width, i32 height, i32 checksX, i32 checksY, Color col1, Color col2);
+    Image GenImageWhiteNoise(i32 width, i32 height, f32 factor);
+    Image GenImagePerlinNoise(i32 width, i32 height, i32 offsetX, i32 offsetY, f32 scale);
+    Image GenImageCellular(i32 width, i32 height, i32 tileSize);
+    Image GenImageText(i32 width, i32 height, char* text);
+    Image ImageCopy(Image image);
+    Image ImageFromImage(Image image, Rectangle rec);
+    Image ImageFromChannel(Image image, i32 selectedChannel);
+    Image ImageText(char* text, i32 fontSize, Color color);
+    Image ImageTextEx(Font font, char* text, f32 fontSize, f32 spacing, Color tint);
+    void ImageFormat(Image* image, i32 newFormat);
+    void ImageToPOT(Image* image, Color fill);
+    void ImageCrop(Image* image, Rectangle crop);
+    void ImageAlphaCrop(Image* image, f32 threshold);
+    void ImageAlphaClear(Image* image, Color color, f32 threshold);
+    void ImageAlphaMask(Image* image, Image alphaMask);
+    void ImageAlphaPremultiply(Image* image);
+    void ImageBlurGaussian(Image* image, i32 blurSize);
+    void ImageKernelConvolution(Image* image, f32* kernel, i32 kernelSize);
+    void ImageResize(Image* image, i32 newWidth, i32 newHeight);
+    void ImageResizeNN(Image* image, i32 newWidth, i32 newHeight);
+    void ImageResizeCanvas(Image* image, i32 newWidth, i32 newHeight, i32 offsetX, i32 offsetY, Color fill);
+    void ImageMipmaps(Image* image);
+    void ImageDither(Image* image, i32 rBpp, i32 gBpp, i32 bBpp, i32 aBpp);
+    void ImageFlipVertical(Image* image);
+    void ImageFlipHorizontal(Image* image);
+    void ImageRotate(Image* image, i32 degrees);
+    void ImageRotateCW(Image* image);
+    void ImageRotateCCW(Image* image);
+    void ImageColorTint(Image* image, Color color);
+    void ImageColorInvert(Image* image);
+    void ImageColorGrayscale(Image* image);
+    void ImageColorContrast(Image* image, i32 contrast);
+    void ImageColorBrightness(Image* image, i32 brightness);
+    void ImageColorReplace(Image* image, Color color, Color replace);
+    Color* LoadImageColors(Image image);
+    Color* LoadImagePalette(Image image, i32 maxPaletteSize, i32* colorCount);
+    void UnloadImageColors(Color* colors);
+    void UnloadImagePalette(Color* colors);
+    Rectangle GetImageAlphaBorder(Image image, f32 threshold);
+    Color GetImageColor(Image image, i32 x, i32 y);
+    void ImageClearBackground(Image* dst, Color color);
+    void ImageDrawPixel(Image* dst, i32 posX, i32 posY, Color color);
+    void ImageDrawPixelV(Image* dst, Vector2 position, Color color);
+    void ImageDrawLine(Image* dst, i32 startPosX, i32 startPosY, i32 endPosX, i32 endPosY, Color color);
+    void ImageDrawLineV(Image* dst, Vector2 start, Vector2 end, Color color);
+    void ImageDrawLineEx(Image* dst, Vector2 start, Vector2 end, i32 thick, Color color);
+    void ImageDrawLineStrip(Image* dst, Vector2* points, i32 pointCount, Color color);
+    void ImageDrawTriangle(Image* dst, Vector2 v1, Vector2 v2, Vector2 v3, Color color);
+    void ImageDrawTriangleGradient(Image* dst, Vector2 v1, Vector2 v2, Vector2 v3, Color c1, Color c2, Color c3);
+    void ImageDrawTriangleLines(Image* dst, Vector2 v1, Vector2 v2, Vector2 v3, Color color);
+    void ImageDrawTriangleFan(Image* dst, Vector2* points, i32 pointCount, Color color);
+    void ImageDrawTriangleStrip(Image* dst, Vector2* points, i32 pointCount, Color color);
+    void ImageDrawRectangle(Image* dst, i32 posX, i32 posY, i32 width, i32 height, Color color);
+    void ImageDrawRectangleV(Image* dst, Vector2 position, Vector2 size, Color color);
+    void ImageDrawRectangleRec(Image* dst, Rectangle rec, Color color);
+    void ImageDrawRectanglePro(Image* dst, Rectangle rec, Vector2 origin, f32 rotation, Color color);
+    void ImageDrawRectangleLines(Image* dst, i32 posX, i32 posY, i32 width, i32 height, Color color);
+    void ImageDrawRectangleLinesEx(Image* dst, Rectangle rec, i32 thick, Color color);
+    void ImageDrawRectangleGradientEx(Image* dst, Rectangle rec, Color col1, Color col2, Color col3, Color col4);
+    void ImageDrawCircle(Image* dst, i32 centerX, i32 centerY, i32 radius, Color color);
+    void ImageDrawCircleV(Image* dst, Vector2 center, i32 radius, Color color);
+    void ImageDrawCircleLines(Image* dst, i32 centerX, i32 centerY, i32 radius, Color color);
+    void ImageDrawCircleLinesV(Image* dst, Vector2 center, i32 radius, Color color);
+    void ImageDrawCircleGradient(Image* dst, Vector2 center, f32 radius, Color inner, Color outer);
+    void ImageDrawImage(Image* dst, Image src, i32 posX, i32 posY, Color tint);
+    void ImageDrawImageEx(Image* dst, Image src, Vector2 position, f32 rotation, f32 scale, Color tint);
+    void ImageDrawImageRec(Image* dst, Image src, Rectangle srcRec, Vector2 position, Color tint);
+    void ImageDrawImagePro(Image* dst, Image src, Rectangle srcRec, Rectangle dstRec, Vector2 origin, f32 rotation, Color tint);
+    void ImageDrawText(Image* dst, char* text, i32 posX, i32 posY, i32 fontSize, Color color);
+    void ImageDrawTextEx(Image* dst, Font font, char* text, Vector2 position, f32 fontSize, f32 spacing, Color tint);
+    void ImageDrawTextPro(Image* dst, Font font, char* text, Vector2 position, Vector2 origin, f32 rotation, f32 fontSize, f32 spacing, Color tint);
+    Texture2D LoadTexture(char* fileName);
+    Texture2D LoadTextureFromImage(Image image);
+    TextureCubemap LoadTextureCubemap(Image image, i32 layout);
+    RenderTexture2D LoadRenderTexture(i32 width, i32 height);
+    RenderTexture2D LoadRenderTextureEx(i32 width, i32 height, i32 format);
+    bool IsTextureValid(Texture2D texture);
+    void UnloadTexture(Texture2D texture);
+    bool IsRenderTextureValid(RenderTexture2D target);
+    void UnloadRenderTexture(RenderTexture2D target);
+    void UpdateTexture(Texture2D texture, void* pixels);
+    void UpdateTextureRec(Texture2D texture, Rectangle rec, void* pixels);
+    void GenTextureMipmaps(Texture2D* texture);
+    void SetTextureFilter(Texture2D texture, i32 filter);
+    void SetTextureWrap(Texture2D texture, i32 wrap);
+    void DrawTexture(Texture2D texture, i32 posX, i32 posY, Color tint);
+    void DrawTextureV(Texture2D texture, Vector2 position, Color tint);
+    void DrawTextureEx(Texture2D texture, Vector2 position, f32 rotation, f32 scale, Color tint);
+    void DrawTextureRec(Texture2D texture, Rectangle rec, Vector2 position, Color tint);
+    void DrawTexturePro(Texture2D texture, Rectangle srcrec, Rectangle dstrec, Vector2 origin, f32 rotation, Color tint);
+    void DrawTextureNPatch(Texture2D texture, NPatchInfo nPatchInfo, Rectangle dstrec, Vector2 origin, f32 rotation, Color tint);
+    bool ColorIsEqual(Color col1, Color col2);
+    Color Fade(Color color, f32 alpha);
+    i32 ColorToInt(Color color);
+    Vector4 ColorNormalize(Color color);
+    Color ColorFromNormalized(Vector4 normalized);
+    Vector3 ColorToHSV(Color color);
+    Color ColorFromHSV(f32 hue, f32 saturation, f32 value);
+    Color ColorTint(Color color, Color tint);
+    Color ColorBrightness(Color color, f32 factor);
+    Color ColorContrast(Color color, f32 contrast);
+    Color ColorAlpha(Color color, f32 alpha);
+    Color ColorAlphaBlend(Color dst, Color src, Color tint);
+    Color ColorLerp(Color color1, Color color2, f32 factor);
+    Color GetColor(u32 hexValue);
+    Color GetPixelColor(void* srcPtr, i32 format);
+    void SetPixelColor(void* dstPtr, Color color, i32 format);
+    i32 GetPixelDataSize(i32 width, i32 height, i32 format);
+    Font GetFontDefault();
+    Font LoadFont(char* fileName);
+    Font LoadFontEx(char* fileName, i32 fontSize, i32* codepoints, i32 codepointCount);
+    Font LoadFontFromImage(Image image, Color key, i32 firstChar);
+    Font LoadFontFromMemory(char* fileType, u8* fileData, i32 dataSize, i32 fontSize, i32* codepoints, i32 codepointCount);
+    bool IsFontValid(Font font);
+    GlyphInfo* LoadFontData(u8* fileData, i32 dataSize, i32 fontSize, i32* codepoints, i32 codepointCount, i32 type, i32* glyphCount);
+    Image GenImageFontAtlas(GlyphInfo* glyphs, Rectangle** glyphRecs, i32 glyphCount, i32 fontSize, i32 padding, i32 packMethod);
+    void UnloadFontData(GlyphInfo* glyphs, i32 glyphCount);
+    void UnloadFont(Font font);
+    bool ExportFontAsCode(Font font, char* fileName);
+    void DrawFPS(i32 posX, i32 posY);
+    void DrawText(char* text, i32 posX, i32 posY, i32 fontSize, Color color);
+    void DrawTextEx(Font font, char* text, Vector2 position, f32 fontSize, f32 spacing, Color tint);
+    void DrawTextPro(Font font, char* text, Vector2 position, Vector2 origin, f32 rotation, f32 fontSize, f32 spacing, Color tint);
+    void DrawTextCodepoint(Font font, i32 codepoint, Vector2 position, f32 fontSize, Color tint);
+    void DrawTextCodepoints(Font font, i32* codepoints, i32 codepointCount, Vector2 position, f32 fontSize, f32 spacing, Color tint);
+    void SetTextLineSpacing(i32 spacing);
+    i32 MeasureText(char* text, i32 fontSize);
+    Vector2 MeasureTextEx(Font font, char* text, f32 fontSize, f32 spacing);
+    Vector2 MeasureTextCodepoints(Font font, i32* codepoints, i32 length, f32 fontSize, f32 spacing);
+    i32 GetGlyphIndex(Font font, i32 codepoint);
+    GlyphInfo GetGlyphInfo(Font font, i32 codepoint);
+    Rectangle GetGlyphAtlasRec(Font font, i32 codepoint);
+    char* LoadUTF8(i32* codepoints, i32 length);
+    void UnloadUTF8(char* text);
+    i32* LoadCodepoints(char* text, i32* count);
+    void UnloadCodepoints(i32* codepoints);
+    i32 GetCodepointCount(char* text);
+    i32 GetCodepoint(char* text, i32* codepointSize);
+    i32 GetCodepointNext(char* text, i32* codepointSize);
+    i32 GetCodepointPrevious(char* text, i32* codepointSize);
+    char* CodepointToUTF8(i32 codepoint, i32* utf8Size);
+    char** LoadTextLines(char* text, i32* count);
+    void UnloadTextLines(char** text, i32 lineCount);
+    i32 TextCopy(char* dst, char* src);
+    bool TextIsEqual(char* text1, char* text2);
+    u32 TextLength(char* text);
+    char* TextFormat(char* text, any...);
+    char* TextSubtext(char* text, i32 position, i32 length);
+    char* TextRemoveSpaces(char* text);
+    char* GetTextBetween(char* text, char* begin, char* end);
+    char* TextReplace(char* text, char* search, char* replacement);
+    char* TextReplaceAlloc(char* text, char* search, char* replacement);
+    char* TextReplaceBetween(char* text, char* begin, char* end, char* replacement);
+    char* TextReplaceBetweenAlloc(char* text, char* begin, char* end, char* replacement);
+    char* TextInsert(char* text, char* insert, i32 position);
+    char* TextInsertAlloc(char* text, char* insert, i32 position);
+    char* TextJoin(char** textList, i32 count, char* delimiter);
+    char** TextSplit(char* text, i8 delimiter, i32* count);
+    void TextAppend(char* text, char* append, i32* position);
+    i32 TextFindIndex(char* text, char* search);
+    char* TextToUpper(char* text);
+    char* TextToLower(char* text);
+    char* TextToPascal(char* text);
+    char* TextToSnake(char* text);
+    char* TextToCamel(char* text);
+    i32 TextToInteger(char* text);
+    f32 TextToFloat(char* text);
+    void DrawLine3D(Vector3 startPos, Vector3 endPos, Color color);
+    void DrawPoint3D(Vector3 position, Color color);
+    void DrawCircle3D(Vector3 center, f32 radius, Vector3 rotationAxis, f32 rotationAngle, Color color);
+    void DrawTriangle3D(Vector3 v1, Vector3 v2, Vector3 v3, Color color);
+    void DrawTriangleStrip3D(Vector3* points, i32 pointCount, Color color);
+    void DrawCube(Vector3 position, f32 width, f32 height, f32 length, Color color);
+    void DrawCubeV(Vector3 position, Vector3 size, Color color);
+    void DrawCubeWires(Vector3 position, f32 width, f32 height, f32 length, Color color);
+    void DrawCubeWiresV(Vector3 position, Vector3 size, Color color);
+    void DrawSphere(Vector3 centerPos, f32 radius, Color color);
+    void DrawSphereEx(Vector3 centerPos, f32 radius, i32 rings, i32 slices, Color color);
+    void DrawSphereWires(Vector3 centerPos, f32 radius, i32 rings, i32 slices, Color color);
+    void DrawCylinder(Vector3 position, f32 radiusTop, f32 radiusBottom, f32 height, i32 sides, Color color);
+    void DrawCylinderEx(Vector3 startPos, Vector3 endPos, f32 startRadius, f32 endRadius, i32 sides, Color color);
+    void DrawCylinderWires(Vector3 position, f32 radiusTop, f32 radiusBottom, f32 height, i32 sides, Color color);
+    void DrawCylinderWiresEx(Vector3 startPos, Vector3 endPos, f32 startRadius, f32 endRadius, i32 sides, Color color);
+    void DrawCapsule(Vector3 startPos, Vector3 endPos, f32 radius, i32 rings, i32 slices, Color color);
+    void DrawCapsuleWires(Vector3 startPos, Vector3 endPos, f32 radius, i32 rings, i32 slices, Color color);
+    void DrawPlane(Vector3 centerPos, Vector2 size, Color color);
+    void DrawRay(Ray ray, Color color);
+    void DrawGrid(i32 slices, f32 spacing);
+    Model LoadModel(char* fileName);
+    Model LoadModelFromMesh(Mesh mesh);
+    bool IsModelValid(Model model);
+    void UnloadModel(Model model);
+    BoundingBox GetModelBoundingBox(Model model);
+    void DrawModel(Model model, Vector3 position, f32 scale, Color tint);
+    void DrawModelEx(Model model, Vector3 position, Vector3 rotationAxis, f32 rotationAngle, Vector3 scale, Color tint);
+    void DrawModelWires(Model model, Vector3 position, f32 scale, Color tint);
+    void DrawModelWiresEx(Model model, Vector3 position, Vector3 rotationAxis, f32 rotationAngle, Vector3 scale, Color tint);
+    void DrawBoundingBox(BoundingBox box, Color color);
+    void DrawBillboard(Camera camera, Texture2D texture, Vector3 position, f32 scale, Color tint);
+    void DrawBillboardRec(Camera camera, Texture2D texture, Rectangle rec, Vector3 position, Vector2 size, Color tint);
+    void DrawBillboardPro(Camera camera, Texture2D texture, Rectangle rec, Vector3 position, Vector3 up, Vector2 size, Vector2 origin, f32 rotation, Color tint);
+    void UploadMesh(Mesh* mesh, bool dynamic);
+    void UpdateMeshBuffer(Mesh mesh, i32 index, void* data, i32 dataSize, i32 offset);
+    void UnloadMesh(Mesh mesh);
+    void DrawMesh(Mesh mesh, Material material, Matrix transform);
+    void DrawMeshInstanced(Mesh mesh, Material material, Matrix* transforms, i32 instances);
+    BoundingBox GetMeshBoundingBox(Mesh mesh);
+    void GenMeshTangents(Mesh* mesh);
+    bool ExportMesh(Mesh mesh, char* fileName);
+    bool ExportMeshAsCode(Mesh mesh, char* fileName);
+    Mesh GenMeshPoly(i32 sides, f32 radius);
+    Mesh GenMeshPlane(f32 width, f32 length, i32 resX, i32 resZ);
+    Mesh GenMeshCube(f32 width, f32 height, f32 length);
+    Mesh GenMeshSphere(f32 radius, i32 rings, i32 slices);
+    Mesh GenMeshHemiSphere(f32 radius, i32 rings, i32 slices);
+    Mesh GenMeshCylinder(f32 radius, f32 height, i32 slices);
+    Mesh GenMeshCone(f32 radius, f32 height, i32 slices);
+    Mesh GenMeshTorus(f32 radius, f32 size, i32 radSeg, i32 sides);
+    Mesh GenMeshKnot(f32 radius, f32 size, i32 radSeg, i32 sides);
+    Mesh GenMeshHeightmap(Image heightmap, Vector3 size);
+    Mesh GenMeshCubicmap(Image cubicmap, Vector3 cubeSize);
+    Material* LoadMaterials(char* fileName, i32* materialCount);
+    Material LoadMaterialDefault();
+    bool IsMaterialValid(Material material);
+    void UnloadMaterial(Material material);
+    void SetMaterialTexture(Material* material, i32 mapType, Texture2D texture);
+    void SetModelMeshMaterial(Model* model, i32 meshId, i32 materialId);
+    ModelAnimation* LoadModelAnimations(char* fileName, i32* animCount);
+    void UpdateModelAnimation(Model model, ModelAnimation anim, f32 frame);
+    void UpdateModelAnimationEx(Model model, ModelAnimation animA, f32 frameA, ModelAnimation animB, f32 frameB, f32 blend);
+    void UnloadModelAnimations(ModelAnimation* animations, i32 animCount);
+    bool IsModelAnimationValid(Model model, ModelAnimation anim);
+    bool CheckCollisionSpheres(Vector3 center1, f32 radius1, Vector3 center2, f32 radius2);
+    bool CheckCollisionBoxes(BoundingBox box1, BoundingBox box2);
+    bool CheckCollisionBoxSphere(BoundingBox box, Vector3 center, f32 radius);
+    RayCollision GetRayCollisionSphere(Ray ray, Vector3 center, f32 radius);
+    RayCollision GetRayCollisionBox(Ray ray, BoundingBox box);
+    RayCollision GetRayCollisionMesh(Ray ray, Mesh mesh, Matrix transform);
+    RayCollision GetRayCollisionTriangle(Ray ray, Vector3 p1, Vector3 p2, Vector3 p3);
+    RayCollision GetRayCollisionQuad(Ray ray, Vector3 p1, Vector3 p2, Vector3 p3, Vector3 p4);
+    void InitAudioDevice();
+    void CloseAudioDevice();
+    bool IsAudioDeviceReady();
+    void SetMasterVolume(f32 volume);
+    f32 GetMasterVolume();
+    Wave LoadWave(char* fileName);
+    Wave LoadWaveFromMemory(char* fileType, u8* fileData, i32 dataSize);
+    bool IsWaveValid(Wave wave);
+    Sound LoadSound(char* fileName);
+    Sound LoadSoundFromWave(Wave wave);
+    Sound LoadSoundAlias(Sound source);
+    bool IsSoundValid(Sound sound);
+    void UpdateSound(Sound sound, void* data, i32 frameCount);
+    void UnloadWave(Wave wave);
+    void UnloadSound(Sound sound);
+    void UnloadSoundAlias(Sound alias);
+    bool ExportWave(Wave wave, char* fileName);
+    bool ExportWaveAsCode(Wave wave, char* fileName);
+    void PlaySound(Sound sound);
+    void StopSound(Sound sound);
+    void PauseSound(Sound sound);
+    void ResumeSound(Sound sound);
+    bool IsSoundPlaying(Sound sound);
+    void SetSoundVolume(Sound sound, f32 volume);
+    void SetSoundPitch(Sound sound, f32 pitch);
+    void SetSoundPan(Sound sound, f32 pan);
+    Wave WaveCopy(Wave wave);
+    void WaveCrop(Wave* wave, i32 initFrame, i32 finalFrame);
+    void WaveFormat(Wave* wave, i32 sampleRate, i32 sampleSize, i32 channels);
+    f32* LoadWaveSamples(Wave wave);
+    void UnloadWaveSamples(f32* samples);
+    Music LoadMusicStream(char* fileName);
+    Music LoadMusicStreamFromMemory(char* fileType, u8* data, i32 dataSize);
+    bool IsMusicValid(Music music);
+    void UnloadMusicStream(Music music);
+    void PlayMusicStream(Music music);
+    bool IsMusicStreamPlaying(Music music);
+    void UpdateMusicStream(Music music);
+    void StopMusicStream(Music music);
+    void PauseMusicStream(Music music);
+    void ResumeMusicStream(Music music);
+    void SeekMusicStream(Music music, f32 position);
+    void SetMusicVolume(Music music, f32 volume);
+    void SetMusicPitch(Music music, f32 pitch);
+    void SetMusicPan(Music music, f32 pan);
+    f32 GetMusicTimeLength(Music music);
+    f32 GetMusicTimePlayed(Music music);
+    AudioStream LoadAudioStream(u32 sampleRate, u32 sampleSize, u32 channels);
+    bool IsAudioStreamValid(AudioStream stream);
+    void UnloadAudioStream(AudioStream stream);
+    void UpdateAudioStream(AudioStream stream, void* data, i32 frameCount);
+    bool IsAudioStreamProcessed(AudioStream stream);
+    void PlayAudioStream(AudioStream stream);
+    void PauseAudioStream(AudioStream stream);
+    void ResumeAudioStream(AudioStream stream);
+    bool IsAudioStreamPlaying(AudioStream stream);
+    void StopAudioStream(AudioStream stream);
+    void SetAudioStreamVolume(AudioStream stream, f32 volume);
+    void SetAudioStreamPitch(AudioStream stream, f32 pitch);
+    void SetAudioStreamPan(AudioStream stream, f32 pan);
+    void SetAudioStreamBufferSizeDefault(i32 size);
+    void SetAudioStreamCallback(AudioStream stream, AudioCallback callback);
+    void AttachAudioStreamProcessor(AudioStream stream, AudioCallback processor);
+    void DetachAudioStreamProcessor(AudioStream stream, AudioCallback processor);
+    void AttachAudioMixedProcessor(AudioCallback processor);
+    void DetachAudioMixedProcessor(AudioCallback processor);
+}
+}

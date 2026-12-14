@@ -1,0 +1,576 @@
+/* raylib bindings for Jaco - generated from rlgl.h by tools/translate_raylib.py */
+
+#ifndef RAYLIB_LIBRARY
+#ifdef JACO_OS_WINDOWS
+#define RAYLIB_LIBRARY "test_ports/raylib.dll"
+#define RAYLIB_IMPORT_LIBRARY "test_ports/raylibdll.lib"
+#else
+#define RAYLIB_LIBRARY "test_ports/libraylib.so"
+#define RAYLIB_IMPORT_LIBRARY "test_ports/libraylib.so"
+#endif
+#endif
+
+namespace raylib {
+#define RLGL_VERSION "6.0"
+#define RL_DEFAULT_BATCH_BUFFER_ELEMENTS 8192
+#define RL_DEFAULT_BATCH_BUFFER_ELEMENTS 2048
+#define RL_DEFAULT_BATCH_BUFFERS 1
+#define RL_DEFAULT_BATCH_DRAWCALLS 256
+#define RL_DEFAULT_BATCH_MAX_TEXTURE_UNITS 4
+#define RL_MAX_MATRIX_STACK_SIZE 32
+#define RL_MAX_SHADER_LOCATIONS 32
+#define RL_CULL_DISTANCE_NEAR 0.05f
+#define RL_CULL_DISTANCE_FAR 4000.0f
+#define RL_TEXTURE_WRAP_S 0x2802
+#define RL_TEXTURE_WRAP_T 0x2803
+#define RL_TEXTURE_MAG_FILTER 0x2800
+#define RL_TEXTURE_MIN_FILTER 0x2801
+#define RL_TEXTURE_FILTER_NEAREST 0x2600
+#define RL_TEXTURE_FILTER_LINEAR 0x2601
+#define RL_TEXTURE_FILTER_MIP_NEAREST 0x2700
+#define RL_TEXTURE_FILTER_NEAREST_MIP_LINEAR 0x2702
+#define RL_TEXTURE_FILTER_LINEAR_MIP_NEAREST 0x2701
+#define RL_TEXTURE_FILTER_MIP_LINEAR 0x2703
+#define RL_TEXTURE_FILTER_ANISOTROPIC 0x3000
+#define RL_TEXTURE_MIPMAP_BIAS_RATIO 0x4000
+#define RL_TEXTURE_WRAP_REPEAT 0x2901
+#define RL_TEXTURE_WRAP_CLAMP 0x812F
+#define RL_TEXTURE_WRAP_MIRROR_REPEAT 0x8370
+#define RL_TEXTURE_WRAP_MIRROR_CLAMP 0x8742
+#define RL_MODELVIEW 0x1700
+#define RL_PROJECTION 0x1701
+#define RL_TEXTURE 0x1702
+#define RL_LINES 0x0001
+#define RL_TRIANGLES 0x0004
+#define RL_QUADS 0x0007
+#define RL_UNSIGNED_BYTE 0x1401
+#define RL_FLOAT 0x1406
+#define RL_STREAM_DRAW 0x88E0
+#define RL_STREAM_READ 0x88E1
+#define RL_STREAM_COPY 0x88E2
+#define RL_STATIC_DRAW 0x88E4
+#define RL_STATIC_READ 0x88E5
+#define RL_STATIC_COPY 0x88E6
+#define RL_DYNAMIC_DRAW 0x88E8
+#define RL_DYNAMIC_READ 0x88E9
+#define RL_DYNAMIC_COPY 0x88EA
+#define RL_FRAGMENT_SHADER 0x8B30
+#define RL_VERTEX_SHADER 0x8B31
+#define RL_COMPUTE_SHADER 0x91B9
+#define RL_ZERO 0
+#define RL_ONE 1
+#define RL_SRC_COLOR 0x0300
+#define RL_ONE_MINUS_SRC_COLOR 0x0301
+#define RL_SRC_ALPHA 0x0302
+#define RL_ONE_MINUS_SRC_ALPHA 0x0303
+#define RL_DST_ALPHA 0x0304
+#define RL_ONE_MINUS_DST_ALPHA 0x0305
+#define RL_DST_COLOR 0x0306
+#define RL_ONE_MINUS_DST_COLOR 0x0307
+#define RL_SRC_ALPHA_SATURATE 0x0308
+#define RL_CONSTANT_COLOR 0x8001
+#define RL_ONE_MINUS_CONSTANT_COLOR 0x8002
+#define RL_CONSTANT_ALPHA 0x8003
+#define RL_ONE_MINUS_CONSTANT_ALPHA 0x8004
+#define RL_FUNC_ADD 0x8006
+#define RL_MIN 0x8007
+#define RL_MAX 0x8008
+#define RL_FUNC_SUBTRACT 0x800A
+#define RL_FUNC_REVERSE_SUBTRACT 0x800B
+#define RL_BLEND_EQUATION 0x8009
+#define RL_BLEND_EQUATION_RGB 0x8009
+#define RL_BLEND_EQUATION_ALPHA 0x883D
+#define RL_BLEND_DST_RGB 0x80C8
+#define RL_BLEND_SRC_RGB 0x80C9
+#define RL_BLEND_DST_ALPHA 0x80CA
+#define RL_BLEND_SRC_ALPHA 0x80CB
+#define RL_BLEND_COLOR 0x8005
+#define RL_READ_FRAMEBUFFER 0x8CA8
+#define RL_DRAW_FRAMEBUFFER 0x8CA9
+#define RL_DEFAULT_SHADER_ATTRIB_LOCATION_POSITION 0
+#define RL_DEFAULT_SHADER_ATTRIB_LOCATION_TEXCOORD 1
+#define RL_DEFAULT_SHADER_ATTRIB_LOCATION_NORMAL 2
+#define RL_DEFAULT_SHADER_ATTRIB_LOCATION_COLOR 3
+#define RL_DEFAULT_SHADER_ATTRIB_LOCATION_TANGENT 4
+#define RL_DEFAULT_SHADER_ATTRIB_LOCATION_TEXCOORD2 5
+#define RL_DEFAULT_SHADER_ATTRIB_LOCATION_INDICES 6
+#define RL_DEFAULT_SHADER_ATTRIB_LOCATION_BONEINDICES 7
+#define RL_DEFAULT_SHADER_ATTRIB_LOCATION_BONEWEIGHTS 8
+#define RL_DEFAULT_SHADER_ATTRIB_LOCATION_INSTANCETRANSFORM 9
+#define RL_SHADER_LOC_MAP_DIFFUSE RL_SHADER_LOC_MAP_ALBEDO
+#define RL_SHADER_LOC_MAP_SPECULAR RL_SHADER_LOC_MAP_METALNESS
+#define APIENTRY __stdcall
+#define WINGDIAPI __declspec(dllimport)
+#define GLAD_MALLOC RL_MALLOC
+#define GLAD_FREE RL_FREE
+#define PI 3.14159265358979323846f
+#define DEG2RAD (PI/180.0f)
+#define RAD2DEG (180.0f/PI)
+#define GL_SHADING_LANGUAGE_VERSION 0x8B8C
+#define GL_COMPRESSED_RGB_S3TC_DXT1_EXT 0x83F0
+#define GL_COMPRESSED_RGBA_S3TC_DXT1_EXT 0x83F1
+#define GL_COMPRESSED_RGBA_S3TC_DXT3_EXT 0x83F2
+#define GL_COMPRESSED_RGBA_S3TC_DXT5_EXT 0x83F3
+#define GL_ETC1_RGB8_OES 0x8D64
+#define GL_COMPRESSED_RGB8_ETC2 0x9274
+#define GL_COMPRESSED_RGBA8_ETC2_EAC 0x9278
+#define GL_COMPRESSED_RGB_PVRTC_4BPPV1_IMG 0x8C00
+#define GL_COMPRESSED_RGBA_PVRTC_4BPPV1_IMG 0x8C02
+#define GL_COMPRESSED_RGBA_ASTC_4x4_KHR 0x93b0
+#define GL_COMPRESSED_RGBA_ASTC_8x8_KHR 0x93b7
+#define GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT 0x84FF
+#define GL_TEXTURE_MAX_ANISOTROPY_EXT 0x84FE
+#define GL_PROGRAM_POINT_SIZE 0x8642
+#define GL_LINE_WIDTH 0x0B21
+#define GL_UNSIGNED_SHORT_5_6_5 0x8363
+#define GL_UNSIGNED_SHORT_5_5_5_1 0x8034
+#define GL_UNSIGNED_SHORT_4_4_4_4 0x8033
+#define GL_LUMINANCE 0x1909
+#define GL_LUMINANCE_ALPHA 0x190A
+#define glClearDepth glClearDepthf
+#define GL_READ_FRAMEBUFFER GL_FRAMEBUFFER
+#define GL_DRAW_FRAMEBUFFER GL_FRAMEBUFFER
+#define GL_DRAW_FRAMEBUFFER_BINDING GL_FRAMEBUFFER_BINDING
+#define RL_DEFAULT_SHADER_ATTRIB_NAME_POSITION "vertexPosition"
+#define RL_DEFAULT_SHADER_ATTRIB_NAME_TEXCOORD "vertexTexCoord"
+#define RL_DEFAULT_SHADER_ATTRIB_NAME_NORMAL "vertexNormal"
+#define RL_DEFAULT_SHADER_ATTRIB_NAME_COLOR "vertexColor"
+#define RL_DEFAULT_SHADER_ATTRIB_NAME_TANGENT "vertexTangent"
+#define RL_DEFAULT_SHADER_ATTRIB_NAME_TEXCOORD2 "vertexTexCoord2"
+#define RL_DEFAULT_SHADER_ATTRIB_NAME_BONEINDICES "vertexBoneIndices"
+#define RL_DEFAULT_SHADER_ATTRIB_NAME_BONEWEIGHTS "vertexBoneWeights"
+#define RL_DEFAULT_SHADER_ATTRIB_NAME_INSTANCETRANSFORM "instanceTransform"
+#define RL_DEFAULT_SHADER_UNIFORM_NAME_MVP "mvp"
+#define RL_DEFAULT_SHADER_UNIFORM_NAME_VIEW "matView"
+#define RL_DEFAULT_SHADER_UNIFORM_NAME_PROJECTION "matProjection"
+#define RL_DEFAULT_SHADER_UNIFORM_NAME_MODEL "matModel"
+#define RL_DEFAULT_SHADER_UNIFORM_NAME_NORMAL "matNormal"
+#define RL_DEFAULT_SHADER_UNIFORM_NAME_COLOR "colDiffuse"
+#define RL_DEFAULT_SHADER_UNIFORM_NAME_BONEMATRICES "boneMatrices"
+#define RL_DEFAULT_SHADER_SAMPLER2D_NAME_TEXTURE0 "texture0"
+#define RL_DEFAULT_SHADER_SAMPLER2D_NAME_TEXTURE1 "texture1"
+#define RL_DEFAULT_SHADER_SAMPLER2D_NAME_TEXTURE2 "texture2"
+#define GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT 0x84FF
+
+enum rlGlVersion {
+    RL_OPENGL_SOFTWARE = 0,
+    RL_OPENGL_11,
+    RL_OPENGL_21,
+    RL_OPENGL_33,
+    RL_OPENGL_43,
+    RL_OPENGL_ES_20,
+    RL_OPENGL_ES_30,
+}
+
+enum rlTraceLogLevel {
+    RL_LOG_ALL = 0,
+    RL_LOG_TRACE,
+    RL_LOG_DEBUG,
+    RL_LOG_INFO,
+    RL_LOG_WARNING,
+    RL_LOG_ERROR,
+    RL_LOG_FATAL,
+    RL_LOG_NONE,
+}
+
+enum rlPixelFormat {
+    RL_PIXELFORMAT_UNCOMPRESSED_GRAYSCALE = 1,
+    RL_PIXELFORMAT_UNCOMPRESSED_GRAY_ALPHA,
+    RL_PIXELFORMAT_UNCOMPRESSED_R5G6B5,
+    RL_PIXELFORMAT_UNCOMPRESSED_R8G8B8,
+    RL_PIXELFORMAT_UNCOMPRESSED_R5G5B5A1,
+    RL_PIXELFORMAT_UNCOMPRESSED_R4G4B4A4,
+    RL_PIXELFORMAT_UNCOMPRESSED_R8G8B8A8,
+    RL_PIXELFORMAT_UNCOMPRESSED_R32,
+    RL_PIXELFORMAT_UNCOMPRESSED_R32G32B32,
+    RL_PIXELFORMAT_UNCOMPRESSED_R32G32B32A32,
+    RL_PIXELFORMAT_UNCOMPRESSED_R16,
+    RL_PIXELFORMAT_UNCOMPRESSED_R16G16B16,
+    RL_PIXELFORMAT_UNCOMPRESSED_R16G16B16A16,
+    RL_PIXELFORMAT_COMPRESSED_DXT1_RGB,
+    RL_PIXELFORMAT_COMPRESSED_DXT1_RGBA,
+    RL_PIXELFORMAT_COMPRESSED_DXT3_RGBA,
+    RL_PIXELFORMAT_COMPRESSED_DXT5_RGBA,
+    RL_PIXELFORMAT_COMPRESSED_ETC1_RGB,
+    RL_PIXELFORMAT_COMPRESSED_ETC2_RGB,
+    RL_PIXELFORMAT_COMPRESSED_ETC2_EAC_RGBA,
+    RL_PIXELFORMAT_COMPRESSED_PVRT_RGB,
+    RL_PIXELFORMAT_COMPRESSED_PVRT_RGBA,
+    RL_PIXELFORMAT_COMPRESSED_ASTC_4x4_RGBA,
+    RL_PIXELFORMAT_COMPRESSED_ASTC_8x8_RGBA,
+}
+
+enum rlTextureFilter {
+    RL_TEXTURE_FILTER_POINT = 0,
+    RL_TEXTURE_FILTER_BILINEAR,
+    RL_TEXTURE_FILTER_TRILINEAR,
+    RL_TEXTURE_FILTER_ANISOTROPIC_4X,
+    RL_TEXTURE_FILTER_ANISOTROPIC_8X,
+    RL_TEXTURE_FILTER_ANISOTROPIC_16X,
+}
+
+enum rlBlendMode {
+    RL_BLEND_ALPHA = 0,
+    RL_BLEND_ADDITIVE,
+    RL_BLEND_MULTIPLIED,
+    RL_BLEND_ADD_COLORS,
+    RL_BLEND_SUBTRACT_COLORS,
+    RL_BLEND_ALPHA_PREMULTIPLY,
+    RL_BLEND_CUSTOM,
+    RL_BLEND_CUSTOM_SEPARATE,
+}
+
+enum rlShaderLocationIndex {
+    RL_SHADER_LOC_VERTEX_POSITION = 0,
+    RL_SHADER_LOC_VERTEX_TEXCOORD01,
+    RL_SHADER_LOC_VERTEX_TEXCOORD02,
+    RL_SHADER_LOC_VERTEX_NORMAL,
+    RL_SHADER_LOC_VERTEX_TANGENT,
+    RL_SHADER_LOC_VERTEX_COLOR,
+    RL_SHADER_LOC_MATRIX_MVP,
+    RL_SHADER_LOC_MATRIX_VIEW,
+    RL_SHADER_LOC_MATRIX_PROJECTION,
+    RL_SHADER_LOC_MATRIX_MODEL,
+    RL_SHADER_LOC_MATRIX_NORMAL,
+    RL_SHADER_LOC_VECTOR_VIEW,
+    RL_SHADER_LOC_COLOR_DIFFUSE,
+    RL_SHADER_LOC_COLOR_SPECULAR,
+    RL_SHADER_LOC_COLOR_AMBIENT,
+    RL_SHADER_LOC_MAP_ALBEDO,
+    RL_SHADER_LOC_MAP_METALNESS,
+    RL_SHADER_LOC_MAP_NORMAL,
+    RL_SHADER_LOC_MAP_ROUGHNESS,
+    RL_SHADER_LOC_MAP_OCCLUSION,
+    RL_SHADER_LOC_MAP_EMISSION,
+    RL_SHADER_LOC_MAP_HEIGHT,
+    RL_SHADER_LOC_MAP_CUBEMAP,
+    RL_SHADER_LOC_MAP_IRRADIANCE,
+    RL_SHADER_LOC_MAP_PREFILTER,
+    RL_SHADER_LOC_MAP_BRDF,
+}
+
+enum rlShaderUniformDataType {
+    RL_SHADER_UNIFORM_FLOAT = 0,
+    RL_SHADER_UNIFORM_VEC2,
+    RL_SHADER_UNIFORM_VEC3,
+    RL_SHADER_UNIFORM_VEC4,
+    RL_SHADER_UNIFORM_INT,
+    RL_SHADER_UNIFORM_IVEC2,
+    RL_SHADER_UNIFORM_IVEC3,
+    RL_SHADER_UNIFORM_IVEC4,
+    RL_SHADER_UNIFORM_UINT,
+    RL_SHADER_UNIFORM_UIVEC2,
+    RL_SHADER_UNIFORM_UIVEC3,
+    RL_SHADER_UNIFORM_UIVEC4,
+    RL_SHADER_UNIFORM_SAMPLER2D,
+}
+
+enum rlShaderAttributeDataType {
+    RL_SHADER_ATTRIB_FLOAT = 0,
+    RL_SHADER_ATTRIB_VEC2,
+    RL_SHADER_ATTRIB_VEC3,
+    RL_SHADER_ATTRIB_VEC4,
+}
+
+enum rlFramebufferAttachType {
+    RL_ATTACHMENT_COLOR_CHANNEL0 = 0,
+    RL_ATTACHMENT_COLOR_CHANNEL1 = 1,
+    RL_ATTACHMENT_COLOR_CHANNEL2 = 2,
+    RL_ATTACHMENT_COLOR_CHANNEL3 = 3,
+    RL_ATTACHMENT_COLOR_CHANNEL4 = 4,
+    RL_ATTACHMENT_COLOR_CHANNEL5 = 5,
+    RL_ATTACHMENT_COLOR_CHANNEL6 = 6,
+    RL_ATTACHMENT_COLOR_CHANNEL7 = 7,
+    RL_ATTACHMENT_DEPTH = 100,
+    RL_ATTACHMENT_STENCIL = 200,
+}
+
+enum rlFramebufferAttachTextureType {
+    RL_ATTACHMENT_CUBEMAP_POSITIVE_X = 0,
+    RL_ATTACHMENT_CUBEMAP_NEGATIVE_X = 1,
+    RL_ATTACHMENT_CUBEMAP_POSITIVE_Y = 2,
+    RL_ATTACHMENT_CUBEMAP_NEGATIVE_Y = 3,
+    RL_ATTACHMENT_CUBEMAP_POSITIVE_Z = 4,
+    RL_ATTACHMENT_CUBEMAP_NEGATIVE_Z = 5,
+    RL_ATTACHMENT_TEXTURE2D = 100,
+    RL_ATTACHMENT_RENDERBUFFER = 200,
+}
+
+enum rlCullMode {
+    RL_CULL_FACE_FRONT = 0,
+    RL_CULL_FACE_BACK,
+}
+
+struct Matrix {
+    i64 m12;
+    i64 m13;
+    i64 m14;
+    i64 m15;
+}
+
+struct rlVertexBuffer {
+    i32 elementCount;
+    f32* vertices;
+    f32* texcoords;
+    f32* normals;
+    u8* colors;
+    u32* indices;
+    i64 endif;
+    u16* indices;
+    i64 endif;
+    u32 vaoId;
+    u32 vboId0;
+    u32 vboId1;
+    u32 vboId2;
+    u32 vboId3;
+    u32 vboId4;
+}
+
+struct rlDrawCall {
+    i32 mode;
+    i32 vertexCount;
+    i32 vertexAlignment;
+    u32 textureId;
+}
+
+struct rlRenderBatch {
+    i32 bufferCount;
+    i32 currentBuffer;
+    rlVertexBuffer* vertexBuffer;
+    rlDrawCall* draws;
+    i32 drawCounter;
+    f32 currentDepth;
+}
+
+struct State {
+    rlRenderBatch* currentBatch;
+    rlRenderBatch defaultBatch;
+    rlglLoadProc loader;
+    i32 vertexCounter;
+    i64 texcoordy;
+    i64 normalz;
+    i64 colora;
+    i32 currentMatrixMode;
+    Matrix* currentMatrix;
+    Matrix modelview;
+    Matrix projection;
+    Matrix transform;
+    bool transformRequired;
+    i32 stackCounter;
+    u32 currentTextureId;
+    u32 defaultTextureId;
+    u32 defaultVShaderId;
+    u32 defaultFShaderId;
+    u32 defaultShaderId;
+    i32* defaultShaderLocs;
+    u32 currentShaderId;
+    i32* currentShaderLocs;
+    bool stereoRender;
+    Matrix projectionStereo0;
+    Matrix projectionStereo1;
+    Matrix viewOffsetStereo0;
+    Matrix viewOffsetStereo1;
+    i32 currentBlendMode;
+    i32 glBlendSrcFactor;
+    i32 glBlendDstFactor;
+    i32 glBlendEquation;
+    i32 glBlendSrcFactorRGB;
+    i32 glBlendDestFactorRGB;
+    i32 glBlendSrcFactorAlpha;
+    i32 glBlendDestFactorAlpha;
+    i32 glBlendEquationRGB;
+    i32 glBlendEquationAlpha;
+    bool glCustomBlendModeModified;
+    i32 framebufferWidth;
+    i32 framebufferHeight;
+}
+
+struct rl_float16 {
+    f32 v0;
+    f32 v1;
+    f32 v2;
+    f32 v3;
+    f32 v4;
+    f32 v5;
+    f32 v6;
+    f32 v7;
+    f32 v8;
+    f32 v9;
+    f32 v10;
+    f32 v11;
+    f32 v12;
+    f32 v13;
+    f32 v14;
+    f32 v15;
+}
+
+typedef i64 rlglLoadProc;
+
+
+extern "C" from RAYLIB_LIBRARY using RAYLIB_IMPORT_LIBRARY {
+    void rlMatrixMode(i32 mode);
+    void rlPushMatrix();
+    void rlPopMatrix();
+    void rlLoadIdentity();
+    void rlTranslatef(f32 x, f32 y, f32 z);
+    void rlRotatef(f32 angle, f32 x, f32 y, f32 z);
+    void rlScalef(f32 x, f32 y, f32 z);
+    void rlMultMatrixf(f32* matf);
+    void rlFrustum(f32 left, f32 right, f32 bottom, f32 top, f32 znear, f32 zfar);
+    void rlOrtho(f32 left, f32 right, f32 bottom, f32 top, f32 znear, f32 zfar);
+    void rlViewport(i32 x, i32 y, i32 width, i32 height);
+    void rlSetClipPlanes(f32 nearPlane, f32 farPlane);
+    f32 rlGetCullDistanceNear();
+    f32 rlGetCullDistanceFar();
+    void rlBegin(i32 mode);
+    void rlEnd();
+    void rlVertex2i(i32 x, i32 y);
+    void rlVertex2f(f32 x, f32 y);
+    void rlVertex3f(f32 x, f32 y, f32 z);
+    void rlTexCoord2f(f32 x, f32 y);
+    void rlNormal3f(f32 x, f32 y, f32 z);
+    void rlColor4ub(u8 r, u8 g, u8 b, u8 a);
+    void rlColor3f(f32 x, f32 y, f32 z);
+    void rlColor4f(f32 x, f32 y, f32 z, f32 w);
+    bool rlEnableVertexArray(u32 vaoId);
+    void rlDisableVertexArray();
+    void rlEnableVertexBuffer(u32 id);
+    void rlDisableVertexBuffer();
+    void rlEnableVertexBufferElement(u32 id);
+    void rlDisableVertexBufferElement();
+    void rlEnableVertexAttribute(u32 index);
+    void rlDisableVertexAttribute(u32 index);
+    void rlEnableStatePointer(i32 vertexAttribType, void* buffer);
+    void rlDisableStatePointer(i32 vertexAttribType);
+    void rlActiveTextureSlot(i32 slot);
+    void rlEnableTexture(u32 id);
+    void rlDisableTexture();
+    void rlEnableTextureCubemap(u32 id);
+    void rlDisableTextureCubemap();
+    void rlTextureParameters(u32 id, i32 param, i32 value);
+    void rlCubemapParameters(u32 id, i32 param, i32 value);
+    void rlEnableShader(u32 id);
+    void rlDisableShader();
+    void rlEnableFramebuffer(u32 id);
+    void rlDisableFramebuffer();
+    u32 rlGetActiveFramebuffer();
+    void rlActiveDrawBuffers(i32 count);
+    void rlBlitFramebuffer(i32 srcX, i32 srcY, i32 srcWidth, i32 srcHeight, i32 dstX, i32 dstY, i32 dstWidth, i32 dstHeight, i32 bufferMask);
+    void rlBindFramebuffer(u32 target, u32 framebuffer);
+    void rlEnableColorBlend();
+    void rlDisableColorBlend();
+    void rlEnableDepthTest();
+    void rlDisableDepthTest();
+    void rlEnableDepthMask();
+    void rlDisableDepthMask();
+    void rlEnableBackfaceCulling();
+    void rlDisableBackfaceCulling();
+    void rlColorMask(bool r, bool g, bool b, bool a);
+    void rlSetCullFace(i32 mode);
+    void rlEnableScissorTest();
+    void rlDisableScissorTest();
+    void rlScissor(i32 x, i32 y, i32 width, i32 height);
+    void rlEnablePointMode();
+    void rlDisablePointMode();
+    void rlSetPointSize(f32 size);
+    f32 rlGetPointSize();
+    void rlEnableWireMode();
+    void rlDisableWireMode();
+    void rlSetLineWidth(f32 width);
+    f32 rlGetLineWidth();
+    void rlEnableSmoothLines();
+    void rlDisableSmoothLines();
+    void rlEnableStereoRender();
+    void rlDisableStereoRender();
+    bool rlIsStereoRenderEnabled();
+    void rlClearColor(u8 r, u8 g, u8 b, u8 a);
+    void rlClearScreenBuffers();
+    void rlCheckErrors();
+    void rlSetBlendMode(i32 mode);
+    void rlSetBlendFactors(i32 glSrcFactor, i32 glDstFactor, i32 glEquation);
+    void rlSetBlendFactorsSeparate(i32 glSrcRGB, i32 glDstRGB, i32 glSrcAlpha, i32 glDstAlpha, i32 glEqRGB, i32 glEqAlpha);
+    void rlglInit(i32 width, i32 height);
+    void rlglClose();
+    void rlLoadExtensions(void* loader);
+    void* rlGetProcAddress(char* procName);
+    i32 rlGetVersion();
+    void rlSetFramebufferWidth(i32 width);
+    i32 rlGetFramebufferWidth();
+    void rlSetFramebufferHeight(i32 height);
+    i32 rlGetFramebufferHeight();
+    u32 rlGetTextureIdDefault();
+    u32 rlGetShaderIdDefault();
+    i32* rlGetShaderLocsDefault();
+    rlRenderBatch rlLoadRenderBatch(i32 numBuffers, i32 bufferElements);
+    void rlUnloadRenderBatch(rlRenderBatch batch);
+    void rlDrawRenderBatch(rlRenderBatch* batch);
+    void rlSetRenderBatchActive(rlRenderBatch* batch);
+    void rlDrawRenderBatchActive();
+    bool rlCheckRenderBatchLimit(i32 vCount);
+    void rlSetTexture(u32 id);
+    u32 rlLoadVertexArray();
+    u32 rlLoadVertexBuffer(void* buffer, i32 size, bool dynamic);
+    u32 rlLoadVertexBufferElement(void* buffer, i32 size, bool dynamic);
+    void rlUpdateVertexBuffer(u32 bufferId, void* data, i32 dataSize, i32 offset);
+    void rlUpdateVertexBufferElements(u32 id, void* data, i32 dataSize, i32 offset);
+    void rlUnloadVertexArray(u32 vaoId);
+    void rlUnloadVertexBuffer(u32 vboId);
+    void rlSetVertexAttribute(u32 index, i32 compSize, i32 type, bool normalized, i32 stride, i32 offset);
+    void rlSetVertexAttributeDivisor(u32 index, i32 divisor);
+    void rlSetVertexAttributeDefault(i32 locIndex, void* value, i32 attribType, i32 count);
+    void rlDrawVertexArray(i32 offset, i32 count);
+    void rlDrawVertexArrayElements(i32 offset, i32 count, void* buffer);
+    void rlDrawVertexArrayInstanced(i32 offset, i32 count, i32 instances);
+    void rlDrawVertexArrayElementsInstanced(i32 offset, i32 count, void* buffer, i32 instances);
+    u32 rlLoadTexture(void* data, i32 width, i32 height, i32 format, i32 mipmapCount);
+    u32 rlLoadTextureDepth(i32 width, i32 height, bool useRenderBuffer);
+    u32 rlLoadTextureCubemap(void* data, i32 size, i32 format, i32 mipmapCount);
+    void rlUpdateTexture(u32 id, i32 offsetX, i32 offsetY, i32 width, i32 height, i32 format, void* data);
+    void rlGetGlTextureFormats(i32 format, u32* glInternalFormat, u32* glFormat, u32* glType);
+    i32 rlGetPixelDataSize(i32 width, i32 height, i32 format);
+    char* rlGetPixelFormatName(u32 format);
+    void rlUnloadTexture(u32 id);
+    void rlGenTextureMipmaps(u32 id, i32 width, i32 height, i32 format, i32* mipmaps);
+    void* rlReadTexturePixels(u32 id, i32 width, i32 height, i32 format);
+    u8* rlReadScreenPixels(i32 width, i32 height);
+    u32 rlLoadFramebuffer();
+    void rlFramebufferAttach(u32 id, u32 texId, i32 attachType, i32 texType, i32 mipLevel);
+    bool rlFramebufferComplete(u32 id);
+    void rlUnloadFramebuffer(u32 id);
+    void rlCopyFramebuffer(i32 x, i32 y, i32 width, i32 height, i32 format, void* pixels);
+    void rlResizeFramebuffer(i32 width, i32 height);
+    u32 rlLoadShader(char* code, i32 type);
+    u32 rlLoadShaderProgram(char* vsCode, char* fsCode);
+    u32 rlLoadShaderProgramEx(u32 vsId, u32 fsId);
+    u32 rlLoadShaderProgramCompute(u32 csId);
+    void rlUnloadShader(u32 id);
+    void rlUnloadShaderProgram(u32 id);
+    i32 rlGetLocationUniform(u32 id, char* uniformName);
+    i32 rlGetLocationAttrib(u32 id, char* attribName);
+    void rlSetUniform(i32 locIndex, void* value, i32 uniformType, i32 count);
+    void rlSetUniformMatrix(i32 locIndex, Matrix mat);
+    void rlSetUniformMatrices(i32 locIndex, Matrix* mat, i32 count);
+    void rlSetUniformSampler(i32 locIndex, u32 textureId);
+    void rlSetShader(u32 id, i32* locs);
+    void rlComputeShaderDispatch(u32 groupX, u32 groupY, u32 groupZ);
+    u32 rlLoadShaderBuffer(u32 size, void* data, i32 usageHint);
+    void rlUnloadShaderBuffer(u32 ssboId);
+    void rlUpdateShaderBuffer(u32 id, void* data, u32 dataSize, u32 offset);
+    void rlBindShaderBuffer(u32 id, u32 index);
+    void rlReadShaderBuffer(u32 id, void* dest, u32 count, u32 offset);
+    void rlCopyShaderBuffer(u32 destId, u32 srcId, u32 destOffset, u32 srcOffset, u32 count);
+    u32 rlGetShaderBufferSize(u32 id);
+    void rlBindImageTexture(u32 id, u32 index, i32 format, bool readonly);
+    Matrix rlGetMatrixModelview();
+    Matrix rlGetMatrixProjection();
+    Matrix rlGetMatrixTransform();
+    Matrix rlGetMatrixProjectionStereo(i32 eye);
+    Matrix rlGetMatrixViewOffsetStereo(i32 eye);
+    void rlSetMatrixProjection(Matrix proj);
+    void rlSetMatrixModelview(Matrix view);
+    void rlSetMatrixProjectionStereo(Matrix right, Matrix left);
+    void rlSetMatrixViewOffsetStereo(Matrix right, Matrix left);
+    void rlLoadDrawCube();
+    void rlLoadDrawQuad();
+}
+}

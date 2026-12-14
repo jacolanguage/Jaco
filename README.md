@@ -25,6 +25,7 @@ New to the language? Start with [GETTING_STARTED.md](GETTING_STARTED.md), then
 - A C++17 compiler (clang++, g++, MSVC)
 - Meson + Ninja (primary build) or CMake (backup)
 - LLVM is optional and only needed for the LLVM backend
+- libffi is optional and enables full FFI calls (floats, structs, varargs)
 
 ## Build
 

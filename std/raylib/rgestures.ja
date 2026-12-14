@@ -1,0 +1,41 @@
+/* rgestures bindings for Jaco.
+   rgestures.h declares plain functions without an export macro; only the ones
+   exported by raylib.dll are bound here. UpdateGestures() is header-inline and
+   is not exported, so it is not bound. */
+
+import std/raylib/raylib
+
+#ifndef RAYLIB_LIBRARY
+#ifdef JACO_OS_WINDOWS
+#define RAYLIB_LIBRARY "test_ports/raylib.dll"
+#define RAYLIB_IMPORT_LIBRARY "test_ports/raylibdll.lib"
+#else
+#define RAYLIB_LIBRARY "test_ports/libraylib.so"
+#define RAYLIB_IMPORT_LIBRARY "test_ports/libraylib.so"
+#endif
+#endif
+
+namespace raylib {
+#define GESTURE_NONE 0
+#define GESTURE_TAP 1
+#define GESTURE_DOUBLETAP 2
+#define GESTURE_HOLD 4
+#define GESTURE_DRAG 8
+#define GESTURE_SWIPE_RIGHT 16
+#define GESTURE_SWIPE_LEFT 32
+#define GESTURE_SWIPE_UP 64
+#define GESTURE_SWIPE_DOWN 128
+#define GESTURE_PINCH_IN 256
+#define GESTURE_PINCH_OUT 512
+
+extern "C" from RAYLIB_LIBRARY using RAYLIB_IMPORT_LIBRARY {
+    void SetGesturesEnabled(u32 flags);
+    bool IsGestureDetected(i32 gesture);
+    i32 GetGestureDetected();
+    f32 GetGestureHoldDuration();
+    Vector2 GetGestureDragVector();
+    f32 GetGestureDragAngle();
+    Vector2 GetGesturePinchVector();
+    f32 GetGesturePinchAngle();
+}
+}

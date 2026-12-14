@@ -1,0 +1,24 @@
+#define RAYLIB_LIBRARY "test_ports/raylib.dll"
+#define RAYLIB_IMPORT_LIBRARY "test_ports/raylibdll.lib"
+
+struct Color { u8 r; u8 g; u8 b; u8 a; }
+struct Vector2 { f32 x; f32 y; }
+struct Rectangle { f32 x; f32 y; f32 width; f32 height; }
+
+extern "C" from RAYLIB_LIBRARY using RAYLIB_IMPORT_LIBRARY {
+    Color Fade(Color color, f32 alpha);
+    bool CheckCollisionPointRec(Vector2 point, Rectangle rec);
+}
+
+fn main() -> i32 {
+    Color red = Color { r: 255, g: 0, b: 0, a: 255 }
+    Color faded = Fade(red, 0.5)
+    __writeln((i32)faded.r)
+    __writeln((i32)faded.a)
+    Vector2 inside = Vector2 { x: 5, y: 5 }
+    Vector2 outside = Vector2 { x: 50, y: 5 }
+    Rectangle rect = Rectangle { x: 0, y: 0, width: 10, height: 10 }
+    __writeln(CheckCollisionPointRec(inside, rect))
+    __writeln(CheckCollisionPointRec(outside, rect))
+    return 0
+}

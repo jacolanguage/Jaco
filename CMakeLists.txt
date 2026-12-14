@@ -19,6 +19,7 @@ set(JACO_RUNTIME_SOURCES
     src/Vm.cpp
     src/Builtins.cpp
     src/Ffi.cpp
+    src/ExternSignature.cpp
     src/Project.cpp
     src/AsmBackend.cpp
     src/LlvmBackend.cpp
@@ -32,6 +33,35 @@ target_compile_features(jaco_runtime PUBLIC cxx_std_17)
 add_executable(jaco src/Main.cpp)
 target_link_libraries(jaco PRIVATE jaco_runtime)
 target_compile_features(jaco PRIVATE cxx_std_17)
+
+# libffi gives the VM real dynamic FFI calls. Only its headers are vendored
+# (vendor/ffi/include) so a package manager include dir cannot shadow the
+# standard C headers.
+find_package(PkgConfig QUIET)
+if (PkgConfig_FOUND)
+    pkg_check_modules(LIBFFI QUIET libffi)
+endif()
+if (LIBFFI_FOUND)
+    set(JACO_FFI_LIBRARY "")
+    foreach(candidate libffi.dll.a ffi.lib libffi.a libffi.so libffi.dylib)
+        foreach(directory ${LIBFFI_LIBRARY_DIRS})
+            if (EXISTS "${directory}/${candidate}")
+                set(JACO_FFI_LIBRARY "${directory}/${candidate}")
+                break()
+            endif()
+        endforeach()
+        if (JACO_FFI_LIBRARY)
+            break()
+        endif()
+    endforeach()
+    if (JACO_FFI_LIBRARY)
+        target_compile_definitions(jaco_runtime PRIVATE JACO_ENABLE_LIBFFI)
+        target_include_directories(jaco_runtime PRIVATE vendor/ffi/include)
+        target_link_libraries(jaco_runtime PRIVATE "${JACO_FFI_LIBRARY}")
+    else()
+        message(WARNING "libffi was found but no linkable library file was located; FFI stays in the fallback mode")
+    endif()
+endif()
 
 if (JACO_ENABLE_LLVM)
     find_package(LLVM REQUIRED CONFIG)

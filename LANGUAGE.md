@@ -41,10 +41,14 @@ extern "C" from "mylib.dll" {
 
 The declaration becomes a real function backed by the shared library. The VM
 loads it at runtime (`LoadLibrary` on Windows, `dlopen` elsewhere) and resolves
-each symbol, so a single declaration works with `mylib.dll`, `mylib.so` or
-`mylib.dylib` - the platform extension is selected automatically. Supported
-now: integer and pointer/string arguments and returns, up to six arguments.
-Floating-point arguments/returns and varargs are not supported yet.
+each symbol lazily on the first call, so a single declaration works with
+`mylib.dll`, `mylib.so` or `mylib.dylib` - the platform extension is selected
+automatically. When libffi is available (`-Dffi=enabled` with Meson or an
+installed libffi) arguments and returns support integers of every width,
+floats, pointers, strings, structs passed by value, and variadic calls
+(`printf`-style); without it only 64-bit integers and pointers are supported.
+`std/raylib/` contains bindings generated from the raylib headers by
+`tools/translate_raylib.py`.
 
 
 ## Comments
@@ -309,7 +313,7 @@ string runtime_platform = JACO_OS   // "windows", "linux" or "macos"
 
 Predefined macros: `JACO_OS` (a string literal) and exactly one of
 `JACO_OS_WINDOWS`, `JACO_OS_LINUX`, `JACO_OS_MACOS` (value `1`). `#if`,
-`#ifdef`, `#ifndef`, `#else` and `#endif` are supported. At runtime,
+`#elif`, `#ifdef`, `#ifndef`, `#else` and `#endif` are supported. At runtime,
 `std/os.ja` exposes `os::name()`, `os::is_windows()` and friends backed by the
 `__os()` VM primitive.
 

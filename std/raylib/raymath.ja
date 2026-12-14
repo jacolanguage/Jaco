@@ -1,0 +1,175 @@
+/* raylib bindings for Jaco - generated from raymath.h by tools/translate_raylib.py */
+
+#ifndef RAYLIB_LIBRARY
+#ifdef JACO_OS_WINDOWS
+#define RAYLIB_LIBRARY "test_ports/raylib.dll"
+#define RAYLIB_IMPORT_LIBRARY "test_ports/raylibdll.lib"
+#else
+#define RAYLIB_LIBRARY "test_ports/libraylib.so"
+#define RAYLIB_IMPORT_LIBRARY "test_ports/libraylib.so"
+#endif
+#endif
+
+namespace raylib {
+#define PI 3.14159265358979323846f
+#define EPSILON 0.000001f
+#define DEG2RAD (PI/180.0f)
+#define RAD2DEG (180.0f/PI)
+#define EPSILON 0.000001f
+#define EPSILON 0.000001f
+#define EPSILON 0.000001f
+#define EPSILON 0.000001f
+#define EPSILON 0.000001f
+#define EPSILON 0.000001f
+
+
+
+extern "C" from RAYLIB_LIBRARY using RAYLIB_IMPORT_LIBRARY {
+    f32 Clamp(f32 value, f32 min, f32 max);
+    f32 Lerp(f32 start, f32 end, f32 amount);
+    f32 Normalize(f32 value, f32 start, f32 end);
+    f32 Remap(f32 value, f32 inputStart, f32 inputEnd, f32 outputStart, f32 outputEnd);
+    f32 Wrap(f32 value, f32 min, f32 max);
+    i32 FloatEquals(f32 x, f32 y);
+    Vector2 Vector2Zero();
+    Vector2 Vector2One();
+    Vector2 Vector2Add(Vector2 v1, Vector2 v2);
+    Vector2 Vector2AddValue(Vector2 v, f32 add);
+    Vector2 Vector2Subtract(Vector2 v1, Vector2 v2);
+    Vector2 Vector2SubtractValue(Vector2 v, f32 sub);
+    f32 Vector2Length(Vector2 v);
+    f32 Vector2LengthSqr(Vector2 v);
+    f32 Vector2DotProduct(Vector2 v1, Vector2 v2);
+    f32 Vector2CrossProduct(Vector2 v1, Vector2 v2);
+    f32 Vector2Distance(Vector2 v1, Vector2 v2);
+    f32 Vector2DistanceSqr(Vector2 v1, Vector2 v2);
+    f32 Vector2Angle(Vector2 v1, Vector2 v2);
+    f32 Vector2LineAngle(Vector2 start, Vector2 end);
+    Vector2 Vector2Scale(Vector2 v, f32 scale);
+    Vector2 Vector2Multiply(Vector2 v1, Vector2 v2);
+    Vector2 Vector2Negate(Vector2 v);
+    Vector2 Vector2Divide(Vector2 v1, Vector2 v2);
+    Vector2 Vector2Normalize(Vector2 v);
+    Vector2 Vector2Transform(Vector2 v, Matrix mat);
+    Vector2 Vector2Lerp(Vector2 v1, Vector2 v2, f32 amount);
+    Vector2 Vector2Reflect(Vector2 v, Vector2 normal);
+    Vector2 Vector2Min(Vector2 v1, Vector2 v2);
+    Vector2 Vector2Max(Vector2 v1, Vector2 v2);
+    Vector2 Vector2Rotate(Vector2 v, f32 angle);
+    Vector2 Vector2MoveTowards(Vector2 v, Vector2 target, f32 maxDistance);
+    Vector2 Vector2Invert(Vector2 v);
+    Vector2 Vector2Clamp(Vector2 v, Vector2 min, Vector2 max);
+    Vector2 Vector2ClampValue(Vector2 v, f32 min, f32 max);
+    i32 Vector2Equals(Vector2 p, Vector2 q);
+    Vector2 Vector2Refract(Vector2 v, Vector2 n, f32 r);
+    Vector3 Vector3Zero();
+    Vector3 Vector3One();
+    Vector3 Vector3Add(Vector3 v1, Vector3 v2);
+    Vector3 Vector3AddValue(Vector3 v, f32 add);
+    Vector3 Vector3Subtract(Vector3 v1, Vector3 v2);
+    Vector3 Vector3SubtractValue(Vector3 v, f32 sub);
+    Vector3 Vector3Scale(Vector3 v, f32 scalar);
+    Vector3 Vector3Multiply(Vector3 v1, Vector3 v2);
+    Vector3 Vector3CrossProduct(Vector3 v1, Vector3 v2);
+    Vector3 Vector3Perpendicular(Vector3 v);
+    f32 Vector3Length(Vector3 v);
+    f32 Vector3LengthSqr(Vector3 v);
+    f32 Vector3DotProduct(Vector3 v1, Vector3 v2);
+    f32 Vector3Distance(Vector3 v1, Vector3 v2);
+    f32 Vector3DistanceSqr(Vector3 v1, Vector3 v2);
+    f32 Vector3Angle(Vector3 v1, Vector3 v2);
+    Vector3 Vector3Negate(Vector3 v);
+    Vector3 Vector3Divide(Vector3 v1, Vector3 v2);
+    Vector3 Vector3Normalize(Vector3 v);
+    Vector3 Vector3Project(Vector3 v1, Vector3 v2);
+    Vector3 Vector3Reject(Vector3 v1, Vector3 v2);
+    void Vector3OrthoNormalize(Vector3* v1, Vector3* v2);
+    Vector3 Vector3Transform(Vector3 v, Matrix mat);
+    Vector3 Vector3RotateByQuaternion(Vector3 v, Quaternion q);
+    Vector3 Vector3RotateByAxisAngle(Vector3 v, Vector3 axis, f32 angle);
+    Vector3 Vector3MoveTowards(Vector3 v, Vector3 target, f32 maxDistance);
+    Vector3 Vector3Lerp(Vector3 v1, Vector3 v2, f32 amount);
+    Vector3 Vector3CubicHermite(Vector3 v1, Vector3 tangent1, Vector3 v2, Vector3 tangent2, f32 amount);
+    Vector3 Vector3Reflect(Vector3 v, Vector3 normal);
+    Vector3 Vector3Min(Vector3 v1, Vector3 v2);
+    Vector3 Vector3Max(Vector3 v1, Vector3 v2);
+    Vector3 Vector3Barycenter(Vector3 p, Vector3 a, Vector3 b, Vector3 c);
+    Vector3 Vector3Unproject(Vector3 source, Matrix projection, Matrix view);
+    float3 Vector3ToFloatV(Vector3 v);
+    Vector3 Vector3Invert(Vector3 v);
+    Vector3 Vector3Clamp(Vector3 v, Vector3 min, Vector3 max);
+    Vector3 Vector3ClampValue(Vector3 v, f32 min, f32 max);
+    i32 Vector3Equals(Vector3 p, Vector3 q);
+    Vector3 Vector3Refract(Vector3 v, Vector3 n, f32 r);
+    Vector4 Vector4Zero();
+    Vector4 Vector4One();
+    Vector4 Vector4Add(Vector4 v1, Vector4 v2);
+    Vector4 Vector4AddValue(Vector4 v, f32 add);
+    Vector4 Vector4Subtract(Vector4 v1, Vector4 v2);
+    Vector4 Vector4SubtractValue(Vector4 v, f32 add);
+    f32 Vector4Length(Vector4 v);
+    f32 Vector4LengthSqr(Vector4 v);
+    f32 Vector4DotProduct(Vector4 v1, Vector4 v2);
+    f32 Vector4Distance(Vector4 v1, Vector4 v2);
+    f32 Vector4DistanceSqr(Vector4 v1, Vector4 v2);
+    Vector4 Vector4Scale(Vector4 v, f32 scale);
+    Vector4 Vector4Multiply(Vector4 v1, Vector4 v2);
+    Vector4 Vector4Negate(Vector4 v);
+    Vector4 Vector4Divide(Vector4 v1, Vector4 v2);
+    Vector4 Vector4Normalize(Vector4 v);
+    Vector4 Vector4Min(Vector4 v1, Vector4 v2);
+    Vector4 Vector4Max(Vector4 v1, Vector4 v2);
+    Vector4 Vector4Lerp(Vector4 v1, Vector4 v2, f32 amount);
+    Vector4 Vector4MoveTowards(Vector4 v, Vector4 target, f32 maxDistance);
+    Vector4 Vector4Invert(Vector4 v);
+    i32 Vector4Equals(Vector4 p, Vector4 q);
+    f32 MatrixDeterminant(Matrix mat);
+    f32 MatrixTrace(Matrix mat);
+    Matrix MatrixTranspose(Matrix mat);
+    Matrix MatrixInvert(Matrix mat);
+    Matrix MatrixIdentity();
+    Matrix MatrixAdd(Matrix left, Matrix right);
+    Matrix MatrixSubtract(Matrix left, Matrix right);
+    Matrix MatrixMultiply(Matrix left, Matrix right);
+    Matrix MatrixMultiplyValue(Matrix left, f32 value);
+    Matrix MatrixTranslate(f32 x, f32 y, f32 z);
+    Matrix MatrixRotate(Vector3 axis, f32 angle);
+    Matrix MatrixRotateX(f32 angle);
+    Matrix MatrixRotateY(f32 angle);
+    Matrix MatrixRotateZ(f32 angle);
+    Matrix MatrixRotateXYZ(Vector3 angle);
+    Matrix MatrixRotateZYX(Vector3 angle);
+    Matrix MatrixScale(f32 x, f32 y, f32 z);
+    Matrix MatrixFrustum(f32 left, f32 right, f32 bottom, f32 top, f32 nearPlane, f32 farPlane);
+    Matrix MatrixPerspective(f32 fovY, f32 aspect, f32 nearPlane, f32 farPlane);
+    Matrix MatrixOrtho(f32 left, f32 right, f32 bottom, f32 top, f32 nearPlane, f32 farPlane);
+    Matrix MatrixLookAt(Vector3 eye, Vector3 target, Vector3 up);
+    float16 MatrixToFloatV(Matrix mat);
+    Quaternion QuaternionAdd(Quaternion q1, Quaternion q2);
+    Quaternion QuaternionAddValue(Quaternion q, f32 add);
+    Quaternion QuaternionSubtract(Quaternion q1, Quaternion q2);
+    Quaternion QuaternionSubtractValue(Quaternion q, f32 sub);
+    Quaternion QuaternionIdentity();
+    f32 QuaternionLength(Quaternion q);
+    Quaternion QuaternionNormalize(Quaternion q);
+    Quaternion QuaternionInvert(Quaternion q);
+    Quaternion QuaternionMultiply(Quaternion q1, Quaternion q2);
+    Quaternion QuaternionScale(Quaternion q, f32 mul);
+    Quaternion QuaternionDivide(Quaternion q1, Quaternion q2);
+    Quaternion QuaternionLerp(Quaternion q1, Quaternion q2, f32 amount);
+    Quaternion QuaternionNlerp(Quaternion q1, Quaternion q2, f32 amount);
+    Quaternion QuaternionSlerp(Quaternion q1, Quaternion q2, f32 amount);
+    Quaternion QuaternionCubicHermiteSpline(Quaternion q1, Quaternion outTangent1, Quaternion q2, Quaternion inTangent2, f32 t);
+    Quaternion QuaternionFromVector3ToVector3(Vector3 from, Vector3 to);
+    Quaternion QuaternionFromMatrix(Matrix mat);
+    Matrix QuaternionToMatrix(Quaternion q);
+    Quaternion QuaternionFromAxisAngle(Vector3 axis, f32 angle);
+    void QuaternionToAxisAngle(Quaternion q, Vector3* outAxis, f32* outAngle);
+    Quaternion QuaternionFromEuler(f32 pitch, f32 yaw, f32 roll);
+    Vector3 QuaternionToEuler(Quaternion q);
+    Quaternion QuaternionTransform(Quaternion q, Matrix mat);
+    i32 QuaternionEquals(Quaternion p, Quaternion q);
+    Matrix MatrixCompose(Vector3 translation, Quaternion rotation, Vector3 scale);
+    void MatrixDecompose(Matrix mat, Vector3* translation, Quaternion* rotation, Vector3* scale);
+}
+}

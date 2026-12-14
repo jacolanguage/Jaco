@@ -266,14 +266,13 @@ std::string preprocess(const std::string& source) {
 
     struct Conditional {
         bool parent_active = true;
-        bool condition = true;
-        bool in_else = false;
+        bool taken = false;
+        bool active_now = false;
     };
     std::vector<Conditional> conditions;
     auto active = [&conditions]() {
         for (const Conditional& Entry : conditions) {
-            bool value = Entry.in_else ? !Entry.condition : Entry.condition;
-            if (!Entry.parent_active || !value) {
+            if (!Entry.parent_active || !Entry.active_now) {
                 return false;
             }
         }
@@ -335,14 +334,31 @@ std::string preprocess(const std::string& source) {
             if (directive == "ifdef" || directive == "ifndef" || directive == "if") {
                 Conditional Entry;
                 Entry.parent_active = active();
+                bool condition = false;
                 if (directive == "ifdef") {
-                    Entry.condition = macros.count(rest) > 0;
+                    condition = macros.count(rest) > 0;
                 } else if (directive == "ifndef") {
-                    Entry.condition = macros.count(rest) == 0;
+                    condition = macros.count(rest) == 0;
                 } else {
-                    Entry.condition = eval_condition(rest);
+                    condition = eval_condition(rest);
                 }
+                Entry.active_now = Entry.parent_active && condition;
+                Entry.taken = Entry.active_now;
                 conditions.push_back(Entry);
+                output << "\n";
+                continue;
+            }
+            if (directive == "elif") {
+                if (conditions.empty()) {
+                    throw CompileError("unexpected #elif");
+                }
+                Conditional& Entry = conditions.back();
+                if (Entry.taken) {
+                    Entry.active_now = false;
+                } else {
+                    Entry.active_now = Entry.parent_active && eval_condition(rest);
+                    Entry.taken = Entry.active_now;
+                }
                 output << "\n";
                 continue;
             }
@@ -350,7 +366,9 @@ std::string preprocess(const std::string& source) {
                 if (conditions.empty()) {
                     throw CompileError("unexpected #else");
                 }
-                conditions.back().in_else = true;
+                Conditional& Entry = conditions.back();
+                Entry.active_now = Entry.parent_active && !Entry.taken;
+                Entry.taken = true;
                 output << "\n";
                 continue;
             }

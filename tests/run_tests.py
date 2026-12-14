@@ -8,6 +8,7 @@ tests/cases/*.expected.
     python tests/run_tests.py --update   # regenerate golden files
 """
 import os
+import platform
 import subprocess
 import sys
 from pathlib import Path
@@ -44,14 +45,33 @@ def run(command, cwd=ROOT):
     return subprocess.run(command, cwd=cwd, capture_output=True, text=True)
 
 
+def platform_name():
+    system = platform.system().lower()
+    if system.startswith("win"):
+        return "windows"
+    if system == "darwin":
+        return "macos"
+    return "linux"
+
+
 def main():
     update = "--update" in sys.argv
     jaco = find_jaco()
     BUILD.mkdir(parents=True, exist_ok=True)
     cases = sorted(CASES.glob("*.ja"))
     failures = 0
+    skipped = 0
     for case in cases:
         expected_path = case.with_suffix(".expected")
+        expected = expected_path.read_text(encoding="utf-8").strip() if expected_path.exists() else None
+        only_on = None
+        if expected is not None and expected.startswith("@platform "):
+            first, _, rest = expected.partition("\n")
+            only_on = first.split(None, 1)[1].strip()
+            expected = rest.strip()
+        if only_on is not None and only_on != platform_name():
+            skipped += 1
+            continue
         result = run([jaco, "run", str(case)])
         if result.returncode != 0:
             print(f"FAIL {case.name}: run exited {result.returncode}")
@@ -61,7 +81,6 @@ def main():
         output = normalize(result.stdout)
         if update:
             expected_path.write_text(output + "\n", encoding="utf-8")
-        expected = expected_path.read_text(encoding="utf-8").strip() if expected_path.exists() else None
         if expected is None:
             print(f"MISSING expected file for {case.name} (use --update)")
             failures += 1
@@ -94,6 +113,9 @@ def main():
     if failures:
         print(f"{failures} failure(s)")
         return 1
+    if skipped:
+        print(f"all {len(cases) - skipped} cases pass (source and saved bytecode), {skipped} skipped")
+        return 0
     print(f"all {len(cases)} cases pass (source and saved bytecode)")
     return 0
 

@@ -2,3 +2,8 @@ option('llvm',
   type: 'feature',
   value: 'disabled',
   description: 'Build the LLVM backend (requires LLVM development files)')
+
+option('ffi',
+  type: 'feature',
+  value: 'auto',
+  description: 'Use libffi for dynamic FFI calls when it is available')

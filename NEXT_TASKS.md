@@ -255,7 +255,13 @@ loudly at compile time - never miscompile silently.
 - [x] Phase 3 - garbage collection (`src/Gc.cpp`: weak heap registry +
       mark-sweep cycle collector rooted at the VM; `tests/cases/gc.ja`;
       200k stress iterations peak at ~13 MB)
-- [ ] Phase 4 - libffi + raylib headers
+- [x] Phase 4 - libffi + raylib headers
+      libffi integration is done (`src/Ffi.cpp` + `src/ExternSignature.cpp`,
+      enabled when libffi is found; MSYS2 libffi works on Windows). raylib.h,
+      raymath.h, rlgl.h and rcamera.h are translated by
+      `tools/translate_raylib.py` into `std/raylib/`; `rgestures.ja` is hand
+      written for the exported subset. `reasings.h` and `raudio.h` no longer
+      exist at the upstream paths, so they were not fetched.
 - [x] Phase 5 - asm parity and differential tests (`tests/differential.py`,
       `tests/fuzz_diff.py`, corpus in `tests/diff/`; the `input_probe` hang and
       the `&&`/`||` depth miscompile are fixed)
@@ -349,3 +355,21 @@ loudly at compile time - never miscompile silently.
   (`std::function`) are not traced, so a native closure must not capture
   `Value`s (none of the current ones do). Strings, native functions and
   function prototypes are not tracked because they cannot form cycles.
+- Phase 4: the extern signature grammar (`ExternSignature.hpp`) is shared by
+  the VM FFI and the native backend and encodes exact integer widths, floats,
+  structs with field names/layout and a variadic marker. Old single-letter
+  signatures still parse.
+- Phase 4: extern symbols and libraries now resolve lazily on the first call
+  instead of at module init, so a binding file can declare a whole library
+  without one missing symbol breaking the program.
+- Phase 4: libffi is optional. Only its headers are vendored
+  (`vendor/ffi/include`) so a package manager include directory cannot shadow
+  the standard C headers; on Windows the MSYS2 `libffi.dll.a` import library is
+  linked and `libffi-8.dll` must be available at runtime. Without libffi the
+  old fixed-signature path stays for integers and pointers.
+- Phase 4: raylib types are translated from `vendor/raylib/*.h` by
+  `tools/translate_raylib.py`: color constants become namespace globals
+  because macros do not cross import boundaries, function-pointer fields
+  become opaque pointers, fixed-size array fields are expanded into separate
+  fields to keep the C layout, and header-only helpers are only bound when the
+  DLL actually exports them.

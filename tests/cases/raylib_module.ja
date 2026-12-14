@@ -1,0 +1,17 @@
+import std/raylib/mod
+
+using namespace raylib
+
+fn main() -> i32 {
+    Vector2 sum = Vector2Add(Vector2 { x: 3, y: 4 }, Vector2 { x: 1, y: 2 })
+    __writeln(sum.x)
+    __writeln(sum.y)
+    __writeln(Vector2Length(Vector2 { x: 3, y: 4 }))
+    Color half = Fade(RED, 0.5)
+    __writeln((i32)half.r)
+    __writeln((i32)half.a)
+    Rectangle rect = Rectangle { x: 0, y: 0, width: 10, height: 10 }
+    __writeln(CheckCollisionPointRec(Vector2 { x: 5, y: 5 }, rect))
+    __writeln(CheckCollisionPointRec(Vector2 { x: 50, y: 5 }, rect))
+    return 0
+}

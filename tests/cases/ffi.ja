@@ -1,0 +1,34 @@
+#ifdef JACO_OS_WINDOWS
+#define C_LIBRARY "msvcrt.dll"
+#elif JACO_OS_MACOS
+#define C_LIBRARY "libSystem.B.dylib"
+#else
+#define C_LIBRARY "libc.so.6"
+#endif
+
+struct DivT { i32 quot; i32 rem; }
+
+extern "C" from C_LIBRARY {
+    i32 abs(i32 value);
+    f64 sqrt(f64 value);
+    f64 pow(f64 base, f64 exponent);
+    f32 sqrtf(f32 value);
+    f32 powf(f32 base, f32 exponent);
+    i32 strlen(const char* text);
+    i32 printf(const char* format, ...);
+    DivT div(i32 numerator, i32 denominator);
+}
+
+fn main() -> i32 {
+    __writeln(abs(-42))
+    __writeln(sqrt(2.0))
+    __writeln(pow(2.0, 10.0))
+    __writeln(sqrtf(4.0))
+    __writeln(powf(2.0, 10.0))
+    __writeln(strlen("hello"))
+    DivT result = div(7, 2)
+    __writeln(result.quot)
+    __writeln(result.rem)
+    printf("printf: %d %s %.1f\n", 42, "hi", 2.5)
+    return 0
+}

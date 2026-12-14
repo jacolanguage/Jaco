@@ -52,8 +52,10 @@ private:
     std::vector<std::string> using_namespaces;
     std::map<std::string, TypeRef> global_types;
     std::map<std::string, TypeRef> class_fields;
+    std::map<std::string, std::vector<std::string>> class_field_order;
+    std::map<std::string, std::string> class_qualified;
     std::map<std::string, std::string> class_parents;
-    int hidden_counter = 0;
+    std::map<std::string, TypeRef> typedef_aliases;    int hidden_counter = 0;
     int optimization_level = 0;
     int current_line = 1;
 
@@ -71,6 +73,7 @@ private:
     void check_type(const TypeRef& type, int line);
     std::string suggest_name(const std::string& name);
     std::string qualified_name(const std::string& name);
+    std::string resolve_global_path(const std::string& name);
     int add_local(const std::string& name);
     void push_scope();
     void pop_scope();

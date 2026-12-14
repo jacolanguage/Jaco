@@ -1,9 +1,9 @@
 @platform windows
 error: cannot find symbol 'definitely_no_such_symbol_xyz' in 'msvcrt.dll'
-  --> tests/errors/missing_symbol.ja:3
-  |
-3 |     i32 definitely_no_such_symbol_xyz(i32 value);
-  |         ^
+  --> tests/errors/missing_symbol.ja:12
+   |
+12 |     return definitely_no_such_symbol_xyz(1)
+   |            ^
 trace (most recent call first):
-  <module> (line 3)
+  main (line 12)
 stack depth: 0

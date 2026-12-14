@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "jaco/Value.hpp"
+#include "jaco/ExternSignature.hpp"
 
 namespace Jaco {
 
@@ -64,8 +65,7 @@ private:
     const Chunk* program_chunk = nullptr;
     std::map<std::string, int> function_indices;
     std::map<std::string, std::string> extern_symbols;
-    std::map<std::string, char> extern_returns;
-    std::map<std::string, std::string> extern_params;
+    std::map<std::string, ExternSignature> extern_signatures;
     std::vector<std::string> link_libraries;
     std::vector<std::string> runtime_libraries;
     std::set<int> compiled_functions;
@@ -142,9 +142,7 @@ bool NativeEmitter::emit(const Chunk& program_value, std::string& output_text, s
         }
         std::string name = constant_string(entry, entry.code[call_index + 1].operand);
         extern_symbols[name] = symbol;
-        size_t colon = signature.find(':');
-        extern_returns[name] = colon == std::string::npos ? 'v' : signature[colon + 1];
-        extern_params[name] = colon == std::string::npos ? std::string() : signature.substr(0, colon);
+        extern_signatures[name] = parse_extern_signature(signature);
         std::string resolved_runtime = resolve_existing(library);
         runtime_libraries.push_back(resolved_runtime.empty() ? library : resolved_runtime);
         if (!import_library.empty()) {
@@ -863,29 +861,42 @@ bool NativeEmitter::compile_function(int proto_index, std::string& error_text) {
                     if (arg_count > 6) {
                         return fail("at most 6 external arguments are supported");
                     }
-                    std::string signature = extern_params[name];
+                    const ExternSignature& signature = extern_signatures[name];
+                    if (signature.variadic) {
+                        return fail("variadic external calls are not supported");
+                    }
                     static const char* int_registers[4] = {"%rcx", "%rdx", "%r8", "%r9"};
                     static const char* float_registers[4] = {"%xmm0", "%xmm1", "%xmm2", "%xmm3"};
                     int int_used = 0;
                     int float_used = 0;
                     int stack_used = 0;
                     for (int index = 0; index < arg_count; index++) {
-                        char code = index < static_cast<int>(signature.size()) ? signature[index] : 'i';
+                        ExternType type;
+                        if (index < static_cast<int>(signature.params.size())) {
+                            type = signature.params[static_cast<size_t>(index)];
+                        }
                         SlotMeta& argument = meta[static_cast<size_t>(callee_index + 1 + index)];
                         if (argument.kind_value == SlotKind::Function) {
                             return fail("function values cannot be passed to external functions");
                         }
-                        if (code == 'f') {
+                        if (type.kind == ExternType::Kind::Struct ||
+                            type.kind == ExternType::Kind::Unsupported) {
+                            return fail("struct arguments to external functions are not supported");
+                        }
+                        if (type.kind == ExternType::Kind::Float) {
                             if (float_used >= 4) {
                                 return fail("at most 4 float external arguments are supported");
                             }
                             if (argument.kind_value == SlotKind::Float) {
-                                emit("movq " + temp_address(callee_index + 1 + index) + ", " +
-                                     float_registers[float_used]);
+                                emit("movq " + temp_address(callee_index + 1 + index) + ", %xmm0");
                             } else {
                                 emit("movq " + temp_address(callee_index + 1 + index) + ", %rax");
-                                emit("cvtsi2sdq %rax, " + std::string(float_registers[float_used]));
+                                emit("cvtsi2sdq %rax, %xmm0");
                             }
+                            if (type.bits == 32) {
+                                emit("cvtsd2ss %xmm0, %xmm0");
+                            }
+                            emit("movq %xmm0, " + std::string(float_registers[float_used]));
                             float_used++;
                         } else if (int_used < 4) {
                             emit("movq " + temp_address(callee_index + 1 + index) + ", " +
@@ -898,20 +909,33 @@ bool NativeEmitter::compile_function(int proto_index, std::string& error_text) {
                         }
                     }
                     emit("call " + external->second);
-                    char returned = extern_returns[name];
+                    const ExternType& returned = signature.result;
                     SlotMeta result;
-                    if (returned == 'v') {
+                    if (returned.kind == ExternType::Kind::Void) {
                         emit("xorl %eax, %eax");
                         result.kind_value = SlotKind::Null;
-                    } else if (returned == 'b') {
+                    } else if (returned.kind == ExternType::Kind::Bool) {
                         emit("movzbq %al, %rax");
                         result.kind_value = SlotKind::Bool;
-                    } else if (returned == 'f') {
+                    } else if (returned.kind == ExternType::Kind::Float) {
+                        if (returned.bits == 32) {
+                            emit("cvtss2sd %xmm0, %xmm0");
+                        }
                         emit("movq %xmm0, %rax");
                         result.kind_value = SlotKind::Float;
-                    } else if (returned == 'p') {
-                        // the vm turns pointer returns into strings
+                    } else if (returned.kind == ExternType::Kind::String) {
                         result.kind_value = SlotKind::String;
+                    } else if (returned.kind == ExternType::Kind::Struct) {
+                        return fail("struct returns from external functions are not supported");
+                    } else if (returned.kind == ExternType::Kind::Int) {
+                        if (returned.bits <= 8) {
+                            emit(returned.is_signed ? "movsbq %al, %rax" : "movzbq %al, %rax");
+                        } else if (returned.bits <= 16) {
+                            emit(returned.is_signed ? "movswq %ax, %rax" : "movzwq %ax, %rax");
+                        } else if (returned.bits <= 32) {
+                            if (returned.is_signed) emit("movslq %eax, %rax");
+                            else emit("movl %eax, %eax");
+                        }
                     }
                     emit("movq %rax, " + temp_address(callee_index));
                     eval_depth = callee_index + 1;
