@@ -1,0 +1,20 @@
+import std/io
+import std/string
+import std/math
+import std/array
+
+fn main() -> i32 {
+    std::io::println(std::string::upper("Jaco"), std::string::lower("Jaco"))
+    std::io::println(std::string::trim("  x  "), std::string::repeat("ab", 3))
+    std::io::println(std::string::split("a,b,c", ","), std::string::join([1, 2, 3], "-"))
+    std::io::println(std::string::replace("banana", "an", "AN"))
+    std::io::println(std::string::contains("hello", "ell"), std::string::find("hello", "ll"))
+    std::io::println(std::string::starts_with("hello", "he"), std::string::ends_with("hello", "lo"))
+    std::io::println(std::math::sqrt(81.0), std::math::abs(-3.0), std::math::pow(2.0, 8.0))
+    std::io::println(std::math::min(3, 5), std::math::max(3, 5), std::math::clamp(15.0, 0.0, 10.0))
+    std::io::println(std::array::range(0, 5), std::array::sum([1, 2, 3]))
+    std::io::println(std::array::map([1, 2, 3], fn (any x) -> any => x + 10))
+    std::io::println(std::array::filter([1, 2, 3, 4], fn (any x) -> any => x % 2 == 0))
+    std::io::println(std::array::reverse([1, 2, 3]), std::array::contains([1, 2], 2))
+    return 0
+}

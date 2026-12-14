@@ -1,0 +1,7 @@
+import std/io
+import lib/util
+
+fn main() -> i32 {
+    std::io::println(util::triple(14))
+    return 0
+}

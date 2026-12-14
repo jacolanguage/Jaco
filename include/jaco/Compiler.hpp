@@ -1,0 +1,112 @@
+#pragma once
+
+#include <map>
+#include <optional>
+#include <set>
+#include <string>
+#include <vector>
+
+#include "jaco/Ast.hpp"
+#include "jaco/Bytecode.hpp"
+
+namespace Jaco {
+
+enum class ResolvedKind { Local, Global, Member, Field, None };
+
+class Compiler {
+public:
+    Chunk compile(const NodePtr& program, int level = 0);
+
+private:
+    struct LoopState {
+        bool is_switch = false;
+        std::vector<int> break_jumps;
+        std::vector<int> continue_jumps;
+    };
+
+    struct FunctionState {
+        std::shared_ptr<FunctionProto> proto;
+        std::vector<LoopState> loops;
+        std::vector<std::map<std::string, int>> scopes;
+        std::map<int, TypeRef> slot_types;
+        TypeRef return_type;
+        bool is_constructor = false;
+        bool is_const_method = false;
+    };
+
+    struct ResolvedName {
+        ResolvedKind kind_value = ResolvedKind::None;
+        int depth = 0;
+        int slot = 0;
+        std::string global_name;
+        std::string member_name;
+    };
+
+    Chunk output;
+    std::vector<FunctionState> functions;
+    std::vector<std::string> namespace_stack;
+    std::set<std::string> global_names;
+    std::set<std::string> type_names;
+    std::set<std::string> mutable_fields;
+    std::string current_class;
+    std::vector<std::string> using_namespaces;
+    std::map<std::string, TypeRef> global_types;
+    std::map<std::string, TypeRef> class_fields;
+    std::map<std::string, std::string> class_parents;
+    int hidden_counter = 0;
+    int optimization_level = 0;
+
+    FunctionState& current();
+    FunctionProto& proto();
+    int code_size() const;
+    void emit(OpCode op, int operand = 0, int operand2 = 0);
+    int emit_jump(OpCode op);
+    void patch_jump(int index);
+    int add_constant(const Constant& Value);
+    int string_constant(const std::string& Value);
+    int int_constant(long long Value);
+
+    void collect_globals(const std::vector<NodePtr>& items, const std::string& prefix);
+    void check_type(const TypeRef& type, int line);
+    std::string suggest_name(const std::string& name);
+    std::string qualified_name(const std::string& name);
+    int add_local(const std::string& name);
+    void push_scope();
+    void pop_scope();
+    int find_local_in_function(const FunctionState& state, const std::string& name);
+    ResolvedName resolve_name(const std::string& name);
+    std::string hidden_name(const std::string& base);
+    void prescan_locals(const NodePtr& Node);
+
+    void compile_item(const NodePtr& item);
+    void compile_statement(const NodePtr& statement);
+    void compile_block(const NodePtr& block);
+    void compile_expression(const NodePtr& expression);
+    void compile_binary(const NodePtr& Node);
+    void emit_numeric_cast(const TypeRef& type);
+    TypeRef* variable_type(const ResolvedName& resolved);
+    TypeRef* field_type(const std::string& class_name, const std::string& field_name);
+    std::optional<TypeRef> expression_type(const NodePtr& expression);
+    std::optional<TypeRef> element_type(const TypeRef& container);
+    void compile_assign(const NodePtr& Node);
+    void check_mutation(const NodePtr& target, int line);
+    void compile_inc_dec(const NodePtr& Node);
+    void compile_member(const NodePtr& Node);
+    void compile_class(const NodePtr& Node, bool is_struct);
+    void compile_enum(const NodePtr& Node);
+    int compile_function(const NodePtr& fn, bool is_method, bool is_constructor);
+    std::string extern_type_code(const TypeRef& type);
+    void emit_extern_binding(const NodePtr& fn);
+
+    void push_loop(bool is_switch);
+    void pop_loop();
+    LoopState& loop();
+    void compile_break();
+    void compile_continue();
+
+    std::vector<std::string> flatten_path(const NodePtr& Node) const;
+};
+
+Chunk compile_source(const NodePtr& program, int level = 0);
+
+}

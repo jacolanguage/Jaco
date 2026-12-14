@@ -1,0 +1,20 @@
+import std/io
+
+fn main() -> i32 {
+    std::io::println(1 + 2 * 3, (1 + 2) * 3, 7 / 2, 7.0 / 2, 7 % 3)
+    std::io::println(2 ** 10, 5 & 3, 5 | 2, 5 ^ 1, 1 << 4, 16 >> 2)
+    std::io::println(1 < 2, 2 <= 2, 3 > 4, "a" < "b", 1 == 1.0, "x" != "y")
+    std::io::println(true && false, true || false, !true, -5, ~0)
+    std::io::println("a" + 1, [1, 2] + [3], 1 + 2.5)
+    std::io::println(5 / 0, 5 % 0)
+    i64 x = 10
+    x += 5
+    x *= 2
+    std::io::println(x, x++, x, ++x, x--)
+    i64[] a = [10, 20, 30]
+    a[1] = 99
+    std::io::println(a, a[-1], a[5])
+    any d = null
+    std::io::println(d, true ? "yes" : "no")
+    return 0
+}

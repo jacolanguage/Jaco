@@ -1,0 +1,15 @@
+#pragma once
+
+#include <string>
+
+namespace Jaco {
+
+void enable_console_colors();
+bool console_colors_enabled();
+std::string styled(const std::string& style, const std::string& text);
+
+void report_error(const std::string& source_path, const std::string& message);
+void dump_tokens(const std::string& source_path);
+void dump_ast(const std::string& source_path);
+
+}

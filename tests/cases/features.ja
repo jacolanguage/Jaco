@@ -1,0 +1,90 @@
+import std/io
+import std/string
+import std/array
+import std/math
+
+#define double_value(x) ((x) * 2)
+#define app_name "Jaco"
+
+namespace Outer {
+    namespace Inner {
+        fn greet(string who) -> string { return "hi " + who }
+    }
+}
+
+class Base {
+    i64 n;
+
+    constructor(i64 value) {
+        this->n = value
+    }
+
+    fn describe() -> string {
+        return "base " + this->n
+    }
+}
+
+class Derived : Base {
+    constructor(i64 value) {
+        super->constructor(value)
+    }
+
+    fn describe() -> string {
+        return "derived " + super->describe()
+    }
+}
+
+fn fact(i64 n) -> i64 {
+    if (n <= 1) { return 1 }
+    return n * fact(n - 1)
+}
+
+fn counter() -> any {
+    i64 count = 0
+    return fn () -> i64 => {
+        count += 1
+        return count
+    }
+}
+
+fn main() -> i32 {
+    std::io::println("double:", double_value(21), app_name)
+    std::io::println("upper:", std::string::upper("mixed Case"), "trim:", "[" + std::string::trim("  pad  ") + "]")
+    std::io::println("split:", std::string::split("a,b,c", ","), "join:", std::string::join([1, 2, 3], "-"))
+    std::io::println("replace:", std::string::replace("banana", "an", "AN"))
+    std::io::println("starts:", std::string::starts_with("hello", "he"), std::string::ends_with("hello", "lo"))
+
+    any[] doubled = std::array::map([1, 2, 3], fn (any x) -> any => x * 2)
+    std::io::println("map:", doubled, "sum:", std::array::sum(doubled))
+    std::io::println("filter:", std::array::filter([1, 2, 3, 4], fn (any x) -> any => x % 2 == 0))
+    std::io::println("range:", std::array::range(2, 6), "reverse:", std::array::reverse([1, 2, 3]))
+
+    std::io::println("greet:", Outer::Inner::greet("you"))
+    std::io::println("fact:", fact(5), "pow:", std::math::pow(2.0, 10.0), "pi:", std::math::pi())
+
+    Derived object = Derived(7)
+    std::io::println(object.describe())
+
+    any next = counter()
+    std::io::println("closures:", next(), next(), next())
+
+    string text = "b"
+    switch (text) {
+        case "a":
+            std::io::println("was a")
+        case "b":
+            std::io::println("was b")
+        case "c":
+            std::io::println("was c")
+            break
+        default:
+            std::io::println("other")
+    }
+
+    match (42) {
+        0..10 => std::io::println("low")
+        11..50 => std::io::println("mid")
+        _ => std::io::println("high")
+    }
+    return 0
+}

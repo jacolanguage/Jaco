@@ -1,0 +1,348 @@
+# Getting Started with Jaco
+
+Jaco is a small, C-like language that runs on a bytecode VM (and can compile a
+numeric subset to native x86-64 assembly). Files use the `.ja` extension.
+
+## 1. Build the compiler
+
+From the Jaco project directory:
+
+```powershell
+meson setup build
+meson compile -C build
+```
+
+or with CMake:
+
+```powershell
+cmake -S . -B build-cmake -G Ninja
+cmake --build build-cmake
+```
+
+The binary is `build/jaco.exe` (Windows) or `build/jaco`. Put it on your `PATH`
+if you want to run `jaco` from anywhere.
+
+## 2. Hello, world
+
+`hello.ja`:
+
+```ja
+import std/io
+
+fn main() -> i32 {
+    io::println("Hello, world!")
+    return 0
+}
+```
+
+```powershell
+jaco hello.ja
+# or
+jaco run hello.ja
+```
+
+`fn main` is the entry point. Its `i32` return value is the process exit code.
+`import std/io` pulls in `std/io.ja`; `::` is the namespace separator.
+
+## 3. Running and compiling
+
+```powershell
+jaco hello.ja                    # run on the bytecode VM
+jaco hello.ja -O3                # same, with IR constant folding
+jaco hello.ja -o hello.jbc        # save bytecode
+jaco runbc hello.jbc             # run saved bytecode
+jaco hello.ja -o hello.exe -O2    # native exe (asm subset backend + clang)
+jaco hello.ja --emit-asm         # just emit build/hello.asm
+jaco disasm hello.ja             # inspect bytecode
+jaco check hello.ja              # compile only
+```
+
+The native executable path uses the assembly backend, which supports a numeric
+subset of the language (integers, control flow, direct calls, simple printing).
+Programs that use classes, strings beyond simple prints, or the full stdlib
+should use the VM path (`jaco hello.ja`).
+
+## 4. Variables and types
+
+```ja
+i32 count = 3
+i64 big = 9000000000
+f32 ratio = 1.5f          // f suffix = 32-bit float
+f64 precise = 1.5
+string name = "Jaco"
+bool ready = true
+auto inferred = 42
+const i32 limit = 10
+i64[] numbers = [1, 2, 3]
+```
+
+Integer types: `i1 i2 i4 i8 i16 i32 i64 i128` and unsigned `u1 ... u128`.
+`i1`/`u1`/`bool` are booleans. The VM stores integers in a 128-bit cell.
+
+## 5. Expressions and casts
+
+```ja
+i32 a = (i32)64
+i32 b = static_cast<i32>(64)
+f64 f = bit_cast<f64>(bits)
+Dog d = dynamic_cast<Dog>(animal)
+u8 small = 300 as u8           // 44
+```
+
+Operators follow C precedence: `* / %`, `+ -`, `<< >>`, `< > <= >=`, `== !=`,
+`& ^ |`, `&& ||`, `?:`, assignment.
+
+## 6. Control flow
+
+```ja
+if x > 0 { ... } else if x == 0 { ... } else { ... }
+while (x < 10) { x++ }
+do { x-- } while (x > 0)
+for (i64 i = 0; i < 10; i++) { ... }
+for item in items { ... }
+foreach (index, item in items) { ... }
+switch (x) { case 1: ... break; default: ... }
+match (x) { 1..5 => ..., 6 => ..., _ => ... }
+```
+
+Parentheses around conditions are optional; semicolons are optional.
+
+## 7. Functions
+
+```ja
+fn add(i64 a, i64 b) -> i64 { return a + b }
+fn greet(string name, string greeting = "hi") -> string { return greeting + " " + name }
+fn sum(any... values) -> any { return values.Length }
+fn identity<T>(T value) -> T { return value }
+any square = lambda (i64 x) -> i64 => x * x
+```
+
+Parameter and return types are required. Variadic parameters collect the rest
+into an array.
+
+## 8. Structs, classes, enums
+
+```ja
+struct Point {
+    i64 x;
+    i64 y;
+    fn length_squared() -> i64 { return this->x * this->x + this->y * this->y }
+}
+
+class Animal {
+    string name;
+    constructor(string given) { this->name = given }
+    fn speak() -> string { return "..." }
+}
+
+class Dog : Animal {
+    fn speak() -> string { return this->name + " says woof" }
+}
+
+enum Color { Red, Green = 5, Blue }
+
+Point p = Point { x: 3, y: 4 }
+Dog d = Dog("Rex")
+Color c = Color::Blue
+```
+
+Inside methods, fields must be accessed through `this->`. Bare field names are
+compile errors.
+
+## 9. Imports and projects
+
+```ja
+import std/io
+import lib/util
+
+io::println(util::triple(14))
+```
+
+`import lib/util` loads `lib/util.ja` relative to your file or a source
+directory. Create a project with:
+
+```powershell
+jaco init MyApp
+cd MyApp
+jaco build --run
+```
+
+`Project.japroj`:
+
+```json
+{
+  "name": "HelloWorld",
+  "version": "0.1.0",
+  "main": "src/Main.ja",
+  "sources": ["src"],
+  "output": "build",
+  "target": "vm"
+}
+```
+
+## 10. C / C++ to Jaco
+
+### Hello world
+
+```c
+// C
+#include <stdio.h>
+int main(void) { printf("Hello\n"); return 0; }
+```
+
+```cpp
+// C++
+#include <iostream>
+int main() { std::cout << "Hello\n"; return 0; }
+```
+
+```ja
+// Jaco
+import std/io
+
+fn main() -> i32 {
+    io::println("Hello")
+    return 0
+}
+```
+
+### Variables
+
+```c
+int count = 3;
+const int limit = 10;
+unsigned char small = 300;
+```
+
+```ja
+i32 count = 3
+const i32 limit = 10
+u8 small = (u8)300
+```
+
+### Functions
+
+```cpp
+int add(int a, int b) { return a + b; }
+template <typename T> T id(T v) { return v; }
+```
+
+```ja
+fn add(i32 a, i32 b) -> i32 { return a + b }
+fn id<T>(T v) -> T { return v }
+```
+
+### Loops
+
+```c
+for (int i = 0; i < 10; i++) { ... }
+int n = 0;
+while (n < 5) { n++; }
+```
+
+```ja
+for (i32 i = 0; i < 10; i++) { ... }
+i32 n = 0
+while n < 5 { n++ }
+```
+
+### Arrays
+
+```cpp
+std::vector<int> v = {1, 2, 3};
+v.push_back(4);
+```
+
+```ja
+i64[] v = [1, 2, 3]
+v[v.Length] = 4        // append
+```
+
+### Structs and classes
+
+```cpp
+struct Point { int x, y; };
+class Animal {
+public:
+    std::string name;
+    Animal(std::string n) : name(n) {}
+    virtual std::string speak() { return "..."; }
+};
+class Dog : public Animal {
+public:
+    std::string speak() override { return name + " woof"; }
+};
+```
+
+```ja
+struct Point { i64 x; i64 y; }
+
+class Animal {
+    string name;
+    constructor(string n) { this->name = n }
+    fn speak() -> string { return "..." }
+}
+
+class Dog : Animal {
+    fn speak() -> string { return this->name + " woof" }
+}
+```
+
+### Switch and match
+
+```c
+switch (x) { case 1: puts("one"); break; default: puts("other"); }
+```
+
+```ja
+switch (x) { case 1: io::println("one") break default: io::println("other") }
+match (x) {
+    1 => io::println("one")
+    2..10 => io::println("some")
+    _ => io::println("other")
+}
+```
+
+### Macros and namespaces
+
+```cpp
+#define SQUARE(x) ((x) * (x))
+namespace Math { int square(int x) { return x * x; } }
+```
+
+```ja
+#define square(x) ((x) * (x))
+
+namespace Math {
+    fn square(i32 x) -> i32 { return x * x }
+}
+// use: Math::square(5)
+```
+
+### Casts
+
+```cpp
+int a = (int)3.9;
+int b = static_cast<int>(3.9);
+```
+
+```ja
+i32 a = (i32)3.9
+i32 b = static_cast<i32>(3.9)
+```
+
+### Things C/C++ have that Jaco does not (yet)
+
+- raw pointers and pointer arithmetic (`i8**` is accepted as a type but values
+  are ordinary arrays/strings at runtime)
+- headers, templates with real monomorphization, RAII, operator overloading
+- a full static type checker (annotations are required and validated by name,
+  but the VM is dynamically typed)
+- `#include` (use `import`)
+
+## 11. Where to go next
+
+- Read `LANGUAGE.md` for the full reference.
+- Look at `examples/` for runnable programs.
+- `tests/cases/` shows the features under test.
+- Build your own project with `jaco init`, then `jaco build --run`.

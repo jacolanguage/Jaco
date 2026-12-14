@@ -1,0 +1,18 @@
+import std/io
+
+extern "C" from "ucrtbase.dll" {
+    i8* memcpy(i8* destination, i8* source, i64 count);
+}
+
+fn main() -> i32 {
+    i64 source = __alloc(8)
+    i64 destination = __alloc(8)
+    __poke_i32(source, 0, 4242)
+    memcpy(destination, source, 4)
+    std::io::println("copied:", __peek_i32(destination, 0))
+    __poke_f64(source, 0, 3.5)
+    std::io::println("float:", __peek_f64(source, 0))
+    __free(source)
+    __free(destination)
+    return 0
+}

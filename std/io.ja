@@ -1,0 +1,39 @@
+import std/string
+import std/vector
+
+namespace std {
+namespace io {
+    fn join(any[] values) -> string {
+        string result = ""
+        bool first = true
+        foreach (value in values) {
+            if (!first) { result += " " }
+            result += value
+            first = false
+        }
+        return result
+    }
+
+    fn print(any... values) -> void { __write(join(values)) }
+    fn println(any... values) -> void { __writeln(join(values)) }
+    fn eprint(any... values) -> void { __ewrite(join(values)) }
+    fn eprintln(any... values) -> void { __ewriteln(join(values)) }
+
+    fn format_call(any[] values) -> string {
+        if (values.Length == 0) { return "" }
+        Vector rest = Vector(values.Length)
+        for (i64 index = 1; index < values.Length; index++) {
+            rest.push(values[index])
+        }
+        return std::string::format_array("" + values[0], rest.to_array())
+    }
+
+    fn printf(any... values) -> void { __write(format_call(values)) }
+    fn printfmt(any... values) -> void { __write(format_call(values)) }
+    fn printlnf(any... values) -> void { __writeln(format_call(values)) }
+    fn printlnfmt(any... values) -> void { __writeln(format_call(values)) }
+
+    fn input(string prompt = "") -> string { return __input(prompt) }
+    fn read_line() -> string { return __read_line() }
+}
+}

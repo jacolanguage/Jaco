@@ -1,0 +1,36 @@
+import std/io
+
+#define square(x) ((x) * (x))
+#define greeting "hello"
+
+typedef i64 Count
+
+enum Direction { North, East = 10, South, West }
+
+namespace Geometry {
+    fn area(i64 w, i64 h) -> i64 { return w * h }
+
+    namespace Detail {
+        fn double(i64 x) -> i64 { return x * 2 }
+    }
+}
+
+namespace App {
+    fn run() -> string { return "running" }
+}
+
+fn main() -> i32 {
+    Count total = 0
+    total += square(5)
+    std::io::println(greeting, total)
+    std::io::println(Geometry::area(3, 4), Geometry::Detail::double(21))
+    std::io::println(App::run())
+    std::io::println(Direction::North, Direction::East, Direction::South, Direction::West)
+    Direction d = Direction::East
+    match (d) {
+        Direction::North => std::io::println("north")
+        Direction::East => std::io::println("east")
+        _ => std::io::println("other")
+    }
+    return 0
+}

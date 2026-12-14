@@ -1,0 +1,9 @@
+import std/io
+
+fn main() -> i32 {
+    std::io::println((i8)300, (u8)300, (u32)-1, (i32)3.99)
+    std::io::println((char)65, (i32)"42", (f32)7)
+    std::io::println(static_cast<i32>(64), static_cast<string>(123))
+    std::io::println((u128)-1, (i128)1 << 100)
+    return 0
+}

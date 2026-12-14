@@ -1,0 +1,14 @@
+from std import { io }
+
+fn main() -> i32 {
+    bool flag = 5
+    i1 bit = 5
+    u1 ubit = 5
+    std::io::println(flag, bit, ubit)
+    std::io::println((bool)5, (i1)5, (u1)5)
+    std::io::println((bool)0, (i1)0, (u1)0)
+    bool a = true
+    bool b = false
+    std::io::println(a && b, a || b, !a)
+    return 0
+}

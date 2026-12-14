@@ -1,0 +1,46 @@
+import std/io
+
+class Vec2 {
+    f64 x;
+    f64 y;
+
+    fn length_squared() -> f64 { return this->x * this->x + this->y * this->y }
+}
+
+class Shape {
+    string name;
+
+    constructor(string given) { this->name = given }
+
+    fn describe() -> string { return this->name + " shape" }
+}
+
+class Circle : Shape {
+    f64 radius;
+
+    constructor(string given, f64 r) {
+        super->constructor(given)
+        this->radius = r
+    }
+
+    fn describe() -> string { return super->describe() + " r=" + this->radius }
+}
+
+class Box {
+    i64 width = 3;
+    i64 height = 4;
+
+    fn area() -> i64 { return this->width * this->height }
+}
+
+fn main() -> i32 {
+    Vec2 p = Vec2 { x: 3.0, y: 4.0 }
+    std::io::println("vec", p.length_squared())
+    Circle c = Circle("round", 2.5)
+    std::io::println(c.describe())
+    Box b = Box()
+    std::io::println("box", b.area(), b.width, b.height)
+    b.width = 10
+    std::io::println("box2", b.area())
+    return 0
+}

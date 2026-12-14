@@ -1,0 +1,14 @@
+import std/io
+
+class Thing {
+    i64 a;
+    i64 b;
+
+    constructor(i64, i64) set_all {}
+}
+
+fn main() -> i32 {
+    Thing t = Thing(3, 4)
+    std::io::println(t.a, t.b)
+    return 0
+}

@@ -1,0 +1,8 @@
+namespace std {
+namespace os {
+    fn name() -> string { return __os() }
+    fn is_windows() -> bool { return __os() == "windows" }
+    fn is_linux() -> bool { return __os() == "linux" }
+    fn is_macos() -> bool { return __os() == "macos" }
+}
+}

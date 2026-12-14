@@ -1,0 +1,7 @@
+from std import { io, string }
+import std/math
+
+fn main() -> i32 {
+    std::io::println(std::string::upper("hi"), std::math::sqrt(4.0))
+    return 0
+}

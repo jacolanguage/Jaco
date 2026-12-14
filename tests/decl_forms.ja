@@ -1,0 +1,26 @@
+from std import { io }
+
+i32 b();
+
+fn c() -> i32;
+
+i32 fn d();
+
+i32 b() { return 5 }
+fn c() -> i32 { return 6 }
+i32 fn d() { return 7 }
+
+fn main() -> i32 {
+    std::io::println(b(), c(), d());
+    Player p("john", 100, 100);
+    std::io::println(p.get_health());
+    return 0
+}
+
+class Player {
+public:
+    string name;
+    i128 health;
+    constructor(string, i128) set_all {}
+    fn get_health() -> i32 { return (i32)this->health }
+}

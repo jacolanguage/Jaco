@@ -1,0 +1,228 @@
+import std/vector
+
+namespace std {
+namespace string {
+    fn len(string s) -> i64 { return s.Length }
+
+    fn slice(string s, i64 start, i64 count) -> string {
+        if (start < 0) { start = 0 }
+        if (start > s.Length) { start = s.Length }
+        i64 end = start + count
+        if (end > s.Length) { end = s.Length }
+        string result = ""
+        for (i64 index = start; index < end; index++) {
+            result += s[index]
+        }
+        return result
+    }
+
+    fn is_space(string c) -> bool {
+        return c == " " || c == "\t" || c == "\n" || c == "\r"
+    }
+
+    fn find_char(string alphabet, string c) -> i64 {
+        for (i64 index = 0; index < alphabet.Length; index++) {
+            if (alphabet[index] == c) { return index }
+        }
+        return -1
+    }
+
+    fn upper(string s) -> string {
+        string lower_chars = "abcdefghijklmnopqrstuvwxyz"
+        string upper_chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+        string result = ""
+        for (i64 index = 0; index < s.Length; index++) {
+            i64 found = find_char(lower_chars, s[index])
+            if (found >= 0) { result += upper_chars[found] } else { result += s[index] }
+        }
+        return result
+    }
+
+    fn lower(string s) -> string {
+        string lower_chars = "abcdefghijklmnopqrstuvwxyz"
+        string upper_chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+        string result = ""
+        for (i64 index = 0; index < s.Length; index++) {
+            i64 found = find_char(upper_chars, s[index])
+            if (found >= 0) { result += lower_chars[found] } else { result += s[index] }
+        }
+        return result
+    }
+
+    fn trim(string s) -> string {
+        i64 start = 0
+        i64 end = s.Length
+        while (start < end && is_space(s[start])) { start++ }
+        while (end > start && is_space(s[end - 1])) { end-- }
+        return slice(s, start, end - start)
+    }
+
+    fn chars(string s) -> string[] {
+        Vector result = Vector(s.Length)
+        for (i64 index = 0; index < s.Length; index++) {
+            result.push(s[index])
+        }
+        return result.to_array()
+    }
+
+    fn find(string s, string sub) -> i64 {
+        if (sub.Length == 0) { return 0 }
+        for (i64 index = 0; index + sub.Length <= s.Length; index++) {
+            bool matched = true
+            for (i64 inner = 0; inner < sub.Length; inner++) {
+                if (s[index + inner] != sub[inner]) {
+                    matched = false
+                    break
+                }
+            }
+            if (matched) { return index }
+        }
+        return -1
+    }
+
+    fn contains(string s, string sub) -> bool { return find(s, sub) >= 0 }
+
+    fn split(string s, string separator = "") -> string[] {
+        Vector result = Vector(8)
+        if (separator == "") {
+            string word = ""
+            for (i64 index = 0; index < s.Length; index++) {
+                if (is_space(s[index])) {
+                    if (word != "") {
+                        result.push(word)
+                        word = ""
+                    }
+                } else {
+                    word += s[index]
+                }
+            }
+            if (word != "") { result.push(word) }
+            return result.to_array()
+        }
+        string rest = s
+        while (true) {
+            i64 found = find(rest, separator)
+            if (found < 0) {
+                result.push(rest)
+                break
+            }
+            result.push(slice(rest, 0, found))
+            rest = slice(rest, found + separator.Length, rest.Length - found - separator.Length)
+        }
+        return result.to_array()
+    }
+
+    fn join(any[] values, string separator = "") -> string {
+        string result = ""
+        bool first = true
+        foreach (value in values) {
+            if (!first) { result += separator }
+            result += value
+            first = false
+        }
+        return result
+    }
+
+    fn replace(string s, string from, string to) -> string {
+        if (from == "") { return s }
+        string result = ""
+        string rest = s
+        while (true) {
+            i64 found = find(rest, from)
+            if (found < 0) {
+                result += rest
+                break
+            }
+            result += slice(rest, 0, found)
+            result += to
+            rest = slice(rest, found + from.Length, rest.Length - found - from.Length)
+        }
+        return result
+    }
+
+    fn starts_with(string s, string prefix) -> bool {
+        if (prefix.Length > s.Length) { return false }
+        return slice(s, 0, prefix.Length) == prefix
+    }
+
+    fn ends_with(string s, string suffix) -> bool {
+        if (suffix.Length > s.Length) { return false }
+        return slice(s, s.Length - suffix.Length, suffix.Length) == suffix
+    }
+
+    fn repeat(string s, i64 count) -> string {
+        string result = ""
+        for (i64 index = 0; index < count; index++) {
+            result += s
+        }
+        return result
+    }
+
+    fn parse_int(string s) -> i64 {
+        i64 result = 0
+        i64 sign = 1
+        i64 index = 0
+        if (s.Length > 0 && (s[0] == "-" || s[0] == "+")) {
+            if (s[0] == "-") { sign = -1 }
+            index = 1
+        }
+        while (index < s.Length) {
+            i64 digit = find_char("0123456789", s[index])
+            if (digit < 0) { break }
+            result = result * 10 + digit
+            index++
+        }
+        return result * sign
+    }
+
+    fn parse_float(string s) -> f64 {
+        i64 index = 0
+        f64 sign = 1.0
+        if (s.Length > 0 && (s[0] == "-" || s[0] == "+")) {
+            if (s[0] == "-") { sign = -1.0 }
+            index = 1
+        }
+        f64 result = 0.0
+        while (index < s.Length) {
+            i64 digit = find_char("0123456789", s[index])
+            if (digit < 0) { break }
+            result = result * 10.0 + (f64)digit
+            index++
+        }
+        if (index < s.Length && s[index] == ".") {
+            index++
+            f64 scale = 0.1
+            while (index < s.Length) {
+                i64 digit = find_char("0123456789", s[index])
+                if (digit < 0) { break }
+                result += (f64)digit * scale
+                scale = scale / 10.0
+                index++
+            }
+        }
+        return result * sign
+    }
+
+    fn format_array(string template, any[] values) -> string {
+        string result = ""
+        string rest = template
+        i64 index = 0
+        while (true) {
+            i64 found = find(rest, "{}")
+            if (found < 0 || index >= values.Length) {
+                result += rest
+                break
+            }
+            result += slice(rest, 0, found)
+            result += values[index]
+            rest = slice(rest, found + 2, rest.Length - found - 2)
+            index++
+        }
+        return result
+    }
+
+    fn format(string template, any... values) -> string {
+        return format_array(template, values)
+    }
+}
+}

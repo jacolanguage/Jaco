@@ -1,0 +1,19 @@
+import test_ports/raylib
+
+using namespace raylib;
+
+fn main() -> i32 {
+    InitWindow(320, 200, "input probe")
+    i64 frames = 0
+    while (!WindowShouldClose() && frames < 60) {
+        if (frames == 0) {
+            __writeln(IsKeyPressed(32))
+        }
+        BeginDrawing()
+        ClearBackground(0x102030)
+        EndDrawing()
+        frames++
+    }
+    CloseWindow()
+    return 0
+}

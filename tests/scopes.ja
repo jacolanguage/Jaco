@@ -1,0 +1,16 @@
+from std import { io }
+
+fn main() -> i32 {
+    i32 x = 1;
+    {
+        i32 x = 2;
+        std::io::println("inner", x);
+        {
+            i32 x = 3;
+            std::io::println("deeper", x);
+        }
+        std::io::println("inner again", x);
+    }
+    std::io::println("outer", x);
+    return 0
+}

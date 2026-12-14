@@ -1,0 +1,8 @@
+import std/io
+
+fn main(i32 argc, i8** argv) -> i32 {
+    std::io::println("Hello, Jaco!")
+    std::io::println("argc =", argc)
+    std::io::println("program =", argv[0])
+    return 0
+}

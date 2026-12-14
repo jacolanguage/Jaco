@@ -1,0 +1,75 @@
+import std/io
+
+class Narrow {
+    i8 small;
+    u8 tiny;
+    i16 short;
+    u32 wide;
+    static i8 shared;
+}
+
+struct Pair { i8 left; i8 right; }
+
+i8 global_small = 300
+
+fn wrap_param(i8 value) -> i8 { return value }
+fn wrap_return() -> i8 { return 127 + 1 }
+fn wrap_return_u8() -> u8 { return 255 + 1 }
+
+fn main() -> i32 {
+    i8 small = 127
+    small = small + 1
+    std::io::println("i8 wrap:", small)
+
+    u8 tiny = 255
+    tiny = tiny + 1
+    std::io::println("u8 wrap:", tiny)
+
+    i16 medium = 32767
+    medium = medium + 1
+    std::io::println("i16 wrap:", medium)
+
+    u32 big = 4294967295
+    big = big + 1
+    std::io::println("u32 wrap:", big)
+
+    i64 large = 9223372036854775807
+    large = large + 1
+    std::io::println("i64 wrap:", large)
+
+    i128 huge = (i128)1 << 100
+    std::io::println("i128 exact:", huge)
+
+    u128 maxed = (u128)-1
+    std::io::println("u128 print:", maxed)
+
+    Narrow narrow = Narrow()
+    narrow.small = 300
+    narrow.tiny = 300
+    narrow.short = 70000
+    narrow.wide = 5000000000
+    narrow.small += 200
+    std::io::println("fields:", narrow.small, narrow.tiny, narrow.short, narrow.wide)
+
+    Pair pair = Pair { left: 300, right: 200 }
+    std::io::println("struct:", pair.left, pair.right)
+
+    std::io::println("param:", wrap_param(300))
+    std::io::println("return:", wrap_return(), wrap_return_u8())
+
+    i8[] items = __new_array(2)
+    items[0] = 300
+    items[0] += 100
+    std::io::println("array:", items[0])
+
+    i8 counter = 127
+    counter++
+    std::io::println("incdec:", counter)
+
+    std::io::println("global:", global_small)
+
+    Narrow.shared = 300
+    std::io::println("static:", Narrow.shared)
+
+    return 0
+}

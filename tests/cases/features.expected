@@ -1,0 +1,15 @@
+double: 42 Jaco
+upper: MIXED CASE trim: [pad]
+split: ["a", "b", "c"] join: 1-2-3
+replace: bANANa
+starts: true true
+map: [2, 4, 6] sum: 12
+filter: [2, 4]
+range: [2, 3, 4, 5] reverse: [3, 2, 1]
+greet: hi you
+fact: 120 pow: 1024 pi: 3.14159265358979
+derived base 7
+closures: 1 2 3
+was b
+was c
+mid

@@ -1,0 +1,23 @@
+from std import { io }
+
+class Counter {
+public:
+    static i32 created = 0;
+    i32 id;
+
+    Counter() {
+        Counter::created += 1
+        this->id = Counter::created
+    }
+
+    static fn total() -> i32 { return Counter::created }
+}
+
+fn main() -> i32 {
+    Counter a;
+    Counter b;
+    std::io::println(a.id, b.id, Counter::created, Counter::total());
+    Counter::created = 10;
+    std::io::println(Counter::created);
+    return 0
+}

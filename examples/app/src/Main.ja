@@ -1,0 +1,6 @@
+import std/io
+
+fn main(i32 argc, i8** argv) -> i32 {
+    std::io::println("Hello from a Jaco project!")
+    return 0
+}

@@ -1,0 +1,11 @@
+build/
+build-*/
+build-cmake/
+build-meson/
+*.jbc
+*.exe
+*.obj
+*.o
+__pycache__/
+*.pyc
+*.asm

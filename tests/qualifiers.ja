@@ -1,0 +1,13 @@
+from std import { io }
+
+constexpr i32 A = 5;
+volatile i32 B = 6;
+static i32 C = 7;
+
+fn main() -> i32 {
+    constexpr i32 D = 8;
+    volatile i32 E = 9;
+    static i32 F = 10;
+    std::io::println(A, B, C, D, E, F);
+    return 0
+}

@@ -1,0 +1,22 @@
+from std import { io }
+
+class Vector2 {
+public:
+    i32 x, y;
+}
+
+fn main() -> i32 {
+    i32 a, b;
+    i32 c = 1, d = 2;
+    Vector2 v { 3, 4 };
+    std::io::println(a, b, c, d, v.x, v.y);
+    {
+        i32 inner = 5;
+        {
+            i32 deeper = 6;
+            std::io::println(inner, deeper);
+        }
+        std::io::println(deeper);
+    }
+    return 0
+}

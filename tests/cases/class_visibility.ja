@@ -1,0 +1,39 @@
+import std/io
+
+class Player {
+private:
+    string name;
+    i128 health;
+    i128 max_hp;
+
+public:
+    constructor(string, i128, i128) set_all {}
+
+    private fn clamp_health() -> void {
+        if (this->health < 0) { this->health = 0 }
+        if (this->health > this->max_hp) { this->health = this->max_hp }
+    }
+
+    fn hurt(i32 amount) -> void {
+        this->health -= amount
+        this->clamp_health()
+    }
+
+    fn heal(i32 amount) -> void {
+        this->health += amount
+        this->clamp_health()
+    }
+
+    fn get_health() -> i32 { return (i32)this->health }
+}
+
+fn main() -> i32 {
+    Player p = Player("hero", 100, 100)
+    p.hurt(30)
+    std::io::println(p.get_health())
+    p.heal(500)
+    std::io::println(p.get_health())
+    p.hurt(1000)
+    std::io::println(p.get_health())
+    return 0
+}

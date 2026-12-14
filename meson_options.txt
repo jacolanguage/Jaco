@@ -1,0 +1,4 @@
+option('llvm',
+  type: 'feature',
+  value: 'disabled',
+  description: 'Build the LLVM backend (requires LLVM development files)')

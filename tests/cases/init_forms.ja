@@ -1,0 +1,43 @@
+from std import { io }
+
+struct Point {
+    i64 x;
+    i64 y;
+}
+
+class Player {
+private:
+    string name;
+    i128 health;
+    i128 max_hp;
+
+public:
+    constructor(string, i128, i128) set_all {}
+
+    fn get_health() -> i32 { return (i32)this->health; }
+    fn get_name() -> string { return this->name; }
+}
+
+fn main() -> i32 {
+    Player a = Player("a", 10, 100);
+    Player b("b", 20, 100);
+    Player c = { "c", 30, 100 };
+    Player d { "d", 40, 100 };
+    Player e;
+    Point p { 1, 2 };
+    Point q { x: 3, y: 4 };
+    Point r = { 5, 6 };
+    i32 x(5);
+    i32 y{6};
+    i32 z = { 7 };
+    Player* n = new Player("n", 50, 100);
+    std::io::println(a.get_name(), a.get_health());
+    std::io::println(b.get_name(), b.get_health());
+    std::io::println(c.get_name(), c.get_health());
+    std::io::println(d.get_name(), d.get_health());
+    std::io::println(e.get_health());
+    std::io::println(p.x, p.y, q.x, q.y, r.x, r.y);
+    std::io::println(x, y, z);
+    std::io::println(n.get_name(), n.get_health());
+    return 0
+}

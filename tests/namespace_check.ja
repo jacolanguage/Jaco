@@ -1,0 +1,25 @@
+import test_ports/raylib
+
+fn main() -> i32 {
+    InitWindow(640, 360, "game")
+    SetTargetFPS(60)
+    i64 frames = 0
+
+    while (!WindowShouldClose()) {
+        BeginDrawing()
+        ClearBackground(color(30, 30, 40))
+        DrawRectangle(100, 100, 200, 120, color(240, 80, 48))
+        DrawText("Hello from Jaco!", 150, 150, 20, 0xFFFFFFFF)
+        DrawFPS(10, 10)
+
+        if (IsKeyDown(32)) {
+            DrawText("space pressed", 10, 10, 20, 0xFFFFFFFF)
+            SetWindowTitle("Hello, world!")
+        }
+
+        EndDrawing()
+    }
+
+    CloseWindow()
+    return 0
+}

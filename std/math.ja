@@ -1,0 +1,53 @@
+namespace std {
+namespace math {
+    u64 seed = 88172645463325252;
+
+    fn abs(f64 x) -> f64 { return x < 0 ? -x : x }
+
+    fn floor(f64 x) -> i64 {
+        i64 n = (i64)x
+        if ((f64)n > x) { n = n - 1 }
+        return n
+    }
+
+    fn ceil(f64 x) -> i64 {
+        i64 n = (i64)x
+        if ((f64)n < x) { n = n + 1 }
+        return n
+    }
+
+    fn round(f64 x) -> i64 {
+        return x >= 0 ? floor(x + 0.5) : ceil(x - 0.5)
+    }
+
+    fn sqrt(f64 x) -> f64 {
+        if (x <= 0) { return 0 }
+        f64 guess = x > 1 ? x : 1
+        for (i64 i = 0; i < 32; i++) {
+            guess = (guess + x / guess) / 2
+        }
+        return guess
+    }
+
+    fn min<T>(T a, T b) -> T { return a < b ? a : b }
+    fn max<T>(T a, T b) -> T { return a > b ? a : b }
+    fn clamp(f64 x, f64 low, f64 high) -> f64 { return max(low, min(x, high)) }
+    fn sign(f64 x) -> i64 { return x < 0 ? -1 : x > 0 ? 1 : 0 }
+
+    fn pow(f64 a, f64 b) -> f64 { return __pow(a, b) }
+    fn log(f64 x) -> f64 { return __log(x) }
+    fn exp(f64 x) -> f64 { return __exp(x) }
+    fn sin(f64 x) -> f64 { return __sin(x) }
+    fn cos(f64 x) -> f64 { return __cos(x) }
+    fn tan(f64 x) -> f64 { return __tan(x) }
+
+    fn pi() -> f64 { return 3.14159265358979323846 }
+
+    fn random() -> f64 {
+        seed = (seed ^ (seed << 13)) & 0xFFFFFFFFFFFFFFFF
+        seed = (seed ^ (seed >> 7)) & 0xFFFFFFFFFFFFFFFF
+        seed = (seed << 17) & 0xFFFFFFFFFFFFFFFF
+        return (f64)(seed & 0xFFFFFF) / 16777216.0
+    }
+}
+}

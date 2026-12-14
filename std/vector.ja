@@ -1,0 +1,49 @@
+namespace std {
+class Vector<T> {
+private:
+    T[] items;
+    i64 size;
+
+public:
+    constructor(i64 capacity = 8) {
+        if (capacity < 1) { capacity = 8 }
+        this->items = __new_array(capacity)
+        this->size = 0
+    }
+
+    fn push(T value) -> void {
+        if (this->size >= this->items.Length) {
+            i64 next = this->items.Length * 2
+            if (next < 8) { next = 8 }
+            T[] bigger = __new_array(next)
+            for (i64 index = 0; index < this->size; index++) {
+                bigger[index] = this->items[index]
+            }
+            this->items = bigger
+        }
+        this->items[this->size] = value
+        this->size = this->size + 1
+    }
+
+    fn get(i64 index) -> T { return this->items[index] }
+    fn set(i64 index, T value) -> void { this->items[index] = value }
+    fn length() -> i64 { return this->size }
+    fn capacity() -> i64 { return this->items.Length }
+
+    fn pop() -> T {
+        if (this->size == 0) { return null }
+        this->size = this->size - 1
+        return this->items[this->size]
+    }
+
+    fn clear() -> void { this->size = 0 }
+
+    fn to_array() -> T[] {
+        T[] result = __new_array(this->size)
+        for (i64 index = 0; index < this->size; index++) {
+            result[index] = this->items[index]
+        }
+        return result
+    }
+}
+}

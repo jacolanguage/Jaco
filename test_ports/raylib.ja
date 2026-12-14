@@ -1,0 +1,100 @@
+/* raylib bindings for jaco */
+
+#ifdef JACO_OS_WINDOWS
+#define RAYLIB_LIBRARY "test_ports/raylib.dll"
+#define RAYLIB_IMPORT_LIBRARY "test_ports/raylibdll.lib"
+#else
+#define RAYLIB_LIBRARY "test_ports/libraylib.so"
+#define RAYLIB_IMPORT_LIBRARY "test_ports/libraylib.so"
+#endif
+
+namespace raylib {
+    extern "C" from RAYLIB_LIBRARY using RAYLIB_IMPORT_LIBRARY {
+        void InitWindow(i32 width, i32 height, const char* title);
+        bool WindowShouldClose();
+        void CloseWindow();
+        bool IsWindowReady();
+        bool IsWindowFullscreen();
+        bool IsWindowMinimized();
+        bool IsWindowHidden();
+        bool IsWindowFocused();
+        bool IsWindowResized();
+        void SetWindowTitle(const char* title);
+        void SetWindowSize(i32 width, i32 height);
+        void SetWindowPosition(i32 x, i32 y);
+        void SetWindowMinSize(i32 width, i32 height);
+        i32 GetScreenWidth();
+        i32 GetScreenHeight();
+        void ToggleFullscreen();
+        void MaximizeWindow();
+        void MinimizeWindow();
+        void RestoreWindow();
+        void SetWindowState(u32 flags);
+        void ClearWindowState(u32 flags);
+        bool IsWindowState(u32 flags);
+        void SetExitKey(i32 key);
+        void SetConfigFlags(u32 flags);
+        void SetTargetFPS(i32 fps);
+        i32 GetFPS();
+        i32 GetRandomValue(i32 min, i32 max);
+        void SetRandomSeed(u32 seed);
+        void TakeScreenshot(const char* file_name);
+        void SetTraceLogLevel(i32 level);
+
+        void BeginDrawing();
+        void EndDrawing();
+        void ClearBackground(u32 color);
+        void DrawPixel(i32 pos_x, i32 pos_y, u32 color);
+        void DrawLine(i32 start_x, i32 start_y, i32 end_x, i32 end_y, u32 color);
+        void DrawRectangle(i32 pos_x, i32 pos_y, i32 width, i32 height, u32 color);
+        void DrawRectangleLines(i32 pos_x, i32 pos_y, i32 width, i32 height, u32 color);
+        void DrawText(const char* text, i32 pos_x, i32 pos_y, i32 font_size, u32 color);
+        void DrawFPS(i32 pos_x, i32 pos_y);
+        i32 MeasureText(const char* text, i32 font_size);
+        void SetTextLineSpacing(i32 spacing);
+
+        bool IsKeyDown(i32 key);
+        bool IsKeyPressed(i32 key);
+        bool IsKeyReleased(i32 key);
+        bool IsKeyUp(i32 key);
+        i32 GetKeyPressed();
+        bool IsMouseButtonDown(i32 button);
+        bool IsMouseButtonPressed(i32 button);
+        bool IsMouseButtonReleased(i32 button);
+        bool IsMouseButtonUp(i32 button);
+        i32 GetMouseX();
+        i32 GetMouseY();
+        void SetMousePosition(i32 x, i32 y);
+        void SetMouseCursor(i32 cursor);
+        bool IsGamepadAvailable(i32 gamepad);
+        bool IsGamepadButtonDown(i32 gamepad, i32 button);
+
+        u32 GetColor(u32 hex_value);
+        u32 ColorToInt(u32 color);
+        const char* GetWorkingDirectory();
+        bool ChangeDirectory(const char* dir);
+        bool FileExists(const char* file_name);
+        bool DirectoryExists(const char* dir_path);
+        bool IsFileExtension(const char* file_name, const char* ext);
+        i32 GetFileLength(const char* file_name);
+        const char* GetFileExtension(const char* file_name);
+        const char* GetFileName(const char* file_name);
+        const char* GetDirectoryPath(const char* file_path);
+        bool MakeDirectory(const char* dir_path);
+    }
+
+    const u32 WHITE = 0xFFFFFFFF;
+    const u32 BLACK = 0xFF000000;
+    const u32 RED = 0xFF0000FF;
+    const u32 GREEN = 0xFF00FF00;
+    const u32 BLUE = 0xFFFF0000;
+    const u32 RAYWHITE = 0xFFF5F5F5;
+
+    fn color(i32 r, i32 g, i32 b, i32 a = 255) -> u32 {
+        return ((u32)a << 24) | ((u32)b << 16) | ((u32)g << 8) | (u32)r
+    }
+
+    fn get_color(u32 hex_value) -> u32 {
+        return (u32)GetColor(hex_value)
+    }
+}

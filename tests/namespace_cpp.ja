@@ -1,0 +1,21 @@
+import std/io
+
+namespace App {
+    fn outer() -> i32 { return 1 }
+}
+
+namespace App::Inner {
+    fn sibling() -> i32 { return outer() + 10 }
+}
+
+namespace std::io {
+    fn shout(string text) -> void { println(std::string::upper(text)) }
+}
+
+using namespace std::string;
+
+fn main() -> i32 {
+    std::io::println("nested namespace:", App::Inner::sibling())
+    std::io::shout("works")
+    return 0
+}

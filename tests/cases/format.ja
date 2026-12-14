@@ -1,0 +1,13 @@
+import std/io
+import std/string
+
+fn main() -> i32 {
+    std::io::println(std::string::format("hello {}, you are {}", "Ada", 36))
+    std::io::println(std::string::format("{}-{}", 1, 2))
+    std::io::println(std::string::format("no placeholders"))
+    std::io::println(std::string::format("too many {} {} {}", 1, 2))
+    std::io::println(std::string::format("more values {} ", 1, 2, 3))
+    std::io::printfmt("printfmt {}\n", "works")
+    std::io::printlnfmt("{} + {} = {}", 1, 2, 3)
+    return 0
+}

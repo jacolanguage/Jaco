@@ -1,0 +1,198 @@
+# Jaco
+
+**Jaco** is a fast, lenient systems language in the C / C++ / Rust family, with
+a reference compiler and bytecode VM written in C++17.
+
+- `.ja` source files, single-file modules, no header files
+- C-like syntax; parentheses around `if` / `for` / `while` conditions are optional
+- mandatory type annotations on parameters, variables and return types
+- integer types from `i4`/`u4` up to `i128`/`u128`, with `bool` as the boolean type and `i1`/`u1` as 1-bit integers
+- structs, classes, single inheritance, constructors, methods, `super`
+- generics / templates (erased at runtime), namespaces, typedefs, `#define` macros
+- enums, `switch` with fallthrough, `match` with ranges and wildcards
+- closures, first-class functions, default and variadic parameters
+- four cast forms: `(i32)Value`, `static_cast<i32>(Value)`, `dynamic_cast<T>(Value)`, `bit_cast<T>(Value)`
+- member access through `.` or `->`; inside methods fields require `this->Field`
+- bytecode VM reference backend, serialized `.jbc`, native x86-64 assembly backend, LLVM backend slot
+- embeddable VM C API (`include/jaco/Embed.hpp`)
+- the standard library is written in Jaco itself, under `std/`
+
+New to the language? Start with [GETTING_STARTED.md](GETTING_STARTED.md), then
+[LANGUAGE.md](LANGUAGE.md) for the full reference.
+
+## Requirements
+
+- A C++17 compiler (clang++, g++, MSVC)
+- Meson + Ninja (primary build) or CMake (backup)
+- LLVM is optional and only needed for the LLVM backend
+
+## Build
+
+Meson is the primary build system:
+
+```powershell
+meson setup build
+meson compile -C build
+```
+
+CMake works too:
+
+```powershell
+cmake -S . -B build-cmake -G Ninja
+cmake --build build-cmake
+```
+
+Both produce `jaco` (`jaco.exe` on Windows). Run the tests with
+`meson test -C build` or `ctest --test-dir build-cmake`.
+
+## Quick start
+
+```powershell
+jaco examples/hello.ja
+jaco run examples/tour.ja
+jaco init MyApp
+cd MyApp
+jaco build --run
+```
+
+A minimal program:
+
+```ja
+import std/io
+
+fn main(i32 argc, i8** argv) -> i32 {
+    io::println("Hello, Jaco!")
+    return 0
+}
+```
+
+Types are mandatory:
+
+```ja
+i64 total = 0
+fn add(i64 a, i64 b) -> i64 { return a + b }
+const i32 limit = 10
+auto inferred = 5
+```
+
+## CLI
+
+| Command | Description |
+| --- | --- |
+| `jaco <file.ja> [args...]` | run a program (shorthand for `run`) |
+| `jaco run <file.ja> [args...]` | compile to bytecode and execute on the VM |
+| `jaco compile <file.ja> [-o out.jbc] [--disasm]` | save bytecode, optionally print a listing |
+| `jaco runbc <file.jbc> [args...]` | run saved bytecode |
+| `jaco disasm <file.ja\|file.jbc>` | print a bytecode listing |
+| `jaco check <file.ja>` | parse, resolve and compile only |
+| `jaco asm <file.ja> [-o out.asm]` | emit native x86-64 assembly |
+| `jaco build [Project.japroj] [--backend vm\|asm\|llvm] [--run] [-- args...]` | build a project |
+| `jaco init [directory]` | create `Project.japroj` and `src/Main.ja` |
+| `jaco version` | print the version |
+
+## Project files
+
+`Project.japroj` is a small JSON manifest, similar in spirit to Haxe's project
+files:
+
+```json
+{
+  "name": "HelloApp",
+  "version": "0.1.0",
+  "main": "src/Main.ja",
+  "sources": ["src"],
+  "output": "build",
+  "target": "vm"
+}
+```
+
+`target` (or `--backend`) selects the backend: `vm`, `asm`, `llvm`.
+
+## Standard library
+
+The library lives in `std/` and is written in Jaco, on top of a tiny native
+core (`__write`, `__input`, `__read_file`, `__os`, `__pow`, ... installed by the VM):
+
+| Module | Contents |
+| --- | --- |
+| `std/io` | `io::println`, `io::print`, `io::eprintln`, `io::input`, `io::read_line`, `io::printfmt`, `io::printlnfmt` |
+| `std/math` | `math::sqrt`, `abs`, `pow`, `floor`, `ceil`, `round`, `min`, `max`, `clamp`, `sign`, `sin`, `cos`, `tan`, `log`, `exp`, `random`, `pi` |
+| `std/string` | `string::upper`, `lower`, `trim`, `split`, `join`, `replace`, `contains`, `find`, `starts_with`, `ends_with`, `repeat`, `chars`, `parse_int`, `parse_float`, `format` |
+| `std/array` | `array::range`, `sum`, `map`, `filter`, `each`, `reverse`, `contains` |
+| `std/fs` | `fs::read_file`, `fs::write_file`, `fs::exists` |
+| `std/os` | `os::name`, `os::is_windows`, `os::is_linux`, `os::is_macos` |
+
+Imports are file-based: `import std/io` pulls in `std/io.ja`, and
+`import lib/util` pulls in `lib/util.ja` relative to the importing file (or a
+source directory). Everything in an imported module becomes available in the
+importing program.
+
+### Native core
+
+Identifiers starting with `__` are the VM's native primitives. They are not
+meant to be called directly by user code; the standard library wraps them.
+For example `__os()` reports the host platform and `__read_file(path)` opens a
+file. This keeps the language-level library in Jaco while the VM provides only
+the operations that need host access (console, filesystem, OS detection, libm).
+String handling, parsing, array helpers, sqrt and the other pure math helpers
+are implemented in `std/` itself.
+
+## Embedding the VM
+
+The VM is also built as the static library `jaco_runtime` with a C API:
+
+```cpp
+#include "jaco/Embed.hpp"
+
+JacoVmHandle* machine = jaco_vm_create();
+int code = jaco_vm_run_source(machine, source, "embedded", 0, nullptr);
+if (code != 0) {
+    std::printf("%s\n", jaco_vm_last_error(machine));
+}
+jaco_vm_destroy(machine);
+```
+
+Available entry points: `jaco_vm_run_source`, `jaco_vm_run_file`,
+`jaco_vm_run_bytecode_file`, `jaco_vm_last_exit_code`, `jaco_vm_last_error`.
+See `tests/embed_test.cpp` for a working example.
+
+## Architecture
+
+```
+source .ja
+   │  preprocess (#define) + lexer
+   ▼
+  AST  ── parser (annotations enforced) ──
+   │
+   ▼
+ bytecode compiler (Compiler.cpp)
+   │  one FunctionProto per function, slot-resolved locals,
+   │  classes/closures/enums lowered to stack instructions
+   ▼
+ bytecode (Chunk) ── save/load ── .jbc
+   │
+   ├── VM (Vm.cpp)                 reference backend
+   ├── x86-64 assembly backend     AsmBackend.cpp
+   └── LLVM backend               LlvmBackend.cpp
+```
+
+- `include/jaco/` – public headers
+- `src/` – lexer, parser, compiler, VM, value model, native core, CLI
+- `std/` – the standard library, written in Jaco
+- `tests/cases/` – golden tests, run with `python tests/run_tests.py`
+
+Code style in the compiler: `snake_case` for functions, variables, parameters
+and members; `PascalCase` for structs, classes, enums and namespaces; lowercase
+comments, kept short.
+
+The VM is a stack machine with heap frames, so closures capture variables by
+reference. Objects are managed with `std::shared_ptr` (no cycle collector yet).
+
+## Status and roadmap
+
+The reference VM backend is complete and tested. The native x86-64 backend
+covers a numeric subset (integer arithmetic, control flow, direct calls and
+printing), producing one assembly file that assembles and links with clang.
+The LLVM backend is compiled when LLVM is available (`-Dllvm=enabled` with
+Meson, `-DJACO_ENABLE_LLVM=ON` with CMake). Type annotations are required and
+type names are validated; the full static type checker is the next milestone.

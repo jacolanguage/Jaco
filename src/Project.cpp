@@ -1,0 +1,297 @@
+#include "jaco/Project.hpp"
+
+#include <algorithm>
+#include <cctype>
+#include <cstdlib>
+#include <filesystem>
+#include <map>
+#include <set>
+#include <sstream>
+
+#include "jaco/Lexer.hpp"
+#include "jaco/Parser.hpp"
+
+namespace Jaco {
+
+namespace {
+
+enum class JsonKind { Null, Bool, Number, String, Array, Object };
+
+struct JsonValue {
+    JsonKind kind_value = JsonKind::Null;
+    bool bool_value = false;
+    double number_value = 0;
+    std::string string_data;
+    std::vector<JsonValue> array_data;
+    std::map<std::string, JsonValue> object_data;
+};
+
+class JsonParser {
+public:
+    explicit JsonParser(const std::string& text_value) : text(text_value) {}
+
+    JsonValue parse() {
+        skip();
+        JsonValue result = parse_value();
+        skip();
+        return result;
+    }
+
+private:
+    const std::string& text;
+    size_t position = 0;
+
+    void skip() {
+        while (position < text.size() && std::isspace(static_cast<unsigned char>(text[position]))) {
+            position++;
+        }
+    }
+
+    char peek() const {
+        return position < text.size() ? text[position] : '\0';
+    }
+
+    JsonValue parse_value() {
+        skip();
+        char c = peek();
+        if (c == '{') return parse_object();
+        if (c == '[') return parse_array();
+        if (c == '"') {
+            JsonValue result;
+            result.kind_value = JsonKind::String;
+            result.string_data = parse_string();
+            return result;
+        }
+        if (text.compare(position, 4, "true") == 0) {
+            position += 4;
+            JsonValue result;
+            result.kind_value = JsonKind::Bool;
+            result.bool_value = true;
+            return result;
+        }
+        if (text.compare(position, 5, "false") == 0) {
+            position += 5;
+            JsonValue result;
+            result.kind_value = JsonKind::Bool;
+            result.bool_value = false;
+            return result;
+        }
+        if (text.compare(position, 4, "null") == 0) {
+            position += 4;
+            return JsonValue();
+        }
+        return parse_number();
+    }
+
+    JsonValue parse_object() {
+        JsonValue result;
+        result.kind_value = JsonKind::Object;
+        position++;
+        skip();
+        if (peek() == '}') { position++; return result; }
+        while (true) {
+            skip();
+            std::string key = parse_string();
+            skip();
+            if (peek() != ':') throw CompileError("invalid project JSON: expected ':'");
+            position++;
+            result.object_data[key] = parse_value();
+            skip();
+            if (peek() == ',') { position++; continue; }
+            if (peek() == '}') { position++; break; }
+            throw CompileError("invalid project JSON: expected ',' or '}'");
+        }
+        return result;
+    }
+
+    JsonValue parse_array() {
+        JsonValue result;
+        result.kind_value = JsonKind::Array;
+        position++;
+        skip();
+        if (peek() == ']') { position++; return result; }
+        while (true) {
+            result.array_data.push_back(parse_value());
+            skip();
+            if (peek() == ',') { position++; continue; }
+            if (peek() == ']') { position++; break; }
+            throw CompileError("invalid project JSON: expected ',' or ']'");
+        }
+        return result;
+    }
+
+    std::string parse_string() {
+        if (peek() != '"') throw CompileError("invalid project JSON: expected string");
+        position++;
+        std::string result;
+        while (position < text.size() && text[position] != '"') {
+            char c = text[position++];
+            if (c == '\\' && position < text.size()) {
+                char next = text[position++];
+                switch (next) {
+                    case 'n': result += '\n'; break;
+                    case 't': result += '\t'; break;
+                    case 'r': result += '\r'; break;
+                    default: result += next; break;
+                }
+            } else {
+                result += c;
+            }
+        }
+        if (position >= text.size()) throw CompileError("invalid project JSON: unterminated string");
+        position++;
+        return result;
+    }
+
+    JsonValue parse_number() {
+        size_t start = position;
+        while (position < text.size() &&
+               (std::isdigit(static_cast<unsigned char>(text[position])) || text[position] == '-' ||
+                text[position] == '+' || text[position] == '.' || text[position] == 'e' || text[position] == 'E')) {
+            position++;
+        }
+        if (start == position) throw CompileError("invalid project JSON: expected value");
+        JsonValue result;
+        result.kind_value = JsonKind::Number;
+        result.number_value = std::strtod(text.substr(start, position - start).c_str(), nullptr);
+        return result;
+    }
+};
+
+std::string json_string(const JsonValue& object, const std::string& key, const std::string& fallback) {
+    auto found = object.object_data.find(key);
+    if (found == object.object_data.end() || found->second.kind_value != JsonKind::String) {
+        return fallback;
+    }
+    return found->second.string_data;
+}
+
+std::vector<std::string> search_roots(const std::string& current_file,
+                                     const std::vector<std::string>& source_directories) {
+    std::vector<std::string> roots;
+    auto add_root = [&roots](std::string directory) {
+        std::filesystem::path current = std::filesystem::absolute(directory);
+        while (true) {
+            std::string text = current.string();
+            if (std::find(roots.begin(), roots.end(), text) == roots.end()) {
+                roots.push_back(text);
+            }
+            if (!current.has_parent_path() || current.parent_path() == current) {
+                break;
+            }
+            current = current.parent_path();
+        }
+    };
+    add_root(directory_of(current_file));
+    for (const std::string& directory : source_directories) {
+        add_root(directory);
+    }
+    add_root(".");
+    return roots;
+}
+
+std::string resolve_module_path(const std::string& import_path, const std::string& current_file,
+                              const std::vector<std::string>& source_directories) {
+    std::string with_extension = import_path;
+    if (with_extension.size() < 3 || with_extension.substr(with_extension.size() - 3) != ".ja") {
+        with_extension += ".ja";
+    }
+    for (const std::string& root : search_roots(current_file, source_directories)) {
+        std::string candidate = join_path(root, with_extension);
+        if (std::filesystem::exists(candidate)) {
+            return candidate;
+        }
+    }
+    throw CompileError("cannot find imported module '" + import_path + "' (looked for " + with_extension + ")");
+}
+
+std::string resolve_directory(const std::string& relative, const std::string& current_file,
+                              const std::vector<std::string>& source_directories) {
+    for (const std::string& root : search_roots(current_file, source_directories)) {
+        std::string candidate = join_path(root, relative);
+        if (std::filesystem::is_directory(candidate)) {
+            return candidate;
+        }
+    }
+    throw CompileError("cannot find imported directory '" + relative + "'");
+}
+
+NodePtr load_module(const std::string& path, const std::vector<std::string>& source_directories,
+                   std::set<std::string>& loaded) {
+    std::string canonical = std::filesystem::absolute(path).lexically_normal().string();
+    if (loaded.count(canonical)) {
+        return make_node(NodeKind::Program);
+    }
+    loaded.insert(canonical);
+    std::string source = read_text_file(path);
+    NodePtr program = parse_source(source);
+    std::vector<NodePtr> imported_items;
+    auto import_file = [&](const std::string& file_path) {
+        NodePtr imported = load_module(file_path, source_directories, loaded);
+        imported_items.insert(imported_items.end(), imported->body.begin(), imported->body.end());
+    };
+    for (const NodePtr& item : program->body) {
+        if (item->kind != NodeKind::Import) {
+            continue;
+        }
+        if (item->flag) {
+            std::string directory = resolve_directory(item->text, path, source_directories);
+            std::vector<std::string> files;
+            for (const auto& entry : std::filesystem::directory_iterator(directory)) {
+                if (entry.is_regular_file() && entry.path().extension() == ".ja") {
+                    files.push_back(entry.path().string());
+                }
+            }
+            std::sort(files.begin(), files.end());
+            for (const std::string& file : files) {
+                import_file(file);
+            }
+        } else if (!item->names.empty()) {
+            for (const std::string& name : item->names) {
+                import_file(resolve_module_path(item->text + "/" + name, path, source_directories));
+            }
+        } else {
+            import_file(resolve_module_path(item->text, path, source_directories));
+        }
+    }
+    std::vector<NodePtr> combined = imported_items;
+    combined.insert(combined.end(), program->body.begin(), program->body.end());
+    program->body = combined;
+    return program;
+}
+
+}
+
+ProjectConfig load_project(const std::string& path) {
+    ProjectConfig config;
+    std::string text = read_text_file(path);
+    JsonParser Parser(text);
+    JsonValue root = Parser.parse();
+    if (root.kind_value != JsonKind::Object) {
+        throw CompileError("project file must contain a JSON object");
+    }
+    config.name = json_string(root, "name", config.name);
+    config.version = json_string(root, "version", config.version);
+    config.main = json_string(root, "main", config.main);
+    config.output = json_string(root, "output", config.output);
+    config.target = json_string(root, "target", config.target);
+    auto sources = root.object_data.find("sources");
+    if (sources != root.object_data.end() && sources->second.kind_value == JsonKind::Array) {
+        for (const JsonValue& entry : sources->second.array_data) {
+            if (entry.kind_value == JsonKind::String) {
+                config.sources.push_back(entry.string_data);
+            }
+        }
+    }
+    if (config.sources.empty()) {
+        config.sources.push_back(directory_of(path));
+    }
+    return config;
+}
+
+NodePtr load_program(const std::string& path, const std::vector<std::string>& source_directories) {
+    std::set<std::string> loaded;
+    return load_module(path, source_directories, loaded);
+}
+
+}

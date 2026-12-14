@@ -1,0 +1,34 @@
+import std/io
+import std/os
+import std/math
+
+#define greeting "hi"
+
+fn add(i32 a, i32 b) -> i32 { return a + b }
+
+fn main() -> i32 {
+    const i32 limit = 4
+    i32 counter = 0
+    auto inferred = 10
+    f32 single = 1.5f
+    f64 wide = 1.5
+    std::io::println(greeting, add(1, 2), limit, inferred, single, wide)
+
+    std::io::println(std::os::name(), std::os::is_windows())
+#ifdef JACO_OS_WINDOWS
+    std::io::println("compiled for windows")
+#else
+    std::io::println("compiled for another os")
+#endif
+    std::io::println(JACO_OS)
+
+    any square = lambda (i64 x) -> i64 => x * x
+    std::io::println(square(7))
+
+    std::io::println(std::math::sqrt(81.0), std::math::floor(-1.5), std::math::ceil(-1.5), std::math::round(-1.5))
+    std::io::println(std::math::abs(-2.5), std::math::sign(-9.0), std::math::clamp(20.0, 0.0, 10.0))
+    std::io::println(std::math::random() >= 0.0)
+    counter = counter + 1
+    std::io::println(counter)
+    return 0
+}

@@ -1,0 +1,114 @@
+import std/io
+import std/math
+import std/string
+import std/array
+
+enum Color { Red, Green = 5, Blue }
+
+struct Point {
+    i64 x;
+    i64 y;
+
+    fn length_squared() -> i64 {
+        return this->x * this->x + this->y * this->y
+    }
+}
+
+class Animal {
+    string name;
+
+    constructor(string given) {
+        this->name = given
+    }
+
+    fn speak() -> string {
+        return this->name + " makes a sound"
+    }
+}
+
+class Dog : Animal {
+    fn speak() -> string {
+        return this->name + " says woof"
+    }
+}
+
+fn add<T>(T a, T b) -> T {
+    return a + b
+}
+
+fn counter(i64 start = 0) -> any {
+    i64 count = start
+    return lambda (i64 step = 1) -> i64 => {
+        count += step
+        return count
+    }
+}
+
+fn main() -> i32 {
+    std::io::println("=== basics ===")
+    i32 number = 42
+    const i32 limit = 10
+    auto inferred = 3.5
+    f32 single = 1.5f
+    std::io::println(number, limit, inferred, single)
+
+    std::io::println("=== math ===")
+    std::io::println(std::math::sqrt(81.0), std::math::floor(-1.5), std::math::ceil(-1.5), std::math::round(2.5))
+    std::io::println(std::math::min(3, 5), std::math::max(3, 5), std::math::clamp(20.0, 0.0, 10.0))
+
+    std::io::println("=== strings ===")
+    string text = "  Hello, Jaco!  "
+    std::io::println("[" + std::string::trim(text) + "]")
+    std::io::println(std::string::upper("mixed"), std::string::split("a,b,c", ","), std::string::join([1, 2, 3], "-"))
+    std::io::println(std::string::replace("banana", "an", "AN"), std::string::find("hello", "ll"))
+
+    std::io::println("=== arrays ===")
+    i64[] numbers = [5, 3, 1, 4, 2]
+    std::io::println(std::array::sum(numbers), std::array::reverse(numbers))
+    std::io::println(std::array::map(numbers, lambda (any x) -> any => x * 2))
+    std::io::println(std::array::filter(numbers, lambda (any x) -> any => x > 2))
+    std::io::println(std::array::range(0, 5), std::array::contains(numbers, 4))
+
+    std::io::println("=== control ===")
+    for (i64 i = 0; i < 3; i++) {
+        std::io::println("for", i)
+    }
+    foreach (index, value in ["a", "b"]) {
+        std::io::println("each", index, value)
+    }
+    i64 total = 0
+    for n in 1..5 {
+        if (n == 3) { continue }
+        total += n
+    }
+    std::io::println("total", total)
+
+    switch (Color::Blue) {
+        case Color::Red: std::io::println("red") break
+        case Color::Green: std::io::println("green") break
+        default: std::io::println("blue")
+    }
+
+    match (total) {
+        0..5 => std::io::println("small")
+        6..20 => std::io::println("medium")
+        _ => std::io::println("large")
+    }
+
+    std::io::println("=== functions and classes ===")
+    std::io::println(add(1, 2), add("a", "b"))
+    let next: any = counter(10)
+    std::io::println("closure", next(), next(5), next())
+
+    Point p = Point { x: 3, y: 4 }
+    std::io::println("point", p.length_squared())
+
+    Animal a = Dog("Rex")
+    std::io::println(a.speak())
+
+    std::io::println("=== casts ===")
+    std::io::println((i8)300, (u32)-1, (i32)3.99, (char)65, (i32)"42")
+    std::io::println(static_cast<i32>(7.9), static_cast<string>(123))
+    std::io::println((u128)-1)
+    return 0
+}

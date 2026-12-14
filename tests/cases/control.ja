@@ -1,0 +1,29 @@
+import std/io
+
+fn main() -> i32 {
+    i64 i = 0
+    while (i < 5) {
+        i++
+        if (i == 2) { continue }
+        if (i == 4) { break }
+        std::io::println("while", i)
+    }
+    do { i--; std::io::println("do", i) } while (i > 0)
+    for (i64 n = 0; n < 3; n++) { std::io::println("for", n) }
+    for n in 1..3 { std::io::println("range", n) }
+    foreach (index, value in ["a", "b"]) { std::io::println("each", index, value) }
+    string grade = "B"
+    switch (grade) {
+        case "A": std::io::println("excellent") break
+        case "B":
+        case "C": std::io::println("good") break
+        default: std::io::println("unknown")
+    }
+    match (17) {
+        0 => std::io::println("zero")
+        1..10 => std::io::println("small")
+        11..20 => std::io::println("medium")
+        _ => std::io::println("large")
+    }
+    return 0
+}

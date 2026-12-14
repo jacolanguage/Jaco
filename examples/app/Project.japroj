@@ -1,0 +1,8 @@
+{
+  "name": "HelloApp",
+  "version": "0.1.0",
+  "main": "src/Main.ja",
+  "sources": ["src"],
+  "output": "build",
+  "target": "vm"
+}

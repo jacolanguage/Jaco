@@ -1,0 +1,193 @@
+import test_ports/raylib
+
+using namespace raylib;
+
+// Jaco Arena - survives on the VM and in the native subset backend.
+// Run normally to play, or with any argument for a 5 second demo:
+//     jaco arena.ja
+//     jaco arena.ja --demo
+//     jaco arena.ja -o arena.exe --run
+
+fn main(i32 argc, i8** argv) -> i32 {
+    InitWindow(800, 600, "Jaco Arena")
+    SetTargetFPS(60)
+
+    i64 frame_limit = 36000
+    if (argc > 1) { frame_limit = 300 }
+
+    i64 player_x = 380
+    i64 player_y = 280
+    i64 player_size = 28
+    i64 player_speed = 6
+
+    i64 enemy1_x = 120
+    i64 enemy1_y = 120
+    i64 enemy1_vx = 4
+    i64 enemy1_vy = 3
+    i64 enemy2_x = 640
+    i64 enemy2_y = 420
+    i64 enemy2_vx = -3
+    i64 enemy2_vy = 5
+    i64 enemy3_x = 300
+    i64 enemy3_y = 500
+    i64 enemy3_vx = 5
+    i64 enemy3_vy = -4
+
+    i64 enemy_size = 34
+    i64 coin_x = 200
+    i64 coin_y = 200
+    i64 heal_x = -100
+    i64 heal_y = -100
+    i64 heal_timer = 0
+
+    i64 score = 0
+    i64 health = 5
+    i64 invulnerable = 0
+    i64 frames = 0
+    i64 state = 0
+
+    while (!WindowShouldClose() && frames < frame_limit) {
+        i64 width = GetScreenWidth()
+        i64 height = GetScreenHeight()
+
+        if (state == 0) {
+            if (IsKeyDown(263) || IsKeyDown(65)) { player_x -= player_speed }
+            if (IsKeyDown(262) || IsKeyDown(68)) { player_x += player_speed }
+            if (IsKeyDown(265) || IsKeyDown(87)) { player_y -= player_speed }
+            if (IsKeyDown(264) || IsKeyDown(83)) { player_y += player_speed }
+            if (player_x < 0) { player_x = 0 }
+            if (player_y < 0) { player_y = 0 }
+            if (player_x > width - player_size) { player_x = width - player_size }
+            if (player_y > height - player_size) { player_y = height - player_size }
+
+            enemy1_x += enemy1_vx
+            enemy1_y += enemy1_vy
+            if (enemy1_x < 0 || enemy1_x > width - enemy_size) { enemy1_vx = -enemy1_vx }
+            if (enemy1_y < 0 || enemy1_y > height - enemy_size) { enemy1_vy = -enemy1_vy }
+            enemy2_x += enemy2_vx
+            enemy2_y += enemy2_vy
+            if (enemy2_x < 0 || enemy2_x > width - enemy_size) { enemy2_vx = -enemy2_vx }
+            if (enemy2_y < 0 || enemy2_y > height - enemy_size) { enemy2_vy = -enemy2_vy }
+            enemy3_x += enemy3_vx
+            enemy3_y += enemy3_vy
+            if (enemy3_x < 0 || enemy3_x > width - enemy_size) { enemy3_vx = -enemy3_vx }
+            if (enemy3_y < 0 || enemy3_y > height - enemy_size) { enemy3_vy = -enemy3_vy }
+
+            if (invulnerable > 0) { invulnerable-- }
+            if (heal_timer > 0) {
+                heal_timer--
+                if (heal_timer == 0) {
+                    heal_x = GetRandomValue(60, width - 60)
+                    heal_y = GetRandomValue(60, height - 60)
+                }
+            }
+
+            if (invulnerable == 0 &&
+                player_x < enemy1_x + enemy_size && player_x + player_size > enemy1_x &&
+                player_y < enemy1_y + enemy_size && player_y + player_size > enemy1_y) {
+                health--
+                invulnerable = 70
+                player_x = 380
+                player_y = 280
+            }
+            if (invulnerable == 0 &&
+                player_x < enemy2_x + enemy_size && player_x + player_size > enemy2_x &&
+                player_y < enemy2_y + enemy_size && player_y + player_size > enemy2_y) {
+                health--
+                invulnerable = 70
+                player_x = 380
+                player_y = 280
+            }
+            if (invulnerable == 0 &&
+                player_x < enemy3_x + enemy_size && player_x + player_size > enemy3_x &&
+                player_y < enemy3_y + enemy_size && player_y + player_size > enemy3_y) {
+                health--
+                invulnerable = 70
+                player_x = 380
+                player_y = 280
+            }
+
+            i64 coin_size = 14 + (frames % 30) / 6
+            if (player_x < coin_x + coin_size && player_x + player_size > coin_x &&
+                player_y < coin_y + coin_size && player_y + player_size > coin_y) {
+                score++
+                coin_x = GetRandomValue(60, width - 60)
+                coin_y = GetRandomValue(60, height - 60)
+                if (score % 5 == 0) { heal_timer = 120 }
+            }
+
+            if (heal_x > 0 &&
+                player_x < heal_x + 20 && player_x + player_size > heal_x &&
+                player_y < heal_y + 20 && player_y + player_size > heal_y) {
+                if (health < 5) { health++ }
+                heal_x = -100
+                heal_y = -100
+            }
+
+            if (score >= 30) { state = 2 }
+            if (health <= 0) { state = 1 }
+        } else {
+            if (IsKeyPressed(82)) {
+                state = 0
+                score = 0
+                health = 5
+                invulnerable = 0
+                player_x = 380
+                player_y = 280
+                coin_x = 200
+                coin_y = 200
+                heal_x = -100
+                heal_y = -100
+                heal_timer = 0
+                enemy1_x = 120
+                enemy1_y = 120
+                enemy1_vx = 4
+                enemy1_vy = 3
+                enemy2_x = 640
+                enemy2_y = 420
+                enemy2_vx = -3
+                enemy2_vy = 5
+                enemy3_x = 300
+                enemy3_y = 500
+                enemy3_vx = 5
+                enemy3_vy = -4
+            }
+        }
+
+        BeginDrawing()
+        ClearBackground(color(18, 18, 28))
+
+        DrawRectangle(enemy1_x, enemy1_y, enemy_size, enemy_size, color(220, 60, 70))
+        DrawRectangle(enemy2_x, enemy2_y, enemy_size, enemy_size, color(220, 60, 70))
+        DrawRectangle(enemy3_x, enemy3_y, enemy_size, enemy_size, color(220, 60, 70))
+
+        i64 coin_size = 14 + (frames % 30) / 6
+        DrawRectangle(coin_x, coin_y, coin_size, coin_size, color(250, 210, 60))
+        if (heal_x > 0) {
+            DrawRectangle(heal_x, heal_y, 20, 20, color(70, 230, 120))
+        }
+
+        if (invulnerable == 0 || (invulnerable / 6) % 2 == 0) {
+            DrawRectangle(player_x, player_y, player_size, player_size, color(80, 160, 255))
+        }
+
+        for (i64 i = 0; i < health; i++) {
+            DrawRectangle(10 + i * 22, 10, 16, 16, color(230, 60, 90))
+        }
+        for (i64 i = 0; i < score; i++) {
+            DrawRectangle(12 + (i % 20) * 14, 36 + (i / 20) * 12, 10, 8, color(250, 210, 60))
+        }
+
+        DrawText("JACO ARENA", 620, 560, 20, color(120, 120, 150))
+        DrawFPS(700, 10)
+
+        if (state == 1) { DrawText("GAME OVER - press R", 220, 280, 30, 0xFFFFFFFF) }
+        if (state == 2) { DrawText("YOU WIN - press R", 240, 280, 30, 0xFFFFFFFF) }
+
+        EndDrawing()
+        frames++
+    }
+
+    CloseWindow()
+    return 0
+}

@@ -1,0 +1,7 @@
+namespace std {
+namespace fs {
+    fn read_file(string path) -> string { return __read_file(path) }
+    fn write_file(string path, string text) -> bool { return __write_file(path, text) }
+    fn exists(string path) -> bool { return __exists(path) }
+}
+}

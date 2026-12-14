@@ -1,0 +1,1739 @@
+#include "jaco/Compiler.hpp"
+
+#include <algorithm>
+#include <map>
+#include <sstream>
+
+namespace Jaco {
+
+namespace {
+
+std::string join_names(const std::vector<std::string>& parts, const std::string& separator) {
+    std::string result;
+    for (size_t index = 0; index < parts.size(); index++) {
+        if (index > 0) {
+            result += separator;
+        }
+        result += parts[index];
+    }
+    return result;
+}
+
+int EditDistance(const std::string& Left, const std::string& Right) {
+    std::vector<int> Previous(Right.size() + 1);
+    std::vector<int> Current(Right.size() + 1);
+    for (size_t Index = 0; Index <= Right.size(); Index++) {
+        Previous[Index] = static_cast<int>(Index);
+    }
+    for (size_t Row = 1; Row <= Left.size(); Row++) {
+        Current[0] = static_cast<int>(Row);
+        for (size_t Column = 1; Column <= Right.size(); Column++) {
+            int Cost = Left[Row - 1] == Right[Column - 1] ? 0 : 1;
+            Current[Column] = std::min({
+                Previous[Column] + 1,
+                Current[Column - 1] + 1,
+                Previous[Column - 1] + Cost
+            });
+        }
+        Previous.swap(Current);
+    }
+    return Previous[Right.size()];
+}
+
+}
+
+Chunk compile_source(const NodePtr& program, int level) {
+    Compiler instance;
+    return instance.compile(program, level);
+}
+
+Chunk Compiler::compile(const NodePtr& program, int level) {
+    optimization_level = level;
+    static const char* native_names[] = {
+        "__write", "__writeln", "__ewrite", "__ewriteln", "__input", "__read_line",
+        "__read_file", "__write_file", "__exists", "__os", "skiparg", "__bind_extern", "__new_array",
+        "__alloc", "__free", "__cstr",
+        "__peek_i32", "__poke_i32", "__peek_i64", "__poke_i64",
+        "__peek_f32", "__poke_f32", "__peek_f64", "__poke_f64",
+        "__pow", "__log", "__exp", "__sin", "__cos", "__tan"
+    };
+    for (const char* name : native_names) {
+        global_names.insert(name);
+    }
+    collect_globals(program->body, "");
+
+    auto module_proto = std::make_shared<FunctionProto>();
+    module_proto->name = "<module>";
+    output.functions.push_back(module_proto);
+    output.entry = 0;
+
+    FunctionState module_state;
+    module_state.proto = module_proto;
+    functions.push_back(module_state);
+    push_scope();
+
+    for (const NodePtr& item : program->body) {
+        compile_item(item);
+    }
+
+    emit(OpCode::Null);
+    emit(OpCode::Return);
+    pop_scope();
+    functions.pop_back();
+    return output;
+}
+
+Compiler::FunctionState& Compiler::current() {
+    return functions.back();
+}
+FunctionProto& Compiler::proto() {
+    return *functions.back().proto;
+}
+
+int Compiler::code_size() const {
+    return static_cast<int>(functions.back().proto->code.size());
+}
+
+void Compiler::emit(OpCode op, int operand, int operand2) {
+    Instruction inst;
+    inst.op = op;
+    inst.operand = operand;
+    inst.operand2 = operand2;
+    inst.line = 1;
+    functions.back().proto->code.push_back(inst);
+}
+
+int Compiler::emit_jump(OpCode op) {
+    emit(op);
+    return code_size() - 1;
+}
+
+void Compiler::patch_jump(int index) {
+    functions.back().proto->code[index].operand = code_size();
+}
+
+int Compiler::add_constant(const Constant& Value) {
+    FunctionProto& current_proto = proto();
+    for (size_t index = 0; index < current_proto.constants.size(); index++) {
+        const Constant& existing = current_proto.constants[index];
+        if (existing.kind_value != Value.kind_value) {
+            continue;
+        }
+        if (Value.kind_value == ConstantKind::Int && existing.int_value == Value.int_value) {
+            return static_cast<int>(index);
+        }
+        if (Value.kind_value == ConstantKind::Float && existing.float_value == Value.float_value) {
+            return static_cast<int>(index);
+        }
+        if (Value.kind_value == ConstantKind::String && existing.string_value == Value.string_value) {
+            return static_cast<int>(index);
+        }
+    }
+    current_proto.constants.push_back(Value);
+    return static_cast<int>(current_proto.constants.size() - 1);
+}
+
+int Compiler::string_constant(const std::string& Value) {
+    Constant c;
+    c.kind_value = ConstantKind::String;
+    c.string_value = Value;
+    return add_constant(c);
+}
+
+int Compiler::int_constant(long long Value) {
+    Constant c;
+    c.kind_value = ConstantKind::Int;
+    c.int_value = Value;
+    return add_constant(c);
+}
+
+void Compiler::collect_globals(const std::vector<NodePtr>& items, const std::string& prefix) {
+    for (const NodePtr& item : items) {
+        if (!item) {
+            continue;
+        }
+        switch (item->kind) {
+            case NodeKind::FnDecl:
+            case NodeKind::StructDecl:
+            case NodeKind::ClassDecl:
+            case NodeKind::GlobalVar:
+                global_names.insert(prefix + item->name);
+                if (item->kind == NodeKind::StructDecl || item->kind == NodeKind::ClassDecl) {
+                    type_names.insert(item->name);
+                    if (!item->text.empty()) {
+                        class_parents[prefix + item->name] = prefix + item->text;
+                        class_parents[item->name] = item->text;
+                    }
+                    for (const NodePtr& member : item->children) {
+                        if (member->kind != NodeKind::Field) {
+                            continue;
+                        }
+                        if (member->text == "static") {
+                            global_names.insert(prefix + item->name + "." + member->name);
+                        } else {
+                            class_fields[prefix + item->name + "." + member->name] = member->type;
+                            class_fields[item->name + "." + member->name] = member->type;
+                        }
+                    }
+                }
+                for (const std::string& generic : item->names) {
+                    type_names.insert(generic);
+                }
+                break;
+            case NodeKind::EnumDecl:
+                type_names.insert(item->name);
+                for (const NodePtr& member : item->children) {
+                    global_names.insert(prefix + item->name + "." + member->name);
+                }
+                break;
+            case NodeKind::TypedefDecl:
+                type_names.insert(item->name);
+                break;
+            case NodeKind::Namespace:
+                collect_globals(item->body, prefix + item->name + ".");
+                break;
+            case NodeKind::Block:
+                if (item->text == "extern") {
+                    collect_globals(item->body, prefix);
+                }
+                break;
+            default:
+                break;
+        }
+    }
+}
+
+void Compiler::check_type(const TypeRef& type, int line) {
+    static const std::set<std::string> primitives = {
+        "i1", "i2", "i4", "i8", "i16", "i32", "i64", "i128",
+        "u1", "u2", "u4", "u8", "u16", "u32", "u64", "u128",
+        "f16", "f32", "f64", "bool", "char", "string", "void", "any", "auto"
+    };
+    if (type.name.empty()) {
+        return;
+    }
+    if (!primitives.count(type.name) && !type_names.count(type.name)) {
+        std::string suggestion = suggest_name(type.name);
+        std::string message = "line " + std::to_string(line) + ": unknown type '" + type.name + "'";
+        if (!suggestion.empty()) {
+            message += " (did you mean '" + suggestion + "'?)";
+        }
+        throw CompileError(message);
+    }
+    for (const TypeRef& argument : type.arguments) {
+        check_type(argument, line);
+    }
+}
+
+void Compiler::emit_numeric_cast(const TypeRef& type) {
+    if (type.is_array || type.pointer_depth > 0) {
+        return;
+    }
+    static const std::set<std::string> castable = {
+        "i1", "i2", "i4", "i8", "i16", "i32", "i64", "i128",
+        "u1", "u2", "u4", "u8", "u16", "u32", "u64", "u128",
+        "f16", "f32", "f64", "bool"
+    };
+    if (!castable.count(type.name)) {
+        return;
+    }
+    emit(OpCode::Cast, string_constant(type.to_string()), 0);
+}
+
+TypeRef* Compiler::variable_type(const ResolvedName& resolved) {
+    if (resolved.kind_value == ResolvedKind::Local) {
+        FunctionState& state = functions[functions.size() - 1 - resolved.depth];
+        auto found = state.slot_types.find(resolved.slot);
+        return found == state.slot_types.end() ? nullptr : &found->second;
+    }
+    if (resolved.kind_value == ResolvedKind::Global) {
+        auto found = global_types.find(resolved.global_name);
+        return found == global_types.end() ? nullptr : &found->second;
+    }
+    if (resolved.kind_value == ResolvedKind::Field) {
+        return field_type(current_class, resolved.member_name);
+    }
+    if (resolved.kind_value == ResolvedKind::Member) {
+        auto found = global_types.find(resolved.global_name);
+        return found == global_types.end() ? nullptr : &found->second;
+    }
+    return nullptr;
+}
+
+TypeRef* Compiler::field_type(const std::string& class_name, const std::string& field_name) {
+    std::string current_name = class_name;
+    for (int depth = 0; depth < 32 && !current_name.empty(); depth++) {
+        auto found = class_fields.find(current_name + "." + field_name);
+        if (found != class_fields.end()) {
+            return &found->second;
+        }
+        auto parent = class_parents.find(current_name);
+        if (parent == class_parents.end()) {
+            break;
+        }
+        current_name = parent->second;
+    }
+    return nullptr;
+}
+
+std::optional<TypeRef> Compiler::element_type(const TypeRef& container) {
+    if (container.is_array) {
+        TypeRef element = container;
+        element.is_array = false;
+        element.pointer_depth = 0;
+        return element;
+    }
+    if (container.arguments.size() == 1 && field_type(container.name, "items")) {
+        return container.arguments[0];
+    }
+    return std::nullopt;
+}
+
+std::optional<TypeRef> Compiler::expression_type(const NodePtr& expression) {
+    if (!expression) {
+        return std::nullopt;
+    }
+    switch (expression->kind) {
+        case NodeKind::Ident: {
+            ResolvedName resolved = resolve_name(expression->name);
+            TypeRef* declared = variable_type(resolved);
+            if (declared) {
+                return *declared;
+            }
+            return std::nullopt;
+        }
+        case NodeKind::Member: {
+            std::vector<std::string> path = flatten_path(expression);
+            if (path.size() > 1) {
+                std::string joined = join_names(path, ".");
+                auto global = global_types.find(joined);
+                if (global != global_types.end()) {
+                    return global->second;
+                }
+            }
+            std::optional<TypeRef> base = expression_type(expression->children[0]);
+            if (!base) {
+                return std::nullopt;
+            }
+            TypeRef* declared = field_type(base->name, expression->name);
+            if (declared) {
+                return *declared;
+            }
+            return std::nullopt;
+        }
+        case NodeKind::ObjectLit:
+        case NodeKind::Cast:
+            return expression->type;
+        case NodeKind::Index: {
+            std::optional<TypeRef> container = expression_type(expression->children[0]);
+            if (!container) {
+                return std::nullopt;
+            }
+            return element_type(*container);
+        }
+        default:
+            return std::nullopt;
+    }
+}
+
+std::string Compiler::qualified_name(const std::string& name) {
+    if (namespace_stack.empty()) {
+        return name;
+    }
+    std::string result;
+    for (const std::string& part : namespace_stack) {
+        result += part + ".";
+    }
+    return result + name;
+}
+
+int Compiler::add_local(const std::string& name) {
+    if (!functions.back().scopes.empty()) {
+        auto& scope = functions.back().scopes.back();
+        auto found = scope.find(name);
+        if (found != scope.end()) {
+            return found->second;
+        }
+    }
+    auto& locals = functions.back().proto->locals;
+    locals.push_back(name);
+    int slot = static_cast<int>(locals.size() - 1);
+    if (!functions.back().scopes.empty()) {
+        functions.back().scopes.back()[name] = slot;
+    }
+    return slot;
+}
+
+void Compiler::push_scope() {
+    functions.back().scopes.push_back({});
+}
+
+void Compiler::pop_scope() {
+    functions.back().scopes.pop_back();
+}
+
+int Compiler::find_local_in_function(const FunctionState& state, const std::string& name) {
+    const auto& locals = state.proto->locals;
+    for (size_t index = 0; index < locals.size(); index++) {
+        if (locals[index] == name) {
+            return static_cast<int>(index);
+        }
+    }
+    return -1;
+}
+
+std::string Compiler::hidden_name(const std::string& base) {
+    hidden_counter++;
+    return "$" + base + std::to_string(hidden_counter);
+}
+
+Compiler::ResolvedName Compiler::resolve_name(const std::string& name) {
+    ResolvedName result;
+    for (int depth = 0; depth < static_cast<int>(functions.size()); depth++) {
+        const FunctionState& state = functions[functions.size() - 1 - depth];
+        for (auto scope = state.scopes.rbegin(); scope != state.scopes.rend(); ++scope) {
+            auto found = scope->find(name);
+            if (found != scope->end()) {
+                result.kind_value = ResolvedKind::Local;
+                result.depth = depth;
+                result.slot = found->second;
+                return result;
+            }
+        }
+    }
+
+    if (!current_class.empty()) {
+        std::string candidate = current_class + "." + name;
+        if (global_names.count(candidate)) {
+            result.kind_value = ResolvedKind::Global;
+            result.global_name = candidate;
+            return result;
+        }
+    }
+
+    for (auto entry = using_namespaces.rbegin(); entry != using_namespaces.rend(); ++entry) {
+        std::string candidate = *entry + "." + name;
+        if (global_names.count(candidate)) {
+            result.kind_value = ResolvedKind::Global;
+            result.global_name = candidate;
+            return result;
+        }
+    }
+
+    std::vector<std::string> namespace_parts;
+    for (const std::string& part : namespace_stack) {
+        std::string current;
+        for (char character : part) {
+            if (character == '.') {
+                if (!current.empty()) {
+                    namespace_parts.push_back(current);
+                    current.clear();
+                }
+            } else {
+                current += character;
+            }
+        }
+        if (!current.empty()) {
+            namespace_parts.push_back(current);
+        }
+    }
+    for (size_t count = namespace_parts.size() + 1; count > 0; count--) {
+        std::string prefix;
+        for (size_t index = 0; index + 1 < count; index++) {
+            prefix += namespace_parts[index] + ".";
+        }
+        std::string candidate = prefix + name;
+        if (global_names.count(candidate)) {
+            result.kind_value = ResolvedKind::Global;
+            result.global_name = candidate;
+            return result;
+        }
+    }
+    return result;
+}
+
+std::string Compiler::suggest_name(const std::string& name) {
+    auto Lower = [](std::string Text) {
+        for (char& Character : Text) {
+            Character = static_cast<char>(std::tolower(static_cast<unsigned char>(Character)));
+        }
+        return Text;
+    };
+    std::vector<std::string> Candidates;
+    for (const FunctionState& State : functions) {
+        for (const std::string& Local : State.proto->locals) {
+            Candidates.push_back(Local);
+        }
+    }
+    for (const std::string& Global : global_names) {
+        Candidates.push_back(Global);
+    }
+    for (const std::string& Type : type_names) {
+        Candidates.push_back(Type);
+    }
+    std::string Lowered = Lower(name);
+    std::string Best;
+    int BestDistance = 1 << 20;
+    for (const std::string& Candidate : Candidates) {
+        if (Candidate == name) {
+            continue;
+        }
+        int Distance = EditDistance(Lowered, Lower(Candidate));
+        if (Distance < BestDistance) {
+            BestDistance = Distance;
+            Best = Candidate;
+        }
+    }
+    int Threshold = name.size() <= 3 ? 1 : std::max(2, static_cast<int>(name.size()) / 3);
+    if (BestDistance <= Threshold) {
+        return Best;
+    }
+    return "";
+}
+
+void Compiler::prescan_locals(const NodePtr& Node) {
+    if (!Node) {
+        return;
+    }
+    switch (Node->kind) {
+        case NodeKind::FnDecl:
+            add_local(Node->name);
+            return;
+        case NodeKind::Lambda:
+            return;
+        case NodeKind::LetStmt:
+            add_local(Node->name);
+            break;
+        case NodeKind::ForeachStmt:
+            for (const std::string& name : Node->names) {
+                add_local(name);
+            }
+            break;
+        case NodeKind::StructDecl:
+        case NodeKind::ClassDecl:
+        case NodeKind::EnumDecl:
+        case NodeKind::TypedefDecl:
+            return;
+        default:
+            break;
+    }
+    for (const NodePtr& child : Node->children) {
+        prescan_locals(child);
+    }
+    for (const NodePtr& child : Node->body) {
+        prescan_locals(child);
+    }
+}
+
+void Compiler::push_loop(bool is_switch) {
+    LoopState state;
+    state.is_switch = is_switch;
+    current().loops.push_back(state);
+}
+
+void Compiler::pop_loop() {
+    current().loops.pop_back();
+}
+
+Compiler::LoopState& Compiler::loop() {
+    return current().loops.back();
+}
+
+void Compiler::compile_break() {
+    for (auto it = current().loops.rbegin(); it != current().loops.rend(); ++it) {
+        it->break_jumps.push_back(emit_jump(OpCode::Jump));
+        return;
+    }
+}
+
+void Compiler::compile_continue() {
+    for (auto it = current().loops.rbegin(); it != current().loops.rend(); ++it) {
+        if (!it->is_switch) {
+            it->continue_jumps.push_back(emit_jump(OpCode::Jump));
+            return;
+        }
+    }
+}
+
+void Compiler::compile_item(const NodePtr& item) {
+    if (!item) {
+        return;
+    }
+    switch (item->kind) {
+        case NodeKind::Import:
+            break;
+        case NodeKind::Namespace: {
+            namespace_stack.push_back(item->name);
+            size_t using_mark = using_namespaces.size();
+            for (const NodePtr& inner : item->body) {
+                compile_item(inner);
+            }
+            using_namespaces.resize(using_mark);
+            namespace_stack.pop_back();
+            break;
+        }
+        case NodeKind::UsingDirective:
+            using_namespaces.push_back(item->name);
+            break;
+        case NodeKind::FnDecl: {
+            if (item->flag) {
+                if (item->text.empty()) {
+                    break;
+                }
+                emit_extern_binding(item);
+                break;
+            }
+            int proto_index = compile_function(item, false, false);
+            emit(OpCode::Closure, proto_index);
+            emit(OpCode::DefineGlobal, string_constant(qualified_name(item->name)));
+            break;
+        }
+        case NodeKind::StructDecl:
+            compile_class(item, true);
+            break;
+        case NodeKind::ClassDecl:
+            compile_class(item, false);
+            break;
+        case NodeKind::EnumDecl:
+            compile_enum(item);
+            break;
+        case NodeKind::TypedefDecl:
+            break;
+        case NodeKind::GlobalVar: {
+            if (!item->children.empty()) {
+                compile_expression(item->children[0]);
+            } else {
+                emit(OpCode::Null);
+            }
+            global_types[qualified_name(item->name)] = item->type;
+            emit_numeric_cast(item->type);
+            emit(OpCode::DefineGlobal, string_constant(qualified_name(item->name)));
+            break;
+        }
+        default:
+            compile_statement(item);
+            break;
+    }
+}
+
+void Compiler::compile_block(const NodePtr& block) {
+    push_scope();
+    size_t using_mark = using_namespaces.size();
+    for (const NodePtr& statement : block->body) {
+        compile_statement(statement);
+    }
+    using_namespaces.resize(using_mark);
+    pop_scope();
+}
+
+void Compiler::compile_statement(const NodePtr& statement) {
+    if (!statement) {
+        return;
+    }
+    switch (statement->kind) {
+        case NodeKind::Block:
+            compile_block(statement);
+            break;
+        case NodeKind::LetStmt: {
+            check_type(statement->type, statement->line);
+            int slot = add_local(statement->name);
+            current().slot_types[slot] = statement->type;
+            if (!statement->children.empty()) {
+                compile_expression(statement->children[0]);
+            } else {
+                emit(OpCode::Null);
+            }
+            emit_numeric_cast(statement->type);
+            emit(OpCode::SetLocal, 0, slot);
+            emit(OpCode::Pop);
+            break;
+        }
+        case NodeKind::GlobalVar: {
+            if (!statement->children.empty()) {
+                compile_expression(statement->children[0]);
+            } else {
+                emit(OpCode::Null);
+            }
+            global_types[qualified_name(statement->name)] = statement->type;
+            emit_numeric_cast(statement->type);
+            emit(OpCode::DefineGlobal, string_constant(qualified_name(statement->name)));
+            break;
+        }
+        case NodeKind::ExprStmt:
+            compile_expression(statement->children[0]);
+            emit(OpCode::Pop);
+            break;
+        case NodeKind::IfStmt: {
+            compile_expression(statement->children[0]);
+            int else_jump = emit_jump(OpCode::JumpIfFalse);
+            compile_block(statement->children[1]);
+            if (statement->children[2]) {
+                int end_jump = emit_jump(OpCode::Jump);
+                patch_jump(else_jump);
+                compile_statement(statement->children[2]);
+                patch_jump(end_jump);
+            } else {
+                patch_jump(else_jump);
+            }
+            break;
+        }
+        case NodeKind::WhileStmt: {
+            int start = code_size();
+            push_loop(false);
+            compile_expression(statement->children[0]);
+            int exit = emit_jump(OpCode::JumpIfFalse);
+            compile_block(statement->children[1]);
+            emit(OpCode::Loop, start);
+            patch_jump(exit);
+            for (int jump : loop().break_jumps) {
+                patch_jump(jump);
+            }
+            for (int jump : loop().continue_jumps) {
+                functions.back().proto->code[jump].operand = start;
+            }
+            pop_loop();
+            break;
+        }
+        case NodeKind::DoWhileStmt: {
+            int start = code_size();
+            push_loop(false);
+            compile_block(statement->children[0]);
+            int condition_start = code_size();
+            for (int jump : loop().continue_jumps) {
+                functions.back().proto->code[jump].operand = condition_start;
+            }
+            compile_expression(statement->children[1]);
+            emit(OpCode::JumpIfTrue, start);
+            for (int jump : loop().break_jumps) {
+                patch_jump(jump);
+            }
+            pop_loop();
+            break;
+        }
+        case NodeKind::ForStmt: {
+            if (statement->children[0]) {
+                compile_statement(statement->children[0]);
+            }
+            int start = code_size();
+            push_loop(false);
+            if (statement->children[1]) {
+                compile_expression(statement->children[1]);
+            } else {
+                emit(OpCode::True);
+            }
+            int exit = emit_jump(OpCode::JumpIfFalse);
+            compile_block(statement->children[3]);
+            int continue_target = code_size();
+            if (statement->children[2]) {
+                compile_expression(statement->children[2]);
+                emit(OpCode::Pop);
+            }
+            emit(OpCode::Loop, start);
+            patch_jump(exit);
+            for (int jump : loop().break_jumps) {
+                patch_jump(jump);
+            }
+            for (int jump : loop().continue_jumps) {
+                functions.back().proto->code[jump].operand = continue_target;
+            }
+            pop_loop();
+            break;
+        }
+        case NodeKind::ForeachStmt: {
+            int iter_slot = add_local(hidden_name("iter"));
+            int index_slot = add_local(hidden_name("index"));
+            compile_expression(statement->children[0]);
+            emit(OpCode::SetLocal, 0, iter_slot);
+            emit(OpCode::Pop);
+            emit(OpCode::Constant, int_constant(0));
+            emit(OpCode::SetLocal, 0, index_slot);
+            emit(OpCode::Pop);
+            int start = code_size();
+            emit(OpCode::GetLocal, 0, index_slot);
+            emit(OpCode::GetLocal, 0, iter_slot);
+            emit(OpCode::Length);
+            emit(OpCode::Lt);
+            int exit = emit_jump(OpCode::JumpIfFalse);
+            push_loop(false);
+            int first_slot = add_local(statement->names[0]);
+            if (statement->names.size() > 1) {
+                int second_slot = add_local(statement->names[1]);
+                emit(OpCode::GetLocal, 0, index_slot);
+                emit(OpCode::SetLocal, 0, first_slot);
+                emit(OpCode::Pop);
+                emit(OpCode::GetLocal, 0, iter_slot);
+                emit(OpCode::GetLocal, 0, index_slot);
+                emit(OpCode::GetIndex);
+                emit(OpCode::SetLocal, 0, second_slot);
+                emit(OpCode::Pop);
+            } else {
+                emit(OpCode::GetLocal, 0, iter_slot);
+                emit(OpCode::GetLocal, 0, index_slot);
+                emit(OpCode::GetIndex);
+                emit(OpCode::SetLocal, 0, first_slot);
+                emit(OpCode::Pop);
+            }
+            compile_block(statement->children[1]);
+            int continue_target = code_size();
+            for (int jump : loop().continue_jumps) {
+                functions.back().proto->code[jump].operand = continue_target;
+            }
+            emit(OpCode::GetLocal, 0, index_slot);
+            emit(OpCode::Constant, int_constant(1));
+            emit(OpCode::Add);
+            emit(OpCode::SetLocal, 0, index_slot);
+            emit(OpCode::Pop);
+            emit(OpCode::Loop, start);
+            patch_jump(exit);
+            for (int jump : loop().break_jumps) {
+                patch_jump(jump);
+            }
+            pop_loop();
+            break;
+        }
+        case NodeKind::SwitchStmt: {
+            int subject_slot = add_local(hidden_name("switch"));
+            compile_expression(statement->children[0]);
+            emit(OpCode::SetLocal, 0, subject_slot);
+            emit(OpCode::Pop);
+            push_loop(true);
+            std::vector<int> case_jumps;
+            int default_jump = -1;
+            for (const NodePtr& case_ : statement->body) {
+                if (case_->children[0]) {
+                    emit(OpCode::GetLocal, 0, subject_slot);
+                    compile_expression(case_->children[0]);
+                    emit(OpCode::Eq);
+                    case_jumps.push_back(emit_jump(OpCode::JumpIfTrue));
+                } else {
+                    default_jump = emit_jump(OpCode::Jump);
+                }
+            }
+            int end_jump = emit_jump(OpCode::Jump);
+            size_t case_index = 0;
+            for (const NodePtr& case_ : statement->body) {
+                int label = code_size();
+                if (case_->children[0]) {
+                    patch_jump(case_jumps[case_index]);
+                    case_index++;
+                } else {
+                    patch_jump(default_jump);
+                }
+                (void)label;
+                for (const NodePtr& inner : case_->body) {
+                    compile_statement(inner);
+                }
+            }
+            patch_jump(end_jump);
+            for (int jump : loop().break_jumps) {
+                patch_jump(jump);
+            }
+            pop_loop();
+            break;
+        }
+        case NodeKind::MatchStmt: {
+            int subject_slot = add_local(hidden_name("match"));
+            compile_expression(statement->children[0]);
+            emit(OpCode::SetLocal, 0, subject_slot);
+            emit(OpCode::Pop);
+            std::vector<int> end_jumps;
+            for (const NodePtr& arm : statement->body) {
+                NodePtr pattern = arm->children[0];
+                NodePtr body = arm->children[1];
+                if (pattern->kind == NodeKind::Ident && pattern->name == "_") {
+                    if (body->kind == NodeKind::Block) {
+                        compile_block(body);
+                    } else {
+                        compile_expression(body);
+                        emit(OpCode::Pop);
+                    }
+                    break;
+                }
+                std::vector<int> next_jumps;
+                if (pattern->kind == NodeKind::Range) {
+                    emit(OpCode::GetLocal, 0, subject_slot);
+                    compile_expression(pattern->children[0]);
+                    emit(OpCode::Ge);
+                    next_jumps.push_back(emit_jump(OpCode::JumpIfFalse));
+                    emit(OpCode::GetLocal, 0, subject_slot);
+                    compile_expression(pattern->children[1]);
+                    emit(OpCode::Le);
+                    next_jumps.push_back(emit_jump(OpCode::JumpIfFalse));
+                } else {
+                    emit(OpCode::GetLocal, 0, subject_slot);
+                    compile_expression(pattern);
+                    emit(OpCode::Eq);
+                    next_jumps.push_back(emit_jump(OpCode::JumpIfFalse));
+                }
+                if (body->kind == NodeKind::Block) {
+                    compile_block(body);
+                } else {
+                    compile_expression(body);
+                    emit(OpCode::Pop);
+                }
+                end_jumps.push_back(emit_jump(OpCode::Jump));
+                for (int jump : next_jumps) {
+                    patch_jump(jump);
+                }
+            }
+            for (int jump : end_jumps) {
+                patch_jump(jump);
+            }
+            break;
+        }
+        case NodeKind::ReturnStmt: {
+            if (statement->children.empty()) {
+                if (current().is_constructor) {
+                    emit(OpCode::GetLocal, 0, 0);
+                } else {
+                    emit(OpCode::Null);
+                }
+            } else {
+                compile_expression(statement->children[0]);
+                emit_numeric_cast(current().return_type);
+            }
+            emit(OpCode::Return);
+            break;
+        }
+        case NodeKind::BreakStmt:
+            compile_break();
+            break;
+        case NodeKind::ContinueStmt:
+            compile_continue();
+            break;
+        case NodeKind::FnDecl: {
+            if (statement->flag) {
+                if (!statement->text.empty()) {
+                    emit_extern_binding(statement);
+                }
+                break;
+            }
+            int slot = add_local(statement->name);
+            int proto_index = compile_function(statement, false, false);
+            emit(OpCode::Closure, proto_index);
+            emit(OpCode::SetLocal, 0, slot);
+            emit(OpCode::Pop);
+            break;
+        }
+        case NodeKind::Import:
+            compile_item(statement);
+            break;
+        case NodeKind::UsingDirective:
+            using_namespaces.push_back(statement->name);
+            break;
+        default:
+            break;
+    }
+}
+
+void Compiler::compile_expression(const NodePtr& expression) {
+    if (!expression) {
+        emit(OpCode::Null);
+        return;
+    }
+    switch (expression->kind) {
+        case NodeKind::IntLit:
+            emit(OpCode::Constant, int_constant(expression->int_value));
+            break;
+        case NodeKind::FloatLit: {
+            Constant c;
+            c.kind_value = ConstantKind::Float;
+            c.float_value = expression->float_value;
+            emit(OpCode::Constant, add_constant(c));
+            break;
+        }
+        case NodeKind::StringLit:
+            emit(OpCode::Constant, string_constant(expression->text));
+            break;
+        case NodeKind::BoolLit:
+            emit(expression->flag ? OpCode::True : OpCode::False);
+            break;
+        case NodeKind::NullLit:
+            emit(OpCode::Null);
+            break;
+        case NodeKind::Ident: {
+            ResolvedName resolved = resolve_name(expression->name);
+            switch (resolved.kind_value) {
+                case ResolvedKind::Local:
+                    emit(OpCode::GetLocal, resolved.depth, resolved.slot);
+                    break;
+                case ResolvedKind::Field:
+                    emit(OpCode::GetLocal, resolved.depth, resolved.slot);
+                    emit(OpCode::GetField, string_constant(resolved.member_name));
+                    break;
+                case ResolvedKind::Member:
+                    emit(OpCode::GetGlobal, string_constant(resolved.global_name));
+                    emit(OpCode::GetField, string_constant(resolved.member_name));
+                    break;
+                case ResolvedKind::Global:
+                    emit(OpCode::GetGlobal, string_constant(resolved.global_name));
+                    break;
+                case ResolvedKind::None: {
+                    std::string suggestion = suggest_name(expression->name);
+                    std::string message = "line " + std::to_string(expression->line) +
+                                          ": undefined name '" + expression->name + "'";
+                    if (!suggestion.empty()) {
+                        message += " (did you mean '" + suggestion + "'?)";
+                    }
+                    throw CompileError(message);
+                }
+            }
+            break;
+        }
+        case NodeKind::ArrayLit: {
+            for (const NodePtr& element : expression->children) {
+                compile_expression(element);
+            }
+            emit(OpCode::MakeArray, static_cast<int>(expression->children.size()));
+            break;
+        }
+        case NodeKind::ObjectLit: {
+            ResolvedName type = resolve_name(expression->type.name);
+            if (type.kind_value == ResolvedKind::Local) {
+                emit(OpCode::GetLocal, type.depth, type.slot);
+            } else if (type.kind_value == ResolvedKind::Global) {
+                emit(OpCode::GetGlobal, string_constant(type.global_name));
+            } else {
+                emit(OpCode::GetGlobal, string_constant(expression->type.name));
+            }
+            emit(OpCode::NewInstance);
+            for (size_t index = 0; index < expression->names.size(); index++) {
+                emit(OpCode::Dup);
+                compile_expression(expression->children[index]);
+                TypeRef* declared = field_type(expression->type.name, expression->names[index]);
+                if (declared) {
+                    emit_numeric_cast(*declared);
+                }
+                emit(OpCode::SetField, string_constant(expression->names[index]));
+                emit(OpCode::Pop);
+            }
+            break;
+        }
+        case NodeKind::Call: {
+            compile_expression(expression->children[0]);
+            for (size_t index = 1; index < expression->children.size(); index++) {
+                compile_expression(expression->children[index]);
+            }
+            emit(OpCode::Call, static_cast<int>(expression->children.size() - 1));
+            break;
+        }
+        case NodeKind::Member:
+            compile_member(expression);
+            break;
+        case NodeKind::Index:
+            compile_expression(expression->children[0]);
+            compile_expression(expression->children[1]);
+            emit(OpCode::GetIndex);
+            break;
+        case NodeKind::Unary:
+            if (optimization_level > 0 && expression->text == "-" &&
+                expression->children[0]->kind == NodeKind::IntLit) {
+                emit(OpCode::Constant, int_constant(-expression->children[0]->int_value));
+                break;
+            }
+            compile_expression(expression->children[0]);
+            if (expression->text == "-") emit(OpCode::Neg);
+            else if (expression->text == "!") emit(OpCode::Not);
+            else if (expression->text == "~") emit(OpCode::BitNot);
+            break;
+        case NodeKind::Binary:
+            if (optimization_level > 0 && expression->children.size() == 2 &&
+                expression->children[0]->kind == NodeKind::IntLit &&
+                expression->children[1]->kind == NodeKind::IntLit) {
+                __int128 left = expression->children[0]->int_value;
+                __int128 right = expression->children[1]->int_value;
+                __int128 result = 0;
+                bool folded = true;
+                const std::string& op = expression->text;
+                if (op == "+") result = left + right;
+                else if (op == "-") result = left - right;
+                else if (op == "*") result = left * right;
+                else if (op == "&") result = left & right;
+                else if (op == "|") result = left | right;
+                else if (op == "^") result = left ^ right;
+                else if (op == "<<") result = left << (static_cast<int>(right) & 127);
+                else if (op == ">>") result = left >> (static_cast<int>(right) & 127);
+                else folded = false;
+                if (folded) {
+                    emit(OpCode::Constant, int_constant(result));
+                    break;
+                }
+            }
+            compile_binary(expression);
+            break;
+        case NodeKind::Assign:
+            compile_assign(expression);
+            break;
+        case NodeKind::IncDec:
+            compile_inc_dec(expression);
+            break;
+        case NodeKind::Ternary: {
+            compile_expression(expression->children[0]);
+            int else_jump = emit_jump(OpCode::JumpIfFalse);
+            compile_expression(expression->children[1]);
+            int end_jump = emit_jump(OpCode::Jump);
+            patch_jump(else_jump);
+            compile_expression(expression->children[2]);
+            patch_jump(end_jump);
+            break;
+        }
+        case NodeKind::Lambda: {
+            NodePtr fn = make_node(NodeKind::FnDecl, expression->line);
+            fn->name = "<lambda>";
+            fn->params = expression->params;
+            fn->type = expression->type;
+            NodePtr child = expression->children[0];
+            if (child->kind == NodeKind::Block) {
+                fn->children.push_back(child);
+            } else {
+                NodePtr block = make_node(NodeKind::Block, expression->line);
+                NodePtr return_ = make_node(NodeKind::ReturnStmt, expression->line);
+                return_->children.push_back(child);
+                block->body.push_back(return_);
+                fn->children.push_back(block);
+            }
+            int proto_index = compile_function(fn, false, false);
+            emit(OpCode::Closure, proto_index);
+            break;
+        }
+        case NodeKind::Cast: {
+            compile_expression(expression->children[0]);
+            int mode = 0;
+            if (expression->text == "dynamic_cast") mode = 1;
+            else if (expression->text == "bit_cast") mode = 2;
+            emit(OpCode::Cast, string_constant(expression->type.to_string()), mode);
+            break;
+        }
+        case NodeKind::Range:
+            compile_expression(expression->children[0]);
+            compile_expression(expression->children[1]);
+            emit(OpCode::MakeRange);
+            break;
+        default:
+            emit(OpCode::Null);
+            break;
+    }
+}
+
+void Compiler::compile_binary(const NodePtr& Node) {
+    const std::string& op = Node->text;
+    if (op == "&&" || op == "||") {
+        compile_expression(Node->children[0]);
+        if (op == "&&") {
+            int false_jump = emit_jump(OpCode::JumpIfFalse);
+            compile_expression(Node->children[1]);
+            emit(OpCode::Not);
+            emit(OpCode::Not);
+            int end_jump = emit_jump(OpCode::Jump);
+            patch_jump(false_jump);
+            emit(OpCode::False);
+            patch_jump(end_jump);
+        } else {
+            int true_jump = emit_jump(OpCode::JumpIfTrue);
+            compile_expression(Node->children[1]);
+            emit(OpCode::Not);
+            emit(OpCode::Not);
+            int end_jump = emit_jump(OpCode::Jump);
+            patch_jump(true_jump);
+            emit(OpCode::True);
+            patch_jump(end_jump);
+        }
+        return;
+    }
+    compile_expression(Node->children[0]);
+    compile_expression(Node->children[1]);
+    if (op == "+") emit(OpCode::Add);
+    else if (op == "-") emit(OpCode::Sub);
+    else if (op == "*") emit(OpCode::Mul);
+    else if (op == "/") emit(OpCode::Div);
+    else if (op == "%") emit(OpCode::Mod);
+    else if (op == "**") emit(OpCode::Pow);
+    else if (op == "&") emit(OpCode::BitAnd);
+    else if (op == "|") emit(OpCode::BitOr);
+    else if (op == "^") emit(OpCode::BitXor);
+    else if (op == "<<") emit(OpCode::Shl);
+    else if (op == ">>") emit(OpCode::Shr);
+    else if (op == "==") emit(OpCode::Eq);
+    else if (op == "!=") emit(OpCode::Ne);
+    else if (op == "<") emit(OpCode::Lt);
+    else if (op == "<=") emit(OpCode::Le);
+    else if (op == ">") emit(OpCode::Gt);
+    else if (op == ">=") emit(OpCode::Ge);
+    else emit(OpCode::Null);
+}
+
+void Compiler::check_mutation(const NodePtr& target, int line) {
+    if (!current().is_const_method || target->kind != NodeKind::Member) {
+        return;
+    }
+    NodePtr base = target->children[0];
+    if (!(base->kind == NodeKind::Ident && base->name == "this")) {
+        return;
+    }
+    if (mutable_fields.count(target->name)) {
+        return;
+    }
+    throw CompileError("line " + std::to_string(line) + ": cannot modify field '" + target->name +
+                       "' in a const function (mark the field mutable)");
+}
+
+void Compiler::compile_assign(const NodePtr& Node) {
+    check_mutation(Node->children[0], Node->line);
+    NodePtr target = Node->children[0];
+    NodePtr Value = Node->children[1];
+    const std::string& op = Node->text;
+    bool is_simple = op == "=";
+
+    OpCode arithmetic = OpCode::Add;
+    if (op == "-=") arithmetic = OpCode::Sub;
+    else if (op == "*=") arithmetic = OpCode::Mul;
+    else if (op == "/=") arithmetic = OpCode::Div;
+    else if (op == "%=") arithmetic = OpCode::Mod;
+    else if (op == "&=") arithmetic = OpCode::BitAnd;
+    else if (op == "|=") arithmetic = OpCode::BitOr;
+    else if (op == "^=") arithmetic = OpCode::BitXor;
+    else if (op == "<<=") arithmetic = OpCode::Shl;
+    else if (op == ">>=") arithmetic = OpCode::Shr;
+
+    if (target->kind == NodeKind::Ident) {
+        ResolvedName resolved = resolve_name(target->name);
+        if (resolved.kind_value == ResolvedKind::None) {
+            throw CompileError("line " + std::to_string(Node->line) + ": undefined variable '" +
+                               target->name + "' (declare it first, or use this->" + target->name + " for a field)");
+        }
+
+        if (is_simple) {
+            if (resolved.kind_value == ResolvedKind::Field) {
+                emit(OpCode::GetLocal, resolved.depth, resolved.slot);
+                compile_expression(Value);
+                TypeRef* declared = variable_type(resolved);
+                if (declared) {
+                    emit_numeric_cast(*declared);
+                }
+                emit(OpCode::SetField, string_constant(resolved.member_name));
+            } else {
+                compile_expression(Value);
+                TypeRef* declared = variable_type(resolved);
+                if (declared) {
+                    emit_numeric_cast(*declared);
+                }
+                switch (resolved.kind_value) {
+                    case ResolvedKind::Local:
+                        emit(OpCode::SetLocal, resolved.depth, resolved.slot);
+                        break;
+                    case ResolvedKind::Global:
+                        emit(OpCode::SetGlobal, string_constant(resolved.global_name));
+                        break;
+                    case ResolvedKind::Member:
+                        emit(OpCode::GetGlobal, string_constant(resolved.global_name));
+                        emit(OpCode::Swap);
+                        emit(OpCode::SetField, string_constant(resolved.member_name));
+                        break;
+                    default:
+                        break;
+                }
+            }
+            return;
+        }
+
+        if (resolved.kind_value == ResolvedKind::Field) {
+            emit(OpCode::GetLocal, resolved.depth, resolved.slot);
+            emit(OpCode::Dup);
+            emit(OpCode::GetField, string_constant(resolved.member_name));
+            compile_expression(Value);
+            emit(arithmetic);
+            TypeRef* declared = variable_type(resolved);
+            if (declared) {
+                emit_numeric_cast(*declared);
+            }
+            emit(OpCode::SetField, string_constant(resolved.member_name));
+            return;
+        }
+        if (resolved.kind_value == ResolvedKind::Member) {
+            emit(OpCode::GetGlobal, string_constant(resolved.global_name));
+            emit(OpCode::Dup);
+            emit(OpCode::GetField, string_constant(resolved.member_name));
+            compile_expression(Value);
+            emit(arithmetic);
+            {
+                TypeRef* declared = variable_type(resolved);
+                if (declared) emit_numeric_cast(*declared);
+            }
+            emit(OpCode::SetField, string_constant(resolved.member_name));
+            return;
+        }
+        if (resolved.kind_value == ResolvedKind::Global) {
+            emit(OpCode::GetGlobal, string_constant(resolved.global_name));
+        } else {
+            emit(OpCode::GetLocal, resolved.depth, resolved.slot);
+        }
+        compile_expression(Value);
+        emit(arithmetic);
+        TypeRef* declared = variable_type(resolved);
+        if (declared) {
+            emit_numeric_cast(*declared);
+        }
+        if (resolved.kind_value == ResolvedKind::Global) {
+            emit(OpCode::SetGlobal, string_constant(resolved.global_name));
+        } else {
+            emit(OpCode::SetLocal, resolved.depth, resolved.slot);
+        }
+        return;
+    }
+
+    if (target->kind == NodeKind::Member) {
+        std::vector<std::string> path = flatten_path(target);
+        if (path.size() > 1) {
+            std::string joined = join_names(path, ".");
+            if (global_names.count(joined)) {
+                TypeRef* declared = nullptr;
+                auto found = global_types.find(joined);
+                if (found != global_types.end()) {
+                    declared = &found->second;
+                }
+                if (is_simple) {
+                    compile_expression(Value);
+                    if (declared) {
+                        emit_numeric_cast(*declared);
+                    }
+                    emit(OpCode::SetGlobal, string_constant(joined));
+                } else {
+                    emit(OpCode::GetGlobal, string_constant(joined));
+                    compile_expression(Value);
+                    emit(arithmetic);
+                    if (declared) {
+                        emit_numeric_cast(*declared);
+                    }
+                    emit(OpCode::SetGlobal, string_constant(joined));
+                }
+                return;
+            }
+        }
+        compile_expression(target->children[0]);
+        std::optional<TypeRef> base_type = expression_type(target->children[0]);
+        TypeRef* declared = nullptr;
+        if (base_type) {
+            declared = field_type(base_type->name, target->name);
+        }
+        if (is_simple) {
+            compile_expression(Value);
+            if (declared) {
+                emit_numeric_cast(*declared);
+            }
+            emit(OpCode::SetField, string_constant(target->name));
+        } else {
+            emit(OpCode::Dup);
+            emit(OpCode::GetField, string_constant(target->name));
+            compile_expression(Value);
+            emit(arithmetic);
+            if (declared) {
+                emit_numeric_cast(*declared);
+            }
+            emit(OpCode::SetField, string_constant(target->name));
+        }
+        return;
+    }
+
+    if (target->kind == NodeKind::Index) {
+        std::optional<TypeRef> element;
+        std::optional<TypeRef> container = expression_type(target->children[0]);
+        if (container) {
+            element = element_type(*container);
+        }
+        compile_expression(target->children[0]);
+        compile_expression(target->children[1]);
+        if (is_simple) {
+            compile_expression(Value);
+            if (element) {
+                emit_numeric_cast(*element);
+            }
+            emit(OpCode::SetIndex);
+        } else {
+            emit(OpCode::Dup2);
+            emit(OpCode::GetIndex);
+            compile_expression(Value);
+            emit(arithmetic);
+            if (element) {
+                emit_numeric_cast(*element);
+            }
+            emit(OpCode::SetIndex);
+        }
+        return;
+    }
+
+    throw CompileError("line " + std::to_string(Node->line) + ": invalid assignment target");
+}
+
+void Compiler::compile_inc_dec(const NodePtr& Node) {
+    NodePtr target = Node->children[0];
+    if (target->kind != NodeKind::Ident) {
+        throw CompileError("line " + std::to_string(Node->line) + ": ++/-- currently supports variables only");
+    }
+    ResolvedName resolved = resolve_name(target->name);
+    if (resolved.kind_value == ResolvedKind::Field ||
+        resolved.kind_value == ResolvedKind::Member) {
+        throw CompileError("line " + std::to_string(Node->line) + ": ++/-- currently supports variables only");
+    }
+    bool is_local = resolved.kind_value == ResolvedKind::Local;
+    if (resolved.kind_value == ResolvedKind::None) {
+        throw CompileError("line " + std::to_string(Node->line) + ": undefined variable '" +
+                           target->name + "'");
+    }
+    auto emit_get = [&]() {
+        if (resolved.kind_value == ResolvedKind::Local) {
+            emit(OpCode::GetLocal, resolved.depth, resolved.slot);
+        } else {
+            emit(OpCode::GetGlobal, string_constant(resolved.global_name));
+        }
+    };
+    auto emit_set = [&]() {
+        if (resolved.kind_value == ResolvedKind::Local) {
+            emit(OpCode::SetLocal, resolved.depth, resolved.slot);
+        } else {
+            emit(OpCode::SetGlobal, string_constant(resolved.global_name));
+        }
+    };
+    bool is_increment = Node->text == "++";
+    if (Node->flag) {
+        emit_get();
+        emit(OpCode::Constant, int_constant(1));
+        emit(is_increment ? OpCode::Add : OpCode::Sub);
+        {
+            TypeRef* declared = variable_type(resolved);
+            if (declared) emit_numeric_cast(*declared);
+        }
+        emit(OpCode::Dup);
+        emit_set();
+        emit(OpCode::Pop);
+    } else {
+        emit_get();
+        emit(OpCode::Dup);
+        emit(OpCode::Constant, int_constant(1));
+        emit(is_increment ? OpCode::Add : OpCode::Sub);
+        {
+            TypeRef* declared = variable_type(resolved);
+            if (declared) emit_numeric_cast(*declared);
+        }
+        emit_set();
+        emit(OpCode::Pop);
+    }
+    (void)is_local;
+}
+
+void Compiler::compile_member(const NodePtr& Node) {
+    NodePtr base = Node->children[0];
+    if (base->kind == NodeKind::Ident && base->name == "super") {
+        ResolvedName this_ = resolve_name("this");
+        if (this_.kind_value == ResolvedKind::Local) {
+            emit(OpCode::GetLocal, this_.depth, this_.slot);
+        } else {
+            emit(OpCode::GetGlobal, string_constant("this"));
+        }
+        emit(OpCode::SuperGet, string_constant(Node->name));
+        return;
+    }
+    std::vector<std::string> path = flatten_path(Node);
+    if (path.size() > 1) {
+        std::string joined = join_names(path, ".");
+        if (global_names.count(joined)) {
+            emit(OpCode::GetGlobal, string_constant(joined));
+            return;
+        }
+        if (resolve_name(path[0]).kind_value == ResolvedKind::None) {
+            std::string suggestion = suggest_name(joined);
+            if (!suggestion.empty()) {
+                throw CompileError("line " + std::to_string(Node->line) + ": unknown name '" +
+                                   joined + "' (did you mean '" + suggestion + "'?)");
+            }
+        }
+    }
+    compile_expression(base);
+    emit(OpCode::GetField, string_constant(Node->name));
+}
+
+std::vector<std::string> Compiler::flatten_path(const NodePtr& Node) const {
+    if (!Node) {
+        return {};
+    }
+    if (Node->kind == NodeKind::Ident) {
+        return {Node->name};
+    }
+    if (Node->kind == NodeKind::Member) {
+        std::vector<std::string> base = flatten_path(Node->children[0]);
+        if (base.empty()) {
+            return {};
+        }
+        base.push_back(Node->name);
+        return base;
+    }
+    return {};
+}
+
+void Compiler::compile_class(const NodePtr& Node, bool is_struct) {
+    std::string qualified = qualified_name(Node->name);
+    emit(OpCode::MakeClass, string_constant(qualified));
+    emit(OpCode::DefineGlobal, string_constant(qualified));
+
+    if (!Node->text.empty()) {
+        emit(OpCode::GetGlobal, string_constant(qualified));
+        std::string parent = Node->text;
+        if (global_names.count(qualified_name(parent))) {
+            parent = qualified_name(parent);
+        }
+        emit(OpCode::GetGlobal, string_constant(parent));
+        emit(OpCode::Inherit);
+        emit(OpCode::Pop);
+    }
+    if (is_struct) {
+        emit(OpCode::GetGlobal, string_constant(qualified));
+        emit(OpCode::True);
+        emit(OpCode::MarkStruct);
+        emit(OpCode::Pop);
+    }
+
+    for (const NodePtr& member : Node->children) {
+        if (member->kind == NodeKind::Field) {
+            check_type(member->type, member->line);
+            if (member->text == "static") {
+                if (!member->children.empty()) {
+                    compile_expression(member->children[0]);
+                } else {
+                    emit(OpCode::Null);
+                }
+                global_types[qualified + "." + member->name] = member->type;
+                emit_numeric_cast(member->type);
+                emit(OpCode::DefineGlobal, string_constant(qualified + "." + member->name));
+                continue;
+            }
+            emit(OpCode::GetGlobal, string_constant(qualified));
+            if (!member->children.empty()) {
+                compile_expression(member->children[0]);
+            } else {
+                emit(OpCode::Null);
+            }
+            emit_numeric_cast(member->type);
+            emit(OpCode::ClassField, string_constant(member->name));
+        }
+    }
+
+    std::vector<std::string> field_names;
+    for (const NodePtr& member : Node->children) {
+        if (member->kind == NodeKind::Field && member->text != "static") {
+            field_names.push_back(member->name);
+        }
+    }
+
+    mutable_fields.clear();
+    for (const NodePtr& member : Node->children) {
+        if (member->kind == NodeKind::Field && member->flag && member->text != "static") {
+            mutable_fields.insert(member->name);
+        }
+    }
+    std::string saved_class = current_class;
+    current_class = qualified;
+
+    for (const NodePtr& member : Node->children) {
+        if (member->kind == NodeKind::FnDecl) {
+            int proto_index = compile_function(member, true, false);
+            emit(OpCode::GetGlobal, string_constant(qualified));
+            emit(OpCode::Closure, proto_index);
+            emit(OpCode::Method, string_constant(member->name));
+        } else if (member->kind == NodeKind::Constructor) {
+            NodePtr fn = make_node(NodeKind::FnDecl, member->line);
+            fn->name = "constructor";
+            fn->params = member->params;
+            if (member->text.empty()) {
+                fn->children = member->children;
+            } else {
+                NodePtr body = make_node(NodeKind::Block, member->line);
+                auto add_assign = [&](const std::string& field, NodePtr value) {
+                    NodePtr target = make_node(NodeKind::Member, member->line);
+                    NodePtr this_expr = make_node(NodeKind::Ident, member->line);
+                    this_expr->name = "this";
+                    target->children.push_back(this_expr);
+                    target->name = field;
+                    NodePtr assign = make_node(NodeKind::Assign, member->line);
+                    assign->text = "=";
+                    assign->children.push_back(target);
+                    assign->children.push_back(value);
+                    NodePtr statement = make_node(NodeKind::ExprStmt, member->line);
+                    statement->children.push_back(assign);
+                    body->body.push_back(statement);
+                };
+                if (member->text == "set_all") {
+                    for (size_t index = 0; index < field_names.size() && index < member->params.size(); index++) {
+                        NodePtr value = make_node(NodeKind::Ident, member->line);
+                        value->name = "$arg" + std::to_string(index);
+                        add_assign(field_names[index], value);
+                    }
+                } else if (member->text == "zero_all") {
+                    for (const std::string& field : field_names) {
+                        add_assign(field, make_node(NodeKind::NullLit, member->line));
+                    }
+                }
+                for (const NodePtr& statement : member->children[0]->body) {
+                    body->body.push_back(statement);
+                }
+                fn->children.push_back(body);
+            }
+            int proto_index = compile_function(fn, true, true);
+            emit(OpCode::GetGlobal, string_constant(qualified));
+            emit(OpCode::Closure, proto_index);
+            emit(OpCode::Method, string_constant("constructor"));
+        }
+    }
+    current_class = saved_class;
+}
+
+std::string Compiler::extern_type_code(const TypeRef& type) {
+    if (type.name == "string") {
+        return "p";
+    }
+    if (type.name == "char" && type.pointer_depth == 1) {
+        return "p";
+    }
+    if (type.pointer_depth > 0 || type.is_array) {
+        return "P";
+    }
+    if (type.name == "void") {
+        return "v";
+    }
+    if (type.name == "f32" || type.name == "f64" || type.name == "f16") {
+        return "f";
+    }
+    if (type.name == "bool") {
+        return "b";
+    }
+    return "i";
+}
+
+void Compiler::emit_extern_binding(const NodePtr& fn) {
+    emit(OpCode::GetGlobal, string_constant("__bind_extern"));
+    emit(OpCode::Constant, string_constant(fn->text));
+    emit(OpCode::Constant, string_constant(fn->name));
+    std::string signature;
+    for (const Param& parameter : fn->params) {
+        signature += extern_type_code(parameter.type);
+    }
+    signature += ":";
+    signature += extern_type_code(fn->type);
+    emit(OpCode::Constant, string_constant(signature));
+    emit(OpCode::Constant, string_constant(fn->import_library));
+    emit(OpCode::Call, 4);
+    emit(OpCode::DefineGlobal, string_constant(qualified_name(fn->name)));
+}
+
+void Compiler::compile_enum(const NodePtr& Node) {
+    std::string qualified = qualified_name(Node->name);
+    __int128 next_value = 0;
+    for (const NodePtr& member : Node->children) {
+        if (!member->children.empty()) {
+            compile_expression(member->children[0]);
+            if (member->children[0]->kind == NodeKind::IntLit) {
+                next_value = member->children[0]->int_value + 1;
+            } else {
+                next_value++;
+            }
+        } else {
+            emit(OpCode::Constant, int_constant(next_value));
+            next_value++;
+        }
+        emit(OpCode::DefineGlobal, string_constant(qualified + "." + member->name));
+    }
+}
+
+int Compiler::compile_function(const NodePtr& fn, bool is_method, bool is_constructor) {
+    auto proto_ptr = std::make_shared<FunctionProto>();
+    proto_ptr->name = fn->name.empty() ? "<lambda>" : fn->name;
+    proto_ptr->is_method = is_method;
+    proto_ptr->is_constructor = is_constructor;
+    int proto_index = static_cast<int>(output.functions.size());
+    output.functions.push_back(proto_ptr);
+
+    FunctionState state;
+    state.proto = proto_ptr;
+    state.is_constructor = is_constructor;
+    state.is_const_method = fn->text == "const";
+    functions.push_back(state);
+    push_scope();
+
+    int offset = 0;
+    if (is_method || is_constructor) {
+        int this_slot = add_local("this");
+        TypeRef this_type;
+        this_type.name = current_class;
+        current().slot_types[this_slot] = this_type;
+        offset = 1;
+    }
+    for (size_t index = 0; index < fn->params.size(); index++) {
+        const Param& parameter = fn->params[index];
+        check_type(parameter.type, fn->line);
+        std::string parameter_name = parameter.name.empty()
+            ? "$arg" + std::to_string(index)
+            : parameter.name;
+        add_local(parameter_name);
+        current().slot_types[static_cast<int>(proto_ptr->locals.size()) - 1] = parameter.type;
+        proto_ptr->params.push_back(parameter_name);
+        if (parameter.is_variadic) {
+            proto_ptr->variadic_index = static_cast<int>(proto_ptr->params.size() - 1);
+        }
+    }
+    check_type(fn->type, fn->line);
+    current().return_type = fn->type;
+
+    NodePtr body = fn->children[0];
+
+    for (size_t index = 0; index < fn->params.size(); index++) {
+        const Param& parameter = fn->params[index];
+        if (!parameter.default_) {
+            continue;
+        }
+        emit(OpCode::Argc);
+        emit(OpCode::Constant, int_constant(static_cast<long long>(index)));
+        emit(OpCode::Gt);
+        int not_provided_jump = emit_jump(OpCode::JumpIfFalse);
+        emit(OpCode::GetLocal, 0, static_cast<int>(index) + offset);
+        int is_null_jump = emit_jump(OpCode::JumpIfFalse);
+        int end_jump = emit_jump(OpCode::Jump);
+        patch_jump(not_provided_jump);
+        patch_jump(is_null_jump);
+        compile_expression(parameter.default_);
+        emit(OpCode::SetLocal, 0, static_cast<int>(index) + offset);
+        emit(OpCode::Pop);
+        patch_jump(end_jump);
+    }
+
+    for (size_t index = 0; index < fn->params.size(); index++) {
+        const Param& parameter = fn->params[index];
+        if (parameter.is_variadic) {
+            continue;
+        }
+        int slot = static_cast<int>(index) + offset;
+        emit(OpCode::GetLocal, 0, slot);
+        emit_numeric_cast(parameter.type);
+        emit(OpCode::SetLocal, 0, slot);
+        emit(OpCode::Pop);
+    }
+
+    if (body->kind == NodeKind::Block) {
+        for (const NodePtr& statement : body->body) {
+            compile_statement(statement);
+        }
+    } else {
+        compile_statement(body);
+    }
+
+    if (is_constructor) {
+        emit(OpCode::GetLocal, 0, 0);
+        emit(OpCode::Return);
+    } else {
+        emit(OpCode::Null);
+        emit(OpCode::Return);
+    }
+
+    pop_scope();
+    functions.pop_back();
+    return proto_index;
+}
+
+}

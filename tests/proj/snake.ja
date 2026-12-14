@@ -1,0 +1,150 @@
+import test_ports/raylib
+
+using namespace raylib;
+
+fn main(i32 argc, i8** argv) -> i32 {
+    InitWindow(720, 600, "Jaco Snake")
+    SetTargetFPS(60)
+
+    i64 cell = 24
+    i64 cols = 30
+    i64 rows = 25
+    i64 capacity = 32
+    i64 frame_limit = 36000
+    if (argc > 1) { frame_limit = 600 }
+
+    i64[] snake_x = [
+        0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0
+    ]
+    i64[] snake_y = [
+        0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0
+    ]
+
+    i64 head = 0
+    i64 length = 3
+    snake_x[0] = 10
+    snake_y[0] = 12
+    snake_x[1] = 9
+    snake_y[1] = 12
+    snake_x[2] = 8
+    snake_y[2] = 12
+
+    i64 dx = 1
+    i64 dy = 0
+    i64 pending_dx = 1
+    i64 pending_dy = 0
+    i64 food_x = 15
+    i64 food_y = 12
+    i64 score = 0
+    i64 speed = 10
+    i64 tick = 0
+    i64 frames = 0
+    i64 state = 0
+
+    while (!WindowShouldClose() && frames < frame_limit) {
+        if (state == 0) {
+            if (IsKeyPressed(263) || IsKeyPressed(65)) { if (dx != 1) { pending_dx = -1; pending_dy = 0 } }
+            if (IsKeyPressed(262) || IsKeyPressed(68)) { if (dx != -1) { pending_dx = 1; pending_dy = 0 } }
+            if (IsKeyPressed(265) || IsKeyPressed(87)) { if (dy != 1) { pending_dx = 0; pending_dy = -1 } }
+            if (IsKeyPressed(264) || IsKeyPressed(83)) { if (dy != -1) { pending_dx = 0; pending_dy = 1 } }
+
+            if (argc > 1) {
+                i64 hx = snake_x[head]
+                i64 hy = snake_y[head]
+                if (hx < food_x && dx != -1) { pending_dx = 1; pending_dy = 0 }
+                else if (hx > food_x && dx != 1) { pending_dx = -1; pending_dy = 0 }
+                else if (hy < food_y && dy != -1) { pending_dx = 0; pending_dy = 1 }
+                else if (hy > food_y && dy != 1) { pending_dx = 0; pending_dy = -1 }
+            }
+
+            tick++
+            if (tick >= speed) {
+                tick = 0
+                dx = pending_dx
+                dy = pending_dy
+                i64 next_x = snake_x[head] + dx
+                i64 next_y = snake_y[head] + dy
+
+                if (next_x < 0 || next_x >= cols || next_y < 0 || next_y >= rows) {
+                    state = 1
+                } else {
+                    bool hit_self = false
+                    for (i64 i = 0; i < length - 1; i++) {
+                        i64 index = (head - i + capacity) % capacity
+                        if (snake_x[index] == next_x && snake_y[index] == next_y) {
+                            hit_self = true
+                        }
+                    }
+                    if (hit_self) {
+                        state = 1
+                    } else {
+                        head = (head + 1) % capacity
+                        snake_x[head] = next_x
+                        snake_y[head] = next_y
+                        if (next_x == food_x && next_y == food_y) {
+                            score++
+                            if (length < capacity - 1) { length++ }
+                            if (speed > 4) { speed-- }
+                            food_x = GetRandomValue(0, cols - 1)
+                            food_y = GetRandomValue(0, rows - 1)
+                        }
+                    }
+                }
+            }
+        } else {
+            if (IsKeyPressed(82)) {
+                head = 0
+                length = 3
+                dx = 1
+                dy = 0
+                pending_dx = 1
+                pending_dy = 0
+                score = 0
+                speed = 10
+                tick = 0
+                state = 0
+                snake_x[0] = 10
+                snake_y[0] = 12
+                snake_x[1] = 9
+                snake_y[1] = 12
+                snake_x[2] = 8
+                snake_y[2] = 12
+            }
+        }
+
+        BeginDrawing()
+        ClearBackground(color(18, 18, 28))
+        for (i64 gx = 0; gx < cols; gx++) {
+            DrawRectangle(gx * cell, 0, 1, rows * cell, color(30, 30, 45))
+        }
+        for (i64 gy = 0; gy < rows; gy++) {
+            DrawRectangle(0, gy * cell, cols * cell, 1, color(30, 30, 45))
+        }
+        DrawRectangle(food_x * cell + 3, food_y * cell + 3, cell - 6, cell - 6, color(250, 80, 90))
+        for (i64 i = 0; i < length; i++) {
+            i64 index = (head - i + capacity) % capacity
+            if (i == 0) {
+                DrawRectangle(snake_x[index] * cell + 1, snake_y[index] * cell + 1, cell - 2, cell - 2, color(120, 230, 140))
+            } else {
+                DrawRectangle(snake_x[index] * cell + 2, snake_y[index] * cell + 2, cell - 4, cell - 4, color(70, 190, 110))
+            }
+        }
+        for (i64 i = 0; i < score; i++) {
+            DrawRectangle(10 + (i % 20) * 12, 10 + (i / 20) * 10, 8, 8, color(250, 210, 60))
+        }
+        if (state == 1) {
+            DrawText("GAME OVER - press R", 230, 280, 30, 0xFFFFFFFF)
+        }
+        EndDrawing()
+        frames++
+    }
+
+    CloseWindow()
+    return 0
+}

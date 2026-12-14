@@ -1,0 +1,16 @@
+from std import { io }
+
+fn combine(i32 a = 1, i32 b = 2, i32 c = 3) -> i32 {
+    return a * 100 + b * 10 + c
+}
+
+fn main() -> i32 {
+    std::io::println(combine())
+    std::io::println(combine(7))
+    std::io::println(combine(7, 8))
+    std::io::println(combine(7, 8, 9))
+    std::io::println(combine(7, skiparg, 9))
+    std::io::println(combine(skiparg, 8))
+    std::io::println(combine(skiparg, skiparg, 9))
+    return 0
+}

@@ -1,0 +1,38 @@
+import std/io
+
+fn fact(i64 n) -> i64 {
+    if (n <= 1) { return 1 }
+    return n * fact(n - 1)
+}
+
+fn defaults(i64 a, i64 b = 10, i64 c = a + b) -> i64 {
+    return a + b + c
+}
+
+fn sum(any... values) -> any {
+    any total = 0
+    foreach (value in values) { total += value }
+    return total
+}
+
+fn counter(i64 start = 0) -> any {
+    i64 count = start
+    return fn (i64 step = 1) -> i64 => {
+        count += step
+        return count
+    }
+}
+
+fn apply(any f, i64 x) -> any { return f(x) }
+
+fn main() -> i32 {
+    std::io::println("fact", fact(6))
+    std::io::println("defaults", defaults(1), defaults(1, 2), defaults(1, 2, 3))
+    std::io::println("variadic", sum(), sum(1), sum(1, 2, 3))
+    any next = counter(10)
+    std::io::println("closure", next(), next(5), next())
+    std::io::println("lambda", apply(fn (i64 x) -> i64 => x * x, 7))
+    any add = fn (i64 a, i64 b) -> i64 => a + b
+    std::io::println("lambda2", add(2, 3))
+    return 0
+}

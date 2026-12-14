@@ -1,0 +1,15 @@
+from std import { io }
+
+i8 g = 300;
+
+fn small(i8 x) -> i32 { return x }
+
+fn main() -> i32 {
+    i8 a = 300;
+    u8 b = 300;
+    i32 c = 3.99;
+    i8 d = 127;
+    d++;
+    std::io::println(a, b, c, d, g, small(300));
+    return 0
+}

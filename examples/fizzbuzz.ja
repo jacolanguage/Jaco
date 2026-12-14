@@ -1,0 +1,11 @@
+import std/io
+
+fn main() -> i32 {
+    for (i64 n = 1; n <= 20; n++) {
+        if (n % 15 == 0) { std::io::println("FizzBuzz") }
+        else if (n % 3 == 0) { std::io::println("Fizz") }
+        else if (n % 5 == 0) { std::io::println("Buzz") }
+        else { std::io::println(n) }
+    }
+    return 0
+}

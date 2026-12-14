@@ -1,0 +1,53 @@
+import std/vector
+
+namespace std {
+namespace array {
+    fn range(i64 start, i64 end) -> i64[] {
+        Vector result = Vector(8)
+        for (i64 index = start; index < end; index++) {
+            result.push(index)
+        }
+        return result.to_array()
+    }
+
+    fn sum(any[] values) -> any {
+        any total = 0
+        foreach (value in values) { total += value }
+        return total
+    }
+
+    fn map(any[] values, any transform) -> any[] {
+        Vector result = Vector(values.Length)
+        foreach (value in values) { result.push(transform(value)) }
+        return result.to_array()
+    }
+
+    fn filter(any[] values, any keep) -> any[] {
+        Vector result = Vector(8)
+        foreach (value in values) {
+            if (keep(value)) { result.push(value) }
+        }
+        return result.to_array()
+    }
+
+    fn each(any[] values, any action) -> any[] {
+        foreach (value in values) { action(value) }
+        return values
+    }
+
+    fn reverse(any[] values) -> any[] {
+        Vector result = Vector(values.Length)
+        for (i64 index = values.Length - 1; index >= 0; index--) {
+            result.push(values[index])
+        }
+        return result.to_array()
+    }
+
+    fn contains(any[] values, any target) -> bool {
+        foreach (value in values) {
+            if (value == target) { return true }
+        }
+        return false
+    }
+}
+}

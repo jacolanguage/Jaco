@@ -1,0 +1,18 @@
+import std/io
+import std/string
+
+namespace Outer {
+    namespace Inner {
+        fn greet(string who) -> string { return "hi " + who }
+    }
+}
+
+using namespace std::io;
+using namespace std::string;
+using namespace Outer::Inner;
+
+fn main() -> i32 {
+    println(upper("hello"));
+    println(greet("nested"));
+    return 0
+}

@@ -1,0 +1,30 @@
+from std import { io }
+
+class Counter {
+private:
+    i32 value;
+    mutable i32 reads;
+
+public:
+    Counter(i32 Start) {
+        this->value = Start
+        this->reads = 0
+    }
+
+    fn get() const -> i32 {
+        this->reads += 1
+        return this->value
+    }
+
+    fn set(i32 V) -> void {
+        this->value = V
+    }
+}
+
+fn main() -> i32 {
+    Counter c(5);
+    std::io::println(c.get(), c.get());
+    c.set(9);
+    std::io::println(c.get());
+    return 0
+}

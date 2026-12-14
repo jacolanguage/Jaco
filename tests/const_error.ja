@@ -1,0 +1,15 @@
+from std import { io }
+
+class Broken {
+    i32 value;
+public:
+    Broken(i32 Start) { this->value = Start }
+    fn bad() const -> void { this->value = 10 }
+}
+
+fn main() -> i32 {
+    Broken b(1);
+    b.bad();
+    std::io::println("unreachable")
+    return 0
+}

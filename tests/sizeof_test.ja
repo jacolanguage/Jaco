@@ -1,0 +1,8 @@
+import std/io
+
+fn main() -> i32 {
+    std::io::println(sizeof(i8), sizeof(i16), sizeof(i32), sizeof(i64), sizeof(i128))
+    std::io::println(sizeof(f32), sizeof(f64), sizeof(bool), sizeof(char))
+    std::io::println(sizeof(i64*), sizeof(string), sizeof(i32[]) )
+    return 0
+}

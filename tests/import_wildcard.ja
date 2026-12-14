@@ -1,0 +1,6 @@
+import std/*
+
+fn main() -> i32 {
+    std::io::println(std::string::lower("HI"), std::math::abs(-2.0), std::array::sum([1, 2]))
+    return 0
+}

@@ -1,0 +1,27 @@
+extern "C" from "test_ports/raylib.dll" {
+    void InitWindow(i32 width, i32 height, string title);
+    bool WindowShouldClose();
+    void BeginDrawing();
+    void EndDrawing();
+    void ClearBackground(u32 color);
+    void DrawRectangle(i32 x, i32 y, i32 width, i32 height, u32 color);
+    void DrawText(string text, i32 x, i32 y, i32 size, u32 color);
+    void SetTargetFPS(i32 fps);
+    void CloseWindow();
+}
+
+fn main() -> i32 {
+    InitWindow(640, 360, "Jaco + raylib")
+    SetTargetFPS(60)
+    i64 frames = 0
+    while (!WindowShouldClose() && frames < 60) {
+        BeginDrawing()
+        ClearBackground(0xFF282820)
+        DrawRectangle(100, 100, 200, 120, 0xFF3050F0)
+        DrawText("Hello from Jaco!", 150, 150, 20, 0xFFFFFFFF)
+        EndDrawing()
+        frames++
+    }
+    CloseWindow()
+    return 0
+}

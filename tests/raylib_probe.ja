@@ -1,0 +1,11 @@
+import std/io
+
+extern "C" from "test_ports/raylib.dll" {
+    i32 GetFPS();
+    bool IsWindowReady();
+}
+
+fn main() -> i32 {
+    std::io::println("fps:", GetFPS(), "window ready:", IsWindowReady())
+    return 0
+}

@@ -1,0 +1,12 @@
+fn square(i64 x) -> i64 { return x * x }
+
+fn fib(i64 n) -> i64 {
+    if (n < 2) { return n }
+    return fib(n - 1) + fib(n - 2)
+}
+
+fn main() -> i32 {
+    __writeln(square(7))
+    __writeln(fib(10))
+    return 0
+}

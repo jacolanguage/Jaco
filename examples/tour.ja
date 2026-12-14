@@ -1,0 +1,91 @@
+import std/io
+import std/math
+import std/string
+
+#define square(x) ((x) * (x))
+
+typedef i64 Number
+
+enum Color { Red, Green = 5, Blue }
+
+class Point {
+    i64 x;
+    i64 y;
+
+    fn length_squared() -> i64 {
+        return square(this->x) + square(this->y)
+    }
+}
+
+class Animal {
+    string name;
+
+    fn speak() -> string {
+        return "..."
+    }
+}
+
+class Dog : Animal {
+    fn speak() -> string {
+        return this->name + " says woof"
+    }
+}
+
+class Counter {
+    i64 count;
+
+    constructor(i64 start) {
+        this->count = start
+    }
+
+    fn next() -> i64 {
+        this->count = this->count + 1
+        return this->count
+    }
+}
+
+fn add<T>(T a, T b) -> T {
+    return a + b
+}
+
+fn main(i32 argc, i8** argv) -> i32 {
+    std::io::println("Hello from Jaco")
+
+    Number total = 0
+    i64[] numbers = [1, 2, 3, 4, 5]
+    foreach (number in numbers) {
+        total += number
+    }
+    std::io::println("sum =", total)
+
+    for (i64 i = 0; i < 3; i++) {
+        std::io::println("i =", i)
+    }
+
+    Point point = Point { x: 3, y: 4 }
+    std::io::println("3^2 + 4^2 =", point.length_squared())
+
+    Dog dog = Dog("Rex")
+    std::io::println(dog.speak())
+
+    Color color = Color::Blue
+    switch (color) {
+        case Color::Red: std::io::println("red") break
+        case Color::Green: std::io::println("green") break
+        default: std::io::println("blue")
+    }
+
+    match (total) {
+        1..9 => std::io::println("small")
+        10 => std::io::println("ten")
+        _ => std::io::println("big")
+    }
+
+    Counter counter = Counter(10)
+    std::io::println("counter:", counter.next(), counter.next())
+
+    std::io::println("upper:", std::string::upper("jaco"))
+    std::io::println("sqrt:", std::math::sqrt(16.0))
+    std::io::println("add:", add(1, 2), add("a", "b"))
+    return 0
+}
