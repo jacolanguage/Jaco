@@ -1,0 +1,8 @@
+error: boom
+  --> tests/errors/boom.ja:2
+  |
+2 |     error("boom")
+  |     ^
+trace (most recent call first):
+  main (line 2)
+stack depth: 0

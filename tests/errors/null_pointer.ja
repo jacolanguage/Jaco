@@ -1,0 +1,5 @@
+fn main() -> i32 {
+    string text = __cstr(0)
+    __writeln(text)
+    return 0
+}

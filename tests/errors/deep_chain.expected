@@ -1,0 +1,11 @@
+error: deep failure
+  --> tests/errors/deep_chain.ja:2
+  |
+2 |     error("deep failure")
+  |     ^
+trace (most recent call first):
+  innermost (line 2)
+  middle (line 7)
+  outermost (line 11)
+  main (line 15)
+stack depth: 1

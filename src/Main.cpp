@@ -515,7 +515,14 @@ int run_cli(int argument_count, char** argument_values) {
         report_error(active_source_path, error.what());
         return 1;
     } catch (const RuntimeError& error) {
-        std::cerr << styled("bold-red", "runtime error") << ": " << error.what() << "\n";
+        std::string message = error.what();
+        if (error.line > 0) {
+            message = "line " + std::to_string(error.line) + ": " + message;
+        }
+        report_error(active_source_path, message);
+        if (!error.trace.empty()) {
+            std::cerr << error.trace;
+        }
         return 1;
     } catch (const std::exception& error) {
         std::cerr << styled("bold-red", "error") << ": " << error.what() << "\n";

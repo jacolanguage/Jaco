@@ -55,6 +55,7 @@ private:
     std::map<std::string, std::string> class_parents;
     int hidden_counter = 0;
     int optimization_level = 0;
+    int current_line = 1;
 
     FunctionState& current();
     FunctionProto& proto();

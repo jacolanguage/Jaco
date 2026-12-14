@@ -44,6 +44,8 @@ find_package(Python3 COMPONENTS Interpreter)
 if (Python3_Interpreter_FOUND)
     add_test(NAME jaco-tests
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/run_tests.py $<TARGET_FILE:jaco>)
+    add_test(NAME jaco-error-tests
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/run_error_tests.py $<TARGET_FILE:jaco>)
 endif()
 
 find_program(CLANG_EXECUTABLE clang)

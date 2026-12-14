@@ -247,7 +247,11 @@ loudly at compile time - never miscompile silently.
 - [x] Phase 1 - strict bit sizes (casts now applied at init, assignment,
       compound assignment, ++/--, parameter binding, returns, field writes,
       class field defaults and `T[]` element writes; `tests/cases/widths.ja`)
-- [ ] Phase 2 - runtime errors and stack traces
+- [x] Phase 2 - runtime errors and stack traces
+      (`Instruction::line` is populated by the compiler; runtime errors
+      render clang-style with the source line and a frame trace; `error(msg)`
+      intrinsic; FFI and null-pointer failures are clean errors;
+      `tests/errors/` + `tests/run_error_tests.py`)
 - [ ] Phase 3 - garbage collection
 - [ ] Phase 4 - libffi + raylib headers
 - [x] Phase 5 - asm parity and differential tests (`tests/differential.py`,
@@ -308,3 +312,18 @@ loudly at compile time - never miscompile silently.
   natively where the VM produces `null`; shift counts >= 64 wrap at 64 bits.
 - FFI `bool` returns are now real `Bool` values in the VM (they were raw
   integers), matching the declared type and the native backend.
+- Phase 2: `Instruction::line` is the line of the innermost statement or
+  expression being compiled (`Compiler::current_line`), so saved bytecode and
+  disassembly carry useful locations too.
+- Phase 2: a `RuntimeError` thrown while an instruction executes is annotated
+  by the VM with the instruction line and a trace of every live call frame
+  (innermost first) plus the operand stack depth. The CLI renders it with the
+  existing clang-style reporter. Per-frame source files are not tracked in the
+  AST yet, so the trace shows the function name and line while the `-->` path
+  is the file given on the command line.
+- Phase 2: `error(message)` is a native-core intrinsic. Lenient semantics are
+  unchanged (missing field/index/key and division by zero still give `null`);
+  FFI load/symbol failures, `error()`, and null pointers passed to
+  `__cstr`/`__peek_*`/`__poke_*` are hard errors. `tests/errors/*.expected`
+  compares stderr; a `@platform <name>` first line marks platform-specific
+  cases.

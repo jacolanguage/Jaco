@@ -43,6 +43,9 @@ if Python.found()
   test('jaco-tests', Python,
     args: [files('tests/run_tests.py'), JacoExecutable],
     timeout: 300)
+  test('jaco-error-tests', Python,
+    args: [files('tests/run_error_tests.py'), JacoExecutable],
+    timeout: 120)
 endif
 
 Clang = find_program('clang', required: false)

@@ -1118,15 +1118,23 @@ NodePtr Parser::parse_paren_init(const TypeRef& type) {
 NodePtr Parser::parse_brace_init(const TypeRef& type) {
     int line = current().line;
     expect("{", "'{'");
-    bool named = !check("}") &&
+    bool designated = check(".");
+    bool named = !designated && !check("}") &&
                  (check_kind(TokenKind::Identifier) || check_kind(TokenKind::String)) &&
                  peek(1).text == ":";
-    if (named) {
+    if (designated || named) {
         NodePtr object = make_node(NodeKind::ObjectLit, line);
         object->type = type;
         while (!match("}")) {
-            std::string field = advance().text;
-            expect(":", "':'");
+            std::string field;
+            if (designated) {
+                expect(".", "'.'");
+                field = expect_identifier("field name");
+                expect("=", "'='");
+            } else {
+                field = advance().text;
+                expect(":", "':'");
+            }
             object->names.push_back(field);
             object->children.push_back(parse_expression());
             match(",");
@@ -1502,6 +1510,9 @@ bool Parser::object_literal_ahead() const {
     if (probe < tokens.size() && tokens[probe].text == "}") {
         return true;
     }
+    if (probe < tokens.size() && tokens[probe].text == ".") {
+        return true;
+    }
     if (probe + 1 < tokens.size() &&
         (tokens[probe].kind == TokenKind::Identifier || tokens[probe].kind == TokenKind::String) &&
         tokens[probe + 1].text == ":") {
@@ -1640,12 +1651,15 @@ NodePtr Parser::parse_object_literal() {
     object->type.name = type_token.text;
     while (!match("}")) {
         std::string field_name;
-        if (check_kind(TokenKind::Identifier) || check_kind(TokenKind::String)) {
+        if (match(".")) {
+            field_name = expect_identifier("field name");
+            expect("=", "'='");
+        } else if (check_kind(TokenKind::Identifier) || check_kind(TokenKind::String)) {
             field_name = advance().text;
+            expect(":", "':'");
         } else {
             error("expected field name");
         }
-        expect(":", "':'");
         object->names.push_back(field_name);
         object->children.push_back(parse_expression());
         match(",");

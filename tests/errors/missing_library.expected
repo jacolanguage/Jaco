@@ -1,0 +1,8 @@
+error: cannot load shared library 'definitely_not_a_real_library_xyz'
+  --> tests/errors/missing_library.ja:2
+  |
+2 |     i32 no_such_function(i32 value);
+  |     ^
+trace (most recent call first):
+  <module> (line 2)
+stack depth: 0

@@ -1,0 +1,7 @@
+extern "C" from "definitely_not_a_real_library_xyz" {
+    i32 no_such_function(i32 value);
+}
+
+fn main() -> i32 {
+    return no_such_function(1)
+}

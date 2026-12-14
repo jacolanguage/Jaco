@@ -216,6 +216,8 @@ i64 count = items.Length
 
 struct Point { i64 x; i64 y; }
 Point p = Point { x: 1, y: 2 }
+Point q { .x = 3, .y = 4 }        // C-style designated initializer
+Point r = { .y = 5 }              // unmentioned fields keep their defaults
 ```
 
 Out-of-range indexing returns `null`.

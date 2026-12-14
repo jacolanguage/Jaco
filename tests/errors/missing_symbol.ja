@@ -1,0 +1,13 @@
+#ifdef JACO_OS_WINDOWS
+extern "C" from "msvcrt.dll" {
+    i32 definitely_no_such_symbol_xyz(i32 value);
+}
+#else
+extern "C" from "libc.so.6" {
+    i32 definitely_no_such_symbol_xyz(i32 value);
+}
+#endif
+
+fn main() -> i32 {
+    return definitely_no_such_symbol_xyz(1)
+}

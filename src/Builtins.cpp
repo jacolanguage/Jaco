@@ -39,6 +39,9 @@ void install_standard_library(Vm& machine) {
         std::cout.flush();
         return null_value();
     });
+    add("error", [](Vm&, std::vector<Value>& args) -> Value {
+        throw RuntimeError(arg_string(args, 0));
+    });
     add("__writeln", [](Vm&, std::vector<Value>& args) {
         std::cout << arg_string(args, 0) << '\n';
         return null_value();
@@ -113,54 +116,72 @@ void install_standard_library(Vm& machine) {
         return null_value();
     });
     add("__cstr", [](Vm&, std::vector<Value>& args) {
-        const char* text = reinterpret_cast<const char*>(static_cast<intptr_t>(arg_int(args, 0)));
+        intptr_t address = static_cast<intptr_t>(arg_int(args, 0));
+        if (address == 0) throw RuntimeError("null pointer passed to __cstr");
+        const char* text = reinterpret_cast<const char*>(address);
         return string_value(text ? std::string(text) : std::string());
     });
     add("__peek_i32", [](Vm&, std::vector<Value>& args) {
         int32_t value = 0;
-        char* address = reinterpret_cast<char*>(static_cast<intptr_t>(arg_int(args, 0))) + arg_int(args, 1);
+        intptr_t base = static_cast<intptr_t>(arg_int(args, 0));
+        if (base == 0) throw RuntimeError("null pointer passed to __peek_i32");
+        char* address = reinterpret_cast<char*>(base) + arg_int(args, 1);
         std::memcpy(&value, address, sizeof value);
         return int_number(value);
     });
     add("__poke_i32", [](Vm&, std::vector<Value>& args) {
         int32_t value = static_cast<int32_t>(arg_int(args, 2));
-        char* address = reinterpret_cast<char*>(static_cast<intptr_t>(arg_int(args, 0))) + arg_int(args, 1);
+        intptr_t base = static_cast<intptr_t>(arg_int(args, 0));
+        if (base == 0) throw RuntimeError("null pointer passed to __poke_i32");
+        char* address = reinterpret_cast<char*>(base) + arg_int(args, 1);
         std::memcpy(address, &value, sizeof value);
         return null_value();
     });
     add("__peek_i64", [](Vm&, std::vector<Value>& args) {
         int64_t value = 0;
-        char* address = reinterpret_cast<char*>(static_cast<intptr_t>(arg_int(args, 0))) + arg_int(args, 1);
+        intptr_t base = static_cast<intptr_t>(arg_int(args, 0));
+        if (base == 0) throw RuntimeError("null pointer passed to __peek_i64");
+        char* address = reinterpret_cast<char*>(base) + arg_int(args, 1);
         std::memcpy(&value, address, sizeof value);
         return int_number(static_cast<long long>(value));
     });
     add("__poke_i64", [](Vm&, std::vector<Value>& args) {
         int64_t value = static_cast<int64_t>(arg_int(args, 2));
-        char* address = reinterpret_cast<char*>(static_cast<intptr_t>(arg_int(args, 0))) + arg_int(args, 1);
+        intptr_t base = static_cast<intptr_t>(arg_int(args, 0));
+        if (base == 0) throw RuntimeError("null pointer passed to __poke_i64");
+        char* address = reinterpret_cast<char*>(base) + arg_int(args, 1);
         std::memcpy(address, &value, sizeof value);
         return null_value();
     });
     add("__peek_f32", [](Vm&, std::vector<Value>& args) {
         float value = 0;
-        char* address = reinterpret_cast<char*>(static_cast<intptr_t>(arg_int(args, 0))) + arg_int(args, 1);
+        intptr_t base = static_cast<intptr_t>(arg_int(args, 0));
+        if (base == 0) throw RuntimeError("null pointer passed to __peek_f32");
+        char* address = reinterpret_cast<char*>(base) + arg_int(args, 1);
         std::memcpy(&value, address, sizeof value);
         return float_number(value);
     });
     add("__poke_f32", [](Vm&, std::vector<Value>& args) {
         float value = static_cast<float>(arg_double(args, 2));
-        char* address = reinterpret_cast<char*>(static_cast<intptr_t>(arg_int(args, 0))) + arg_int(args, 1);
+        intptr_t base = static_cast<intptr_t>(arg_int(args, 0));
+        if (base == 0) throw RuntimeError("null pointer passed to __poke_f32");
+        char* address = reinterpret_cast<char*>(base) + arg_int(args, 1);
         std::memcpy(address, &value, sizeof value);
         return null_value();
     });
     add("__peek_f64", [](Vm&, std::vector<Value>& args) {
         double value = 0;
-        char* address = reinterpret_cast<char*>(static_cast<intptr_t>(arg_int(args, 0))) + arg_int(args, 1);
+        intptr_t base = static_cast<intptr_t>(arg_int(args, 0));
+        if (base == 0) throw RuntimeError("null pointer passed to __peek_f64");
+        char* address = reinterpret_cast<char*>(base) + arg_int(args, 1);
         std::memcpy(&value, address, sizeof value);
         return float_number(value);
     });
     add("__poke_f64", [](Vm&, std::vector<Value>& args) {
         double value = arg_double(args, 2);
-        char* address = reinterpret_cast<char*>(static_cast<intptr_t>(arg_int(args, 0))) + arg_int(args, 1);
+        intptr_t base = static_cast<intptr_t>(arg_int(args, 0));
+        if (base == 0) throw RuntimeError("null pointer passed to __poke_f64");
+        char* address = reinterpret_cast<char*>(base) + arg_int(args, 1);
         std::memcpy(address, &value, sizeof value);
         return null_value();
     });

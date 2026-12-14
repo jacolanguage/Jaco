@@ -4,6 +4,7 @@
 #include <cctype>
 #include <cmath>
 #include <cstring>
+#include <sstream>
 
 #include "jaco/Builtins.hpp"
 #include "jaco/Ffi.hpp"
@@ -461,6 +462,7 @@ Value Vm::execute(size_t stop_depth) {
             }
             inst = current_frame.proto->code[current_frame.program_counter++];
         }
+        try {
         switch (inst.op) {
             case OpCode::Constant: {
                 const Constant& c = frames.back().proto->constants[inst.operand];
@@ -766,6 +768,28 @@ Value Vm::execute(size_t stop_depth) {
                 push(cast_value(pop(), type, inst.operand2));
                 break;
             }
+        }
+        } catch (RuntimeError& error) {
+            if (error.line == 0) {
+                error.line = inst.line;
+                std::ostringstream trace;
+                trace << "trace (most recent call first):\n";
+                for (size_t index = frames.size(); index > 0; index--) {
+                    const CallFrame& frame = frames[index - 1];
+                    int frame_line = 0;
+                    if (index == frames.size()) {
+                        frame_line = inst.line;
+                    } else if (frame.program_counter > 0 &&
+                               frame.program_counter <= frame.proto->code.size()) {
+                        frame_line = frame.proto->code[frame.program_counter - 1].line;
+                    }
+                    trace << "  " << (frame.proto ? frame.proto->name : std::string("<unknown>"))
+                          << " (line " << frame_line << ")\n";
+                }
+                trace << "stack depth: " << stack.size() << "\n";
+                error.trace = trace.str();
+            }
+            throw;
         }
     }
     return null_value();

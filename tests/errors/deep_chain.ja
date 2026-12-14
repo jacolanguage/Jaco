@@ -1,0 +1,17 @@
+fn innermost(i64 value) -> i64 {
+    error("deep failure")
+    return value
+}
+
+fn middle(i64 value) -> i64 {
+    return innermost(value + 1)
+}
+
+fn outermost(i64 value) -> i64 {
+    return middle(value * 2)
+}
+
+fn main() -> i32 {
+    __writeln(outermost(3))
+    return 0
+}

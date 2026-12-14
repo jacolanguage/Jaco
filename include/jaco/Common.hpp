@@ -16,6 +16,9 @@ public:
 class RuntimeError : public std::runtime_error {
 public:
     explicit RuntimeError(const std::string& message) : std::runtime_error(message) {}
+    // filled in by the VM when the error unwinds out of an instruction
+    int line = 0;
+    std::string trace;
 };
 
 struct TypeRef {
