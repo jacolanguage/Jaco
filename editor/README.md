@@ -9,12 +9,16 @@
 
 ## Using the Zed extension
 
-1. Build `jaco` from the repository root and put it on `PATH`.
-2. Push `tree-sitter-jaco/` to a git repository and set its URL and a revision
-   in `zed-jaco/extension.toml` under `[grammars.jaco]`. Zed clones grammars
-   from git; it cannot point at a local directory.
-3. In Zed open `zed: extensions` and choose **Install Dev Extension**, then
+1. Build `jaco` from the repository root and put it on `PATH` (on Windows also
+   keep `libffi-8.dll` reachable, e.g. `C:\msys64\mingw64\bin` on `PATH`).
+2. In Zed open `zed: extensions` and choose **Install Dev Extension**, then
    pick `zed-jaco/`.
+
+For local development `extension.toml` points the grammar at this checkout
+with a `file://` URL and a `path` (`editor/tree-sitter-jaco`). The `rev` must be
+a commit that contains the grammar; after changing the grammar, commit it and
+update `rev`. When the grammar is published, replace the URL with the real
+repository and drop `path`.
 
 ## The language server
 

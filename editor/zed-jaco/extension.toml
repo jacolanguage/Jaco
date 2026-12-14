@@ -7,8 +7,12 @@ description = "Jaco language support: syntax highlighting and the jaco language 
 repository = "https://github.com/jaco-lang/zed-jaco"
 
 [grammars.jaco]
-repository = "https://github.com/jaco-lang/tree-sitter-jaco"
-rev = "0000000000000000000000000000000000000000"
+# Local development: Zed accepts a file:// URL for the grammar repository.
+# This points at the Jaco checkout itself and uses `path` to reach the grammar.
+# When the grammar is published, replace this with its git URL and drop `path`.
+repository = "file:///C:/Users/side_/Documents/GitHub/Jaco"
+rev = "bbc8bf03c8e9af55e87ecb5a61f9434baab66fc8"
+path = "editor/tree-sitter-jaco"
 
 [language_servers.jaco]
 name = "Jaco Language Server"
