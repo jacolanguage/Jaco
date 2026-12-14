@@ -56,6 +56,20 @@ class Client:
         assert message["method"] == "textDocument/publishDiagnostics", message
         return message["params"]["diagnostics"]
 
+    def request(self, request_id, method, params):
+        self.send({"jsonrpc": "2.0", "id": request_id, "method": method, "params": params})
+        while True:
+            message = self.receive()
+            if message.get("id") == request_id:
+                return message
+
+    def complete(self, uri, line, character):
+        response = self.request(100 + line, "textDocument/completion", {
+            "textDocument": {"uri": uri},
+            "position": {"line": line, "character": character},
+        })
+        return [item["label"] for item in response["result"]]
+
     def shutdown(self):
         self.send({"jsonrpc": "2.0", "id": 99, "method": "shutdown"})
         self.receive()
@@ -101,6 +115,31 @@ def main():
     diagnostics = client.diagnostics(uri, with_import, 4)
     if diagnostics:
         print("FAIL imported names produced diagnostics", diagnostics)
+        failures += 1
+
+    document = (
+        "struct Point { i64 x; i64 y; }\n"
+        "fn main() -> i32 {\n"
+        "    Point point = Point()\n"
+        "    i64 counter = 0\n"
+        "    point.\n"
+        "    cou\n"
+        "    whi\n"
+        "    return 0\n"
+        "}\n"
+    )
+    client.diagnostics(uri, document, 5)
+    members = client.complete(uri, 4, 10)
+    if "x" not in members or "y" not in members:
+        print("FAIL member completion", members)
+        failures += 1
+    visible = client.complete(uri, 5, 7)
+    if "counter" not in visible:
+        print("FAIL local completion", visible)
+        failures += 1
+    keywords = client.complete(uri, 6, 7)
+    if "while" not in keywords:
+        print("FAIL keyword completion", keywords)
         failures += 1
 
     if client.shutdown() != 0:

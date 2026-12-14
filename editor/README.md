@@ -23,7 +23,8 @@ repository and drop `path`.
 ## The language server
 
 `jaco lsp` speaks the Language Server Protocol over stdio (JSON-RPC). It
-currently supports full document sync and publishes diagnostics from the
-parser and the compiler (with imports resolved from disk next to the file).
-Requests for unsupported methods are answered with an error instead of being
-ignored, so editors show what is missing.
+supports full document sync, publishes diagnostics from the parser and the
+compiler (with imports resolved from disk next to the file), and offers
+completion for keywords, locals in scope, globals/namespaces, and members
+after `.`, `->` or `::`. Requests for unsupported methods are answered with an
+error instead of being ignored, so editors show what is missing.
