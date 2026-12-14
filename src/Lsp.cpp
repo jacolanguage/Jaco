@@ -152,14 +152,16 @@ struct ClassInfo {
     std::string name;
     std::string parent;
     std::vector<std::pair<std::string, TypeRef>> fields;
-    std::vector<std::string> methods;
+    std::vector<std::pair<std::string, std::vector<std::string>>> methods;
 };
 
 struct DocumentIndex {
     int cursor_line = 0;
     std::set<std::string> globals;
+    std::map<std::string, std::vector<std::string>> functions;
     std::map<std::string, ClassInfo> classes;
     std::vector<std::pair<std::string, TypeRef>> locals;
+    std::vector<std::string> using_namespaces;
     std::string current_class;
 };
 
@@ -191,6 +193,13 @@ void index_node(const NodePtr& node, const std::string& prefix,
         case NodeKind::FnDecl:
         case NodeKind::Constructor: {
             index.globals.insert(prefix + node->name);
+            std::vector<std::string> parameter_names;
+            for (const Param& param : node->params) {
+                if (!param.name.empty()) {
+                    parameter_names.push_back(param.name);
+                }
+            }
+            index.functions[prefix + node->name] = parameter_names;
             if (node->line <= index.cursor_line) {
                 for (const Param& param : node->params) {
                     if (param.name.empty()) {
@@ -204,6 +213,11 @@ void index_node(const NodePtr& node, const std::string& prefix,
             }
             return;
         }
+        case NodeKind::UsingDirective:
+            if (node->line <= index.cursor_line) {
+                index.using_namespaces.push_back(node->name);
+            }
+            return;
         case NodeKind::StructDecl:
         case NodeKind::ClassDecl: {
             ClassInfo info;
@@ -217,7 +231,13 @@ void index_node(const NodePtr& node, const std::string& prefix,
                 if (member->kind == NodeKind::Field && member->text != "static") {
                     info.fields.push_back({member->name, member->type});
                 } else if (member->kind == NodeKind::FnDecl) {
-                    info.methods.push_back(member->name);
+                    std::vector<std::string> parameter_names;
+                    for (const Param& param : member->params) {
+                        if (!param.name.empty()) {
+                            parameter_names.push_back(param.name);
+                        }
+                    }
+                    info.methods.push_back({member->name, parameter_names});
                 }
             }
             index.classes[prefix + node->name] = info;
@@ -269,13 +289,57 @@ JsonValue completion_item(const std::string& label, int kind) {
     return item;
 }
 
-void add_if_matching(JsonValue& items, std::set<std::string>& seen, const std::string& name,
-                     int kind, const std::string& word) {
-    if (name.empty() || !starts_with(name, word) || !seen.insert(name).second) {
-        return;
+struct CompletionContext {
+    int line = 0;
+    int word_start = 0;
+    std::string word;
+    JsonValue items = JsonValue::array();
+    std::set<std::string> seen;
+
+    void add_text(const std::string& name, int kind) {
+        if (name.empty() || !starts_with(name, word) || !seen.insert(name).second) {
+            return;
+        }
+        items.push(completion_item(name, kind));
     }
-    items.push(completion_item(name, kind));
-}
+
+    void add_snippet(const std::string& label, int kind, const std::string& snippet) {
+        if (label.empty() || !starts_with(label, word) || !seen.insert(label).second) {
+            return;
+        }
+        JsonValue item = completion_item(label, kind);
+        item.set("insertTextFormat", JsonValue::integer(2));
+        JsonValue start = JsonValue::object();
+        start.set("line", JsonValue::integer(line));
+        start.set("character", JsonValue::integer(word_start));
+        JsonValue end = JsonValue::object();
+        end.set("line", JsonValue::integer(line));
+        end.set("character", JsonValue::integer(word_start + static_cast<int>(word.size())));
+        JsonValue range = JsonValue::object();
+        range.set("start", start);
+        range.set("end", end);
+        JsonValue edit = JsonValue::object();
+        edit.set("range", range);
+        edit.set("newText", JsonValue::string(snippet));
+        item.set("textEdit", edit);
+        items.push(item);
+    }
+
+    void add_function(const std::string& name, const std::vector<std::string>& params, int kind) {
+        std::string snippet = name + "(";
+        for (size_t index = 0; index < params.size(); index++) {
+            if (index > 0) {
+                snippet += ", ";
+            }
+            snippet += "${" + std::to_string(index + 1) + ":" + params[index] + "}";
+        }
+        if (params.empty()) {
+            snippet += "$0";
+        }
+        snippet += ")";
+        add_snippet(name, kind, snippet);
+    }
+};
 
 std::string resolve_receiver(const DocumentIndex& index, const std::string& receiver) {
     if (receiver == "this") {
@@ -292,8 +356,31 @@ std::string resolve_receiver(const DocumentIndex& index, const std::string& rece
     return "";
 }
 
-void add_members(const DocumentIndex& index, const std::string& class_name, JsonValue& items,
-                 std::set<std::string>& seen, const std::string& word) {
+bool has_global_prefix(const DocumentIndex& index, const std::string& path) {
+    std::string prefix = path + ".";
+    for (const std::string& name : index.globals) {
+        if (name == path || starts_with(name, prefix)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// Resolves a dotted path through the document's using namespace directives.
+std::string resolve_prefix(const DocumentIndex& index, const std::string& path) {
+    if (index.classes.count(path) || has_global_prefix(index, path)) {
+        return path;
+    }
+    for (auto entry = index.using_namespaces.rbegin(); entry != index.using_namespaces.rend(); ++entry) {
+        std::string candidate = *entry + "." + path;
+        if (index.classes.count(candidate) || has_global_prefix(index, candidate)) {
+            return candidate;
+        }
+    }
+    return "";
+}
+
+void add_members(const DocumentIndex& index, const std::string& class_name, CompletionContext& context) {
     std::string current = class_name;
     for (int depth = 0; depth < 32 && !current.empty(); depth++) {
         auto found = index.classes.find(current);
@@ -301,26 +388,45 @@ void add_members(const DocumentIndex& index, const std::string& class_name, Json
             break;
         }
         for (const auto& field : found->second.fields) {
-            add_if_matching(items, seen, field.first, 5, word);
+            context.add_text(field.first, 5);
         }
-        for (const std::string& method : found->second.methods) {
-            add_if_matching(items, seen, method, 2, word);
+        for (const auto& method : found->second.methods) {
+            context.add_function(method.first, method.second, 2);
         }
         current = found->second.parent;
     }
 }
 
-bool index_resolves_to_class(const DocumentIndex& index, const std::string& path);
+void add_segments(const DocumentIndex& index, const std::string& path, CompletionContext& context) {
+    std::string prefix = path.empty() ? "" : path + ".";
+    for (const std::string& name : index.globals) {
+        if (!starts_with(name, prefix)) {
+            continue;
+        }
+        std::string rest = name.substr(prefix.size());
+        size_t dot = rest.find('.');
+        if (dot != std::string::npos) {
+            context.add_text(rest.substr(0, dot), 9);
+            continue;
+        }
+        auto function = index.functions.find(name);
+        if (function != index.functions.end()) {
+            context.add_function(rest, function->second, 3);
+        } else {
+            context.add_text(rest, 5);
+        }
+    }
+}
 
-JsonValue completions(const DocumentIndex& index, const std::string& line_prefix) {
-    JsonValue items = JsonValue::array();
-    std::set<std::string> seen;
-    size_t end = line_prefix.size();
-    size_t start = end;
+JsonValue completions(const DocumentIndex& index, const std::string& line_prefix, int line) {
+    CompletionContext context;
+    context.line = line;
+    size_t start = line_prefix.size();
     while (start > 0 && is_word_char(line_prefix[start - 1])) {
         start--;
     }
-    std::string word = line_prefix.substr(start);
+    context.word_start = static_cast<int>(start);
+    context.word = line_prefix.substr(start);
     std::string before = line_prefix.substr(0, start);
     while (!before.empty() && before.back() == ' ') {
         before.pop_back();
@@ -335,9 +441,14 @@ JsonValue completions(const DocumentIndex& index, const std::string& line_prefix
         std::string receiver = before.substr(receiver_start, receiver_end - receiver_start);
         std::string class_name = resolve_receiver(index, receiver);
         if (!class_name.empty()) {
-            add_members(index, class_name, items, seen, word);
+            add_members(index, class_name, context);
+        } else {
+            std::string resolved = resolve_prefix(index, receiver);
+            if (!resolved.empty()) {
+                add_segments(index, resolved, context);
+            }
         }
-        return items;
+        return context.items;
     }
 
     if (before.size() >= 2 && before.substr(before.size() - 2) == "::") {
@@ -348,69 +459,65 @@ JsonValue completions(const DocumentIndex& index, const std::string& line_prefix
         }
         path = path.substr(path_start);
         std::string normalized;
-        for (size_t index = 0; index < path.size(); index++) {
-            if (path[index] == ':' && index + 1 < path.size() && path[index + 1] == ':') {
+        for (size_t index_char = 0; index_char < path.size(); index_char++) {
+            if (path[index_char] == ':' && index_char + 1 < path.size() && path[index_char + 1] == ':') {
                 normalized += '.';
-                index++;
+                index_char++;
             } else {
-                normalized += path[index];
+                normalized += path[index_char];
             }
         }
-        if (index_resolves_to_class(index, normalized)) {
-            add_members(index, normalized, items, seen, word);
-            return items;
-        }
-        std::string prefix = normalized.empty() ? "" : normalized + ".";
-        for (const std::string& name : index.globals) {
-            if (!starts_with(name, prefix)) {
-                continue;
+        std::string resolved = resolve_prefix(index, normalized);
+        if (!resolved.empty()) {
+            if (index.classes.count(resolved)) {
+                add_members(index, resolved, context);
+            } else {
+                add_segments(index, resolved, context);
             }
-            std::string rest = name.substr(prefix.size());
-            size_t dot = rest.find('.');
-            std::string segment = dot == std::string::npos ? rest : rest.substr(0, dot);
-            add_if_matching(items, seen, segment, dot == std::string::npos ? 5 : 9, word);
         }
-        return items;
+        return context.items;
     }
 
     for (auto entry = index.locals.rbegin(); entry != index.locals.rend(); ++entry) {
-        add_if_matching(items, seen, entry->first, 6, word);
+        context.add_text(entry->first, 6);
     }
-    for (const std::string& name : index.globals) {
-        size_t dot = name.rfind('.');
-        std::string segment = dot == std::string::npos ? name : name.substr(dot + 1);
-        add_if_matching(items, seen, segment, 3, word);
+    add_segments(index, "", context);
+    for (auto entry = index.using_namespaces.rbegin(); entry != index.using_namespaces.rend(); ++entry) {
+        add_segments(index, *entry, context);
     }
     for (const auto& pair : index.classes) {
         if (pair.first.find('.') == std::string::npos) {
-            add_if_matching(items, seen, pair.first, 22, word);
+            context.add_text(pair.first, 22);
         }
     }
-    static const char* keywords[] = {
-        "fn", "struct", "class", "enum", "namespace", "import", "from", "using",
-        "extern", "typedef", "return", "break", "continue", "if", "else", "while",
-        "do", "for", "foreach", "in", "switch", "case", "default", "match",
-        "constructor", "public", "private", "static", "mutable", "const",
-        "constexpr", "as", "lambda", "true", "false", "null", "this", "super"
+    static const struct { const char* word; const char* snippet; } keyword_snippets[] = {
+        {"fn", "fn ${1:name}(${2}) -> ${3:void} {\n\t$0\n}"},
+        {"if", "if (${1:condition}) {\n\t$0\n}"},
+        {"while", "while (${1:condition}) {\n\t$0\n}"},
+        {"for", "for (${1:i64 i = 0}; ${2:i < count}; ${3:i++}) {\n\t$0\n}"},
+        {"foreach", "foreach (${1:item} in ${2:items}) {\n\t$0\n}"},
+        {"switch", "switch (${1:value}) {\n\tcase ${2:1}:\n\t\t$0\n\t\tbreak\n}"},
+        {"match", "match (${1:value}) {\n\t${2:_} => $0\n}"},
+        {"struct", "struct ${1:Name} {\n\t$0\n}"},
+        {"class", "class ${1:Name} {\n\t$0\n}"},
+        {"enum", "enum ${1:Name} {\n\t$0\n}"},
+        {"namespace", "namespace ${1:Name} {\n\t$0\n}"},
+        {nullptr, nullptr},
     };
-    for (const char* keyword : keywords) {
-        add_if_matching(items, seen, keyword, 14, word);
+    for (int index_keyword = 0; keyword_snippets[index_keyword].word; index_keyword++) {
+        context.add_snippet(keyword_snippets[index_keyword].word, 14,
+                            keyword_snippets[index_keyword].snippet);
     }
-    return items;
-}
-
-bool index_resolves_to_class(const DocumentIndex& index, const std::string& path) {
-    if (path.empty()) {
-        return false;
+    static const char* plain_keywords[] = {
+        "import", "from", "using", "extern", "typedef", "return", "break",
+        "continue", "else", "do", "in", "case", "default", "constructor",
+        "public", "private", "static", "mutable", "const", "constexpr", "as",
+        "lambda", "true", "false", "null", "this", "super"
+    };
+    for (const char* keyword : plain_keywords) {
+        context.add_text(keyword, 14);
     }
-    if (index.classes.count(path)) {
-        return true;
-    }
-    size_t dot = path.rfind('.');
-    if (dot != std::string::npos) {
-        return index.classes.count(path.substr(dot + 1)) != 0;
-    }
-    return false;
+    return context.items;
 }
 
 std::string balance_source(const std::string& text) {
@@ -617,7 +724,7 @@ int run_language_server() {
                 }
                 prefix_text += prefix;
                 DocumentIndex index = build_index(uri, prefix_text, line);
-                send_response(id, completions(index, prefix));
+                send_response(id, completions(index, prefix, line));
             }
         } else if (is_request) {
             send_error(id, -32601, "method not supported: " + method);

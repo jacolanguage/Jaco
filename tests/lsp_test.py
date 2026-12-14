@@ -63,12 +63,15 @@ class Client:
             if message.get("id") == request_id:
                 return message
 
-    def complete(self, uri, line, character):
+    def items(self, uri, line, character):
         response = self.request(100 + line, "textDocument/completion", {
             "textDocument": {"uri": uri},
             "position": {"line": line, "character": character},
         })
-        return [item["label"] for item in response["result"]]
+        return response["result"]
+
+    def complete(self, uri, line, character):
+        return [item["label"] for item in self.items(uri, line, character)]
 
     def shutdown(self):
         self.send({"jsonrpc": "2.0", "id": 99, "method": "shutdown"})
@@ -119,27 +122,49 @@ def main():
 
     document = (
         "struct Point { i64 x; i64 y; }\n"
+        "fn hello(string who) -> void { }\n"
         "fn main() -> i32 {\n"
         "    Point point = Point()\n"
         "    i64 counter = 0\n"
         "    point.\n"
         "    cou\n"
         "    whi\n"
+        "    hel\n"
         "    return 0\n"
         "}\n"
     )
     client.diagnostics(uri, document, 5)
-    members = client.complete(uri, 4, 10)
+    members = client.complete(uri, 5, 10)
     if "x" not in members or "y" not in members:
         print("FAIL member completion", members)
         failures += 1
-    visible = client.complete(uri, 5, 7)
+    visible = client.complete(uri, 6, 7)
     if "counter" not in visible:
         print("FAIL local completion", visible)
         failures += 1
-    keywords = client.complete(uri, 6, 7)
+    keywords = client.complete(uri, 7, 7)
     if "while" not in keywords:
         print("FAIL keyword completion", keywords)
+        failures += 1
+    snippet_items = client.items(uri, 8, 7)
+    hello = next((item for item in snippet_items if item["label"] == "hello"), None)
+    if (hello is None or hello.get("insertTextFormat") != 2 or
+            "${1:who}" not in hello.get("textEdit", {}).get("newText", "")):
+        print("FAIL function snippet completion", hello)
+        failures += 1
+
+    namespaced = (
+        "import std/io\n"
+        "using namespace std\n"
+        "fn main() -> i32 {\n"
+        "    io.\n"
+        "    return 0\n"
+        "}\n"
+    )
+    client.diagnostics(uri, namespaced, 6)
+    io_members = client.complete(uri, 3, 7)
+    if "println" not in io_members:
+        print("FAIL using-namespace completion", io_members)
         failures += 1
 
     if client.shutdown() != 0:
