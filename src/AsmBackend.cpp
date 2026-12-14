@@ -194,6 +194,31 @@ bool NativeEmitter::emit(const Chunk& program_value, std::string& output_text, s
     out << "main:\n";
     out << "    subq $40, %rsp\n";
     out << "    movl %ecx, %ecx\n";
+    int main_params = static_cast<int>(
+        program_value.functions[static_cast<size_t>(main->second)]->params.size());
+    if (main_params >= 2) {
+        // materialize the VM's argv (an array of strings) from the OS argv
+        out << "    movq %rcx, 32(%rsp)\n";
+        out << "    movq %rdx, 24(%rsp)\n";
+        out << "    leaq 2(%rcx), %rax\n";
+        out << "    shlq $3, %rax\n";
+        out << "    movq %rax, %rcx\n";
+        out << "    call malloc\n";
+        out << "    movq 32(%rsp), %rcx\n";
+        out << "    movq 24(%rsp), %rdx\n";
+        out << "    movq %rcx, 0(%rax)\n";
+        out << "    movq %rcx, 8(%rax)\n";
+        out << "    xorl %esi, %esi\n";
+        out << ".Largv_copy:\n";
+        out << "    cmpq %rcx, %rsi\n";
+        out << "    jge .Largv_done\n";
+        out << "    movq (%rdx,%rsi,8), %rdi\n";
+        out << "    movq %rdi, 16(%rax,%rsi,8)\n";
+        out << "    incq %rsi\n";
+        out << "    jmp .Largv_copy\n";
+        out << ".Largv_done:\n";
+        out << "    movq %rax, %rdx\n";
+    }
     out << "    movq %rcx, %r10\n";
     out << "    call fn_" << main->second << "\n";
     out << "    addq $40, %rsp\n";
@@ -228,10 +253,6 @@ bool NativeEmitter::compile_function(int proto_index, std::string& error_text) {
         error_text = "native backend: at most 4 parameters are supported (" + proto.name + ")";
         return false;
     }
-    if (proto.name == "main" && proto.params.size() >= 2) {
-        error_text = "native backend: main with an argument vector is not supported";
-        return false;
-    }
     const int locals_count = static_cast<int>(proto.locals.size());
 
     std::ostringstream body;
@@ -252,6 +273,10 @@ bool NativeEmitter::compile_function(int proto_index, std::string& error_text) {
     auto new_label = [this](const std::string& prefix) {
         return ".L" + prefix + std::to_string(label_counter++);
     };
+    if (proto.name == "main" && proto.params.size() >= 2 && slot_meta.size() >= 2) {
+        // the entry wrapper hands main a VM-style array of strings
+        slot_meta[1].kind_value = SlotKind::String;
+    }
     auto fail = [&error_text, &proto](const std::string& message) {
         error_text = "native backend: " + message + " in function '" + proto.name + "'";
         return false;
@@ -1093,7 +1118,12 @@ bool NativeEmitter::compile_function(int proto_index, std::string& error_text) {
                 emit("xorl %eax, %eax");
                 body << done << ":\n";
                 emit("movq %rax, " + temp_address(eval_depth));
-                meta[static_cast<size_t>(eval_depth)] = SlotMeta{};
+                SlotMeta result;
+                if (meta[static_cast<size_t>(eval_depth)].kind_value == SlotKind::String) {
+                    // indexing a string, or an array the backend knows holds strings
+                    result.kind_value = SlotKind::String;
+                }
+                meta[static_cast<size_t>(eval_depth)] = result;
                 eval_depth++;
                 break;
             }

@@ -373,3 +373,7 @@ loudly at compile time - never miscompile silently.
   become opaque pointers, fixed-size array fields are expanded into separate
   fields to keep the C layout, and header-only helpers are only bound when the
   DLL actually exports them.
+- Native `main(i32 argc, i8** argv)` is supported: the entry wrapper turns the
+  OS argv into a VM-style array of strings, so `argc`, `argv[i]` and string
+  comparisons agree with the VM. Struct-by-value raylib calls stay VM-only in
+  the native subset.

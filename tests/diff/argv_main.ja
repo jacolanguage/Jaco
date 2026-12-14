@@ -1,3 +1,5 @@
 fn main(i32 argc, i8** argv) -> i32 {
-    return argc
+    __writeln(argc > 0)
+    __writeln(argv[0] == argv[0])
+    return 0
 }
