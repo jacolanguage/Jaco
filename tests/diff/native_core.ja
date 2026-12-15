@@ -1,0 +1,11 @@
+fn main() -> i32 {
+    __writeln(__os())
+    __writeln(__pow(2.0, 10.0))
+    __writeln(__sin(0.0))
+    __writeln(__cos(0.0))
+    i8* memory = __alloc(16)
+    __writeln(memory != 0)
+    __free(memory)
+    __writeln(__cstr("hello"))
+    return 0
+}
