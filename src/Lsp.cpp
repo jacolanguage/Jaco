@@ -586,7 +586,7 @@ void publish_diagnostics(const std::string& uri, const std::string& text) {
     std::vector<std::string> lines = split_lines(text);
     JsonValue diagnostics = JsonValue::array();
     std::string message;
-    int line = 1;
+    std::vector<std::string> warnings;
     try {
         std::string path = uri_to_path(uri);
         NodePtr program;
@@ -595,24 +595,34 @@ void publish_diagnostics(const std::string& uri, const std::string& text) {
         } else {
             program = parse_source(text);
         }
-        compile_source(program);
+        compile_source(program, 0, &warnings);
     } catch (const CompileError& error) {
         message = error.what();
     } catch (const std::exception& error) {
         message = error.what();
     }
+    // an error replaces the warnings (compilation stopped before them)
+    std::vector<std::pair<std::string, int>> all;
     if (!message.empty()) {
-        if (message.rfind("line ", 0) == 0) {
+        all.push_back({message, 1});
+    } else {
+        for (const std::string& warning : warnings) {
+            all.push_back({warning, 2});
+        }
+    }
+    for (auto [entry, severity] : all) {
+        int line = 1;
+        if (entry.rfind("line ", 0) == 0) {
             size_t index = 5;
             size_t digits = index;
-            while (digits < message.size() &&
-                   std::isdigit(static_cast<unsigned char>(message[digits]))) {
+            while (digits < entry.size() &&
+                   std::isdigit(static_cast<unsigned char>(entry[digits]))) {
                 digits++;
             }
             if (digits > index) {
-                line = std::atoi(message.substr(index, digits - index).c_str());
-                if (digits < message.size() && message[digits] == ':') {
-                    message = trim_text(message.substr(digits + 1));
+                line = std::atoi(entry.substr(index, digits - index).c_str());
+                if (digits < entry.size() && entry[digits] == ':') {
+                    entry = trim_text(entry.substr(digits + 1));
                 }
             }
         }
@@ -630,9 +640,9 @@ void publish_diagnostics(const std::string& uri, const std::string& text) {
         range.set("end", end);
         JsonValue diagnostic = JsonValue::object();
         diagnostic.set("range", range);
-        diagnostic.set("severity", JsonValue::integer(1));
+        diagnostic.set("severity", JsonValue::integer(severity));
         diagnostic.set("source", JsonValue::string("jaco"));
-        diagnostic.set("message", JsonValue::string(message));
+        diagnostic.set("message", JsonValue::string(entry));
         diagnostics.push(diagnostic);
     }
     JsonValue params = JsonValue::object();

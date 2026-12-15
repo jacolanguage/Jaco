@@ -517,3 +517,6 @@ after `import std/io`), with `std` searched last so nothing existing changes.
   (`severity`, `message`, `file`, `line`), for errors and warnings alike.
   The error-test runner reads leading `@args` / `@platform` directives from an
   `.expected` file, so the JSON case is tested with `@args --json`.
+- The language server publishes compiler warnings as severity-2 diagnostics
+  (the error, when there is one, replaces them). `lsp_test.py` checks that an
+  unused local produces exactly one warning diagnostic on the right line.

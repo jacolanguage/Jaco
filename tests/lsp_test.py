@@ -120,6 +120,14 @@ def main():
         print("FAIL imported names produced diagnostics", diagnostics)
         failures += 1
 
+    with_warning = "fn main() -> i32 {\n    i64 unused = 5\n    return 0\n}\n"
+    diagnostics = client.diagnostics(uri, with_warning, 41)
+    if (len(diagnostics) != 1 or diagnostics[0]["severity"] != 2 or
+            "unused" not in diagnostics[0]["message"] or
+            diagnostics[0]["range"]["start"]["line"] != 1):
+        print("FAIL warning diagnostics", diagnostics)
+        failures += 1
+
     document = (
         "struct Point { i64 x; i64 y; }\n"
         "fn hello(string who) -> void { }\n"
