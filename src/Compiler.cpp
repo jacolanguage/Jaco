@@ -202,9 +202,11 @@ void Compiler::collect_globals(const std::vector<NodePtr>& items, const std::str
                             (member->kind == NodeKind::Field || member->kind == NodeKind::FnDecl)) {
                             private_members[prefix + item->name].insert(member->name);
                         }
-                        if (member->kind == NodeKind::FnDecl && !member->flag) {
+                        if (member->kind == NodeKind::FnDecl) {
                             class_methods[prefix + item->name].insert(member->name);
-                            if (member->text == "const") {
+                            if (member->flag) {
+                                static_methods[prefix + item->name].insert(member->name);
+                            } else if (member->text == "const") {
                                 const_methods[prefix + item->name].insert(member->name);
                             }
                         }
@@ -409,12 +411,42 @@ void Compiler::check_const_method_call(const std::string& class_name, const std:
     if (owner.empty()) {
         return;
     }
+    auto statics = static_methods.find(owner);
+    if (statics != static_methods.end() && statics->second.count(method_name)) {
+        return;
+    }
     auto found = const_methods.find(owner);
     if (found != const_methods.end() && found->second.count(method_name)) {
         return;
     }
     throw CompileError("line " + std::to_string(line) + ": cannot call non-const method '" +
                        method_name + "' from a const method");
+}
+
+bool Compiler::is_known_class(const std::string& name) {
+    if (class_qualified.count(name)) {
+        return true;
+    }
+    for (const auto& entry : class_qualified) {
+        if (entry.second == name) {
+            return true;
+        }
+    }
+    return false;
+}
+
+void Compiler::check_known_member(const TypeRef& base_type, const std::string& member_name,
+                                  int line) {
+    if (!is_known_class(base_type.name) || member_name == "Class") {
+        return;
+    }
+    if (field_type(base_type.name, member_name) != nullptr) {
+        return;
+    }
+    if (!method_owner(base_type.name, member_name).empty()) {
+        return;
+    }
+    warn(line, "class '" + base_type.name + "' has no member '" + member_name + "'");
 }
 
 std::optional<TypeRef> Compiler::element_type(const TypeRef& container) {
@@ -1741,6 +1773,9 @@ void Compiler::compile_assign(const NodePtr& Node) {
         std::optional<TypeRef> base_type = expression_type(target->children[0]);
         if (base_type) {
             check_member_visibility(base_type->name, target->name, Node->line);
+            if (!is_simple) {
+                check_known_member(*base_type, target->name, Node->line);
+            }
         }
         TypeRef* declared = nullptr;
         if (base_type) {
@@ -1891,6 +1926,7 @@ void Compiler::compile_member(const NodePtr& Node) {
     std::optional<TypeRef> base_type = expression_type(base);
     if (base_type) {
         check_member_visibility(base_type->name, Node->name, Node->line);
+        check_known_member(*base_type, Node->name, Node->line);
         if (base->kind == NodeKind::Ident && base->name == "this") {
             check_const_method_call(base_type->name, Node->name, Node->line);
         }

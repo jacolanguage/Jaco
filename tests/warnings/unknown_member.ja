@@ -1,0 +1,13 @@
+class Circle {
+    i64 radius;
+    fn area() -> i64 { return this->radius * this->radius }
+}
+
+fn main() -> i32 {
+    Circle circle = Circle()
+    circle.radius = 3
+    __writeln(circle.area())
+    __writeln(circle.Class)
+    __writeln(circle.diameter)
+    return 0
+}

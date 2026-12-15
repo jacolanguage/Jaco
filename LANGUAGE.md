@@ -512,12 +512,16 @@ Warnings are non-fatal: they go to stderr and compilation continues.
 ```text
 warning: unused variable 'x'
 warning: unreachable code
+warning: class 'Circle' has no member 'diameter'
 ```
 
 - `unused variable` - a local is declared but never read (parameters and
   hidden compiler names are not reported).
 - `unreachable code` - a statement follows a `return`, `break` or `continue`
   in the same block.
+- `class has no member` - a read of a member the class does not declare.
+  Writing creates the field at runtime, so writes are not reported, and
+  `.Class` is always valid.
 
 ## Runtime errors
 

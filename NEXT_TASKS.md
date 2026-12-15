@@ -504,3 +504,10 @@ after `import std/io`), with `std` searched last so nothing existing changes.
   are deliberately not analyzed to avoid false positives). Tests live in
   `tests/warnings` and share `run_error_tests.py` with the error cases
   (warnings expect exit code 0).
+- Unknown-member warning: reading `instance.member` when the instance's type
+  is a known class and the member is neither a field nor a method (static
+  methods included, since they are attached to the class too) warns. Writes
+  are exempt because the VM creates fields on assignment, and `.Class` is a
+  built-in. It is a warning rather than an error because unknown members are
+  documented lenient (`null`) behavior; the warning catches typos without
+  breaking dynamic programs.

@@ -1,0 +1,5 @@
+warning: class 'Circle' has no member 'diameter'
+  --> tests/warnings/unknown_member.ja:11
+   |
+11 |     __writeln(circle.diameter)
+   |     ^
