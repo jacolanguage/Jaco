@@ -77,6 +77,12 @@ JacoExecutable = executable('jaco', 'src/Main.cpp',
   link_args: FfiLinkArguments + JacoLinkArguments,
   link_with: JacoRuntime)
 
+JacoLspExecutable = executable('jaco-lsp', 'src/LspMain.cpp',
+  include_directories: JacoIncludes,
+  cpp_args: JacoArguments,
+  link_args: FfiLinkArguments + JacoLinkArguments,
+  link_with: JacoRuntime)
+
 Python = import('python').find_installation(required: false)
 if Python.found()
   test('jaco-tests', Python,
@@ -95,6 +101,15 @@ if Python.found() and Clang.found() and LlvmConfigTool.found()
   test('jaco-differential', Python,
     args: [files('tests/differential.py'), JacoExecutable],
     timeout: 900)
+endif
+
+# `meson compile -C build package` collects the compiler, the language server,
+# the libffi runtime and std/ into dist/ (the same layout on every OS).
+if Python.found()
+  run_target('package',
+    command: [Python, files('tools/package.py'),
+      '--build-dir', meson.current_build_dir(),
+      '--output', meson.current_source_dir() / 'dist'])
 endif
 
 EmbedTest = executable('embed_test', 'tests/embed_test.cpp',

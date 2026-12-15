@@ -35,6 +35,10 @@ add_executable(jaco src/Main.cpp)
 target_link_libraries(jaco PRIVATE jaco_runtime)
 target_compile_features(jaco PRIVATE cxx_std_17)
 
+add_executable(jaco-lsp src/LspMain.cpp)
+target_link_libraries(jaco-lsp PRIVATE jaco_runtime)
+target_compile_features(jaco-lsp PRIVATE cxx_std_17)
+
 # libffi gives the VM real dynamic FFI calls. Only its headers are vendored
 # (vendor/ffi/include) so a package manager include dir cannot shadow the
 # standard C headers.
