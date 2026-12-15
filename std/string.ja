@@ -4,6 +4,10 @@ namespace std {
 namespace string {
     fn len(string s) -> i64 { return s.Length }
 
+    // "null", "bool", "int", "float", "string", "array", "object", "class",
+    // "function" or "native" - the dynamic kind of a value.
+    fn type_name(any value) -> string { return __type(value) }
+
     fn slice(string s, i64 start, i64 count) -> string {
         if (start < 0) { start = 0 }
         if (start > s.Length) { start = s.Length }

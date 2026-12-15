@@ -261,7 +261,7 @@ v.push_back(4);
 
 ```ja
 i64[] v = [1, 2, 3]
-v[v.Length] = 4        // append
+v = v + [4]            // append (arrays concatenate with +)
 ```
 
 ### Structs and classes

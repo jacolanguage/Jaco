@@ -140,8 +140,10 @@ core (`__write`, `__input`, `__read_file`, `__os`, `__pow`, ... installed by the
 | --- | --- |
 | `std/io` | `io::println`, `io::print`, `io::eprintln`, `io::input`, `io::read_line`, `io::printfmt`, `io::printlnfmt` |
 | `std/math` | `math::sqrt`, `abs`, `pow`, `floor`, `ceil`, `round`, `min`, `max`, `clamp`, `sign`, `sin`, `cos`, `tan`, `log`, `exp`, `random`, `pi` |
-| `std/string` | `string::upper`, `lower`, `trim`, `split`, `join`, `replace`, `contains`, `find`, `starts_with`, `ends_with`, `repeat`, `chars`, `parse_int`, `parse_float`, `format` |
+| `std/string` | `string::upper`, `lower`, `trim`, `split`, `join`, `replace`, `contains`, `find`, `starts_with`, `ends_with`, `repeat`, `chars`, `parse_int`, `parse_float`, `format`, `type_name` |
 | `std/array` | `array::range`, `sum`, `map`, `filter`, `each`, `reverse`, `contains` |
+| `std/map` | `Map` class: `set`, `get`, `has`, `remove`, `clear`, `length`, `is_empty`, `all_keys`, `all_values` |
+| `std/json` | `json::parse`, `json::stringify`, `json::pretty` (objects are `Map`, arrays `any[]`) |
 | `std/fs` | `fs::read_file`, `fs::write_file`, `fs::exists` |
 | `std/os` | `os::name`, `os::is_windows`, `os::is_linux`, `os::is_macos` |
 

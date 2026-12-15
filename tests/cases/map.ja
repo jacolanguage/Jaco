@@ -1,0 +1,18 @@
+import std/map
+
+fn main() -> i32 {
+    Map m = Map()
+    m.set("a", 1)
+    m.set("b", 2)
+    m.set("a", 3)
+    __writeln(m.length())
+    __writeln(m.get("a"))
+    __writeln(m.has("c"))
+    __writeln(m.remove("b"))
+    __writeln(m.length())
+    any[] keys = m.all_keys()
+    __writeln(keys[0])
+    m.clear()
+    __writeln(m.length())
+    return 0
+}

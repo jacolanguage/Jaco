@@ -1,0 +1,14 @@
+import std/map
+import std/vector
+
+fn main() -> i32 {
+    any value = Map()
+    Map fields = dynamic_cast<Map>(value)
+    __writeln(fields != null)
+    Vector items = dynamic_cast<Vector>(value)
+    __writeln(items == null)
+    any number = 42
+    Map wrong = dynamic_cast<Map>(number)
+    __writeln(wrong == null)
+    return 0
+}

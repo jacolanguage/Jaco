@@ -38,6 +38,22 @@ long long arg_int(const std::vector<Value>& args, size_t index) {
     return index < args.size() ? to_int(args[index]) : 0;
 }
 
+std::string kind_name(ValueKind kind) {
+    switch (kind) {
+        case ValueKind::Null: return "null";
+        case ValueKind::Bool: return "bool";
+        case ValueKind::Int: return "int";
+        case ValueKind::Float: return "float";
+        case ValueKind::String: return "string";
+        case ValueKind::Array: return "array";
+        case ValueKind::Object: return "object";
+        case ValueKind::Class: return "class";
+        case ValueKind::Function: return "function";
+        case ValueKind::Native: return "native";
+    }
+    return "unknown";
+}
+
 }
 
 void install_standard_library(Vm& machine) {
@@ -59,6 +75,9 @@ void install_standard_library(Vm& machine) {
     add("__gc_collect", [](Vm&, std::vector<Value>&) {
         gc_request_collection();
         return null_value();
+    });
+    add("__type", [](Vm&, std::vector<Value>& args) {
+        return string_value(kind_name(args.empty() ? ValueKind::Null : args[0].kind));
     });
     add("syscall", [](Vm&, std::vector<Value>& args) -> Value {
         long long number = arg_int(args, 0);

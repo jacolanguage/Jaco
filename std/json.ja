@@ -1,0 +1,326 @@
+import std/map
+import std/string
+
+namespace std {
+namespace json {
+
+fn is_digit(string c) -> bool { return string::find_char("0123456789", c) >= 0 }
+
+fn hex_value(string c) -> i64 { return string::find_char("0123456789abcdef", string::lower(c)) }
+
+// one code point as UTF-8 (strings are byte strings)
+fn utf8(i64 code) -> string {
+    if (code < 0x80) {
+        return (char)code
+    }
+    if (code < 0x800) {
+        return (char)(0xC0 | (code >> 6)) + (char)(0x80 | (code & 0x3F))
+    }
+    if (code < 0x10000) {
+        return (char)(0xE0 | (code >> 12)) + (char)(0x80 | ((code >> 6) & 0x3F)) +
+               (char)(0x80 | (code & 0x3F))
+    }
+    return (char)(0xF0 | (code >> 18)) + (char)(0x80 | ((code >> 12) & 0x3F)) +
+           (char)(0x80 | ((code >> 6) & 0x3F)) + (char)(0x80 | (code & 0x3F))
+}
+
+fn parse_number(string raw) -> f64 {
+    i64 index = 0
+    f64 sign = 1.0
+    if (raw.Length > 0 && raw[0] == "-") {
+        sign = -1.0
+        index = 1
+    }
+    f64 value = 0.0
+    while (index < raw.Length && is_digit(raw[index])) {
+        value = value * 10.0 + (f64)string::find_char("0123456789", raw[index])
+        index++
+    }
+    if (index < raw.Length && raw[index] == ".") {
+        index++
+        f64 scale = 0.1
+        while (index < raw.Length && is_digit(raw[index])) {
+            value += (f64)string::find_char("0123456789", raw[index]) * scale
+            scale = scale / 10.0
+            index++
+        }
+    }
+    i64 exponent = 0
+    if (index < raw.Length && (raw[index] == "e" || raw[index] == "E")) {
+        index++
+        i64 exponent_sign = 1
+        if (index < raw.Length && (raw[index] == "+" || raw[index] == "-")) {
+            if (raw[index] == "-") { exponent_sign = -1 }
+            index++
+        }
+        while (index < raw.Length && is_digit(raw[index])) {
+            exponent = exponent * 10 + string::find_char("0123456789", raw[index])
+            index++
+        }
+        exponent = exponent * exponent_sign
+    }
+    value = value * sign
+    while (exponent > 0) { value = value * 10.0; exponent-- }
+    while (exponent < 0) { value = value / 10.0; exponent++ }
+    return value
+}
+
+class Parser {
+private:
+    string text;
+    i64 position;
+
+    fn peek() -> string {
+        if (this->position >= this->text.Length) { return "" }
+        return this->text[this->position]
+    }
+
+    fn advance() -> string {
+        string c = this->peek()
+        this->position = this->position + 1
+        return c
+    }
+
+    fn fail(string message) -> void {
+        error("json: " + message + " at offset " + (string)this->position)
+    }
+
+    fn skip_space() -> void {
+        while (this->position < this->text.Length) {
+            string c = this->text[this->position]
+            if (c != " " && c != "\t" && c != "\n" && c != "\r") { return }
+            this->position = this->position + 1
+        }
+    }
+
+    fn expect(string wanted) -> void {
+        if (this->peek() != wanted) { this->fail("expected '" + wanted + "'") }
+        this->position = this->position + 1
+    }
+
+    fn read_hex4() -> i64 {
+        i64 result = 0
+        for (i64 index = 0; index < 4; index++) {
+            i64 digit = hex_value(this->advance())
+            if (digit < 0) { this->fail("bad unicode escape") }
+            result = result * 16 + digit
+        }
+        return result
+    }
+
+    fn has_unicode_escape() -> bool {
+        if (this->position + 5 >= this->text.Length) { return false }
+        return this->text[this->position] == "\\" && this->text[this->position + 1] == "u"
+    }
+
+    fn string_value() -> string {
+        this->expect("\"")
+        string result = ""
+        while (true) {
+            if (this->position >= this->text.Length) { this->fail("unterminated string") }
+            string c = this->advance()
+            if (c == "\"") { return result }
+            if (c != "\\") {
+                result += c
+                continue
+            }
+            string escape = this->advance()
+            if (escape == "\"") { result += "\"" }
+            else if (escape == "\\") { result += "\\" }
+            else if (escape == "/") { result += "/" }
+            else if (escape == "b") { result += "\x08" }
+            else if (escape == "f") { result += "\x0c" }
+            else if (escape == "n") { result += "\n" }
+            else if (escape == "r") { result += "\r" }
+            else if (escape == "t") { result += "\t" }
+            else if (escape == "u") {
+                i64 code = this->read_hex4()
+                if (code >= 0xD800 && code <= 0xDBFF && this->has_unicode_escape()) {
+                    this->advance()
+                    this->advance()
+                    i64 low = this->read_hex4()
+                    if (low >= 0xDC00 && low <= 0xDFFF) {
+                        code = 0x10000 + (code - 0xD800) * 1024 + (low - 0xDC00)
+                    } else {
+                        result += utf8(code)
+                        code = low
+                    }
+                }
+                result += utf8(code)
+            } else {
+                this->fail("unknown escape")
+            }
+        }
+        return result
+    }
+
+    fn number_value() -> any {
+        i64 start = this->position
+        bool is_float = false
+        if (this->peek() == "-") { this->advance() }
+        while (is_digit(this->peek())) { this->advance() }
+        if (this->peek() == ".") {
+            is_float = true
+            this->advance()
+            while (is_digit(this->peek())) { this->advance() }
+        }
+        if (this->peek() == "e" || this->peek() == "E") {
+            is_float = true
+            this->advance()
+            if (this->peek() == "+" || this->peek() == "-") { this->advance() }
+            while (is_digit(this->peek())) { this->advance() }
+        }
+        string raw = string::slice(this->text, start, this->position - start)
+        if (raw == "" || raw == "-") { this->fail("bad number") }
+        if (!is_float) { return string::parse_int(raw) }
+        return parse_number(raw)
+    }
+
+    fn literal(string word, any value) -> any {
+        for (i64 index = 0; index < word.Length; index++) {
+            if (this->advance() != word[index]) { this->fail("expected '" + word + "'") }
+        }
+        return value
+    }
+
+    fn array_value() -> any[] {
+        this->expect("[")
+        any[] items = []
+        this->skip_space()
+        if (this->peek() == "]") {
+            this->advance()
+            return items
+        }
+        while (true) {
+            items = items + [this->value()]
+            this->skip_space()
+            string c = this->advance()
+            if (c == "]") { return items }
+            if (c != ",") { this->fail("expected ',' or ']'") }
+        }
+        return items
+    }
+
+    fn object_value() -> Map {
+        this->expect("{")
+        Map fields = Map()
+        this->skip_space()
+        if (this->peek() == "}") {
+            this->advance()
+            return fields
+        }
+        while (true) {
+            this->skip_space()
+            string key = this->string_value()
+            this->skip_space()
+            this->expect(":")
+            fields.set(key, this->value())
+            this->skip_space()
+            string c = this->advance()
+            if (c == "}") { return fields }
+            if (c != ",") { this->fail("expected ',' or '}'") }
+        }
+        return fields
+    }
+
+public:
+    constructor(string given) {
+        this->text = given
+        this->position = 0
+    }
+
+    fn value() -> any {
+        this->skip_space()
+        string c = this->peek()
+        if (c == "{") { return this->object_value() }
+        if (c == "[") { return this->array_value() }
+        if (c == "\"") { return this->string_value() }
+        if (c == "t") { return this->literal("true", true) }
+        if (c == "f") { return this->literal("false", false) }
+        if (c == "n") { return this->literal("null", null) }
+        if (c == "-" || is_digit(c)) { return this->number_value() }
+        this->fail("unexpected character '" + c + "'")
+        return null
+    }
+
+    fn finish() -> void {
+        this->skip_space()
+        if (this->position < this->text.Length) { this->fail("trailing characters") }
+    }
+}
+
+// Parses one JSON document. Objects become std.Map, arrays any[],
+// numbers i64 (or f64 when they have a fraction/exponent), plus string,
+// bool and null. Throws a runtime error on malformed input.
+fn parse(string text) -> any {
+    Parser parser = Parser(text)
+    any result = parser.value()
+    parser.finish()
+    return result
+}
+
+fn quote(string text) -> string {
+    string result = "\""
+    for (i64 index = 0; index < text.Length; index++) {
+        string c = text[index]
+        if (c == "\"") { result += "\\\"" }
+        else if (c == "\\") { result += "\\\\" }
+        else if (c == "\n") { result += "\\n" }
+        else if (c == "\r") { result += "\\r" }
+        else if (c == "\t") { result += "\\t" }
+        else if (c == "\x08") { result += "\\b" }
+        else if (c == "\x0c") { result += "\\f" }
+        else { result += c }
+    }
+    return result + "\""
+}
+
+fn pad(bool pretty, i64 depth) -> string {
+    if (!pretty) { return "" }
+    return "\n" + string::repeat("  ", depth)
+}
+
+fn stringify_value(any value, bool pretty, i64 depth) -> string {
+    string kind = string::type_name(value)
+    if (kind == "null") { return "null" }
+    if (kind == "bool") {
+        if (value == true) { return "true" }
+        return "false"
+    }
+    if (kind == "string") { return quote((string)value) }
+    if (kind == "array") {
+        any[] items = value
+        if (items.Length == 0) { return "[]" }
+        string result = "["
+        for (i64 index = 0; index < items.Length; index++) {
+            if (index > 0) { result += "," }
+            result += pad(pretty, depth + 1)
+            result += stringify_value(items[index], pretty, depth + 1)
+        }
+        result += pad(pretty, depth)
+        return result + "]"
+    }
+    if (kind == "object") {
+        Map fields = dynamic_cast<Map>(value)
+        if (fields == null) { return "{}" }
+        any[] keys = fields.all_keys()
+        if (keys.Length == 0) { return "{}" }
+        string result = "{"
+        for (i64 index = 0; index < keys.Length; index++) {
+            if (index > 0) { result += "," }
+            result += pad(pretty, depth + 1)
+            result += quote((string)keys[index]) + ":"
+            if (pretty) { result += " " }
+            result += stringify_value(fields.get(keys[index]), pretty, depth + 1)
+        }
+        result += pad(pretty, depth)
+        return result + "}"
+    }
+    return (string)value
+}
+
+fn stringify(any value) -> string { return stringify_value(value, false, 0) }
+fn pretty(any value) -> string { return stringify_value(value, true, 0) }
+
+}
+}

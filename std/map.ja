@@ -1,0 +1,66 @@
+namespace std {
+// An insertion-ordered associative array. Lookup is a linear scan, which is
+// the right trade-off while arrays are the only container the VM has.
+class Map {
+private:
+    any[] keys;
+    any[] values;
+
+public:
+    constructor() {
+        this->keys = []
+        this->values = []
+    }
+
+    fn length() -> i64 { return this->keys.Length }
+    fn is_empty() -> bool { return this->keys.Length == 0 }
+
+    fn index_of(any key) -> i64 {
+        for (i64 index = 0; index < this->keys.Length; index++) {
+            if (this->keys[index] == key) { return index }
+        }
+        return -1
+    }
+
+    fn has(any key) -> bool { return this->index_of(key) >= 0 }
+
+    fn get(any key) -> any {
+        i64 found = this->index_of(key)
+        if (found < 0) { return null }
+        return this->values[found]
+    }
+
+    fn set(any key, any value) -> void {
+        i64 found = this->index_of(key)
+        if (found < 0) {
+            this->keys = this->keys + [key]
+            this->values = this->values + [value]
+            return
+        }
+        this->values[found] = value
+    }
+
+    fn remove(any key) -> bool {
+        i64 found = this->index_of(key)
+        if (found < 0) { return false }
+        any[] kept_keys = []
+        any[] kept_values = []
+        for (i64 index = 0; index < this->keys.Length; index++) {
+            if (index == found) { continue }
+            kept_keys = kept_keys + [this->keys[index]]
+            kept_values = kept_values + [this->values[index]]
+        }
+        this->keys = kept_keys
+        this->values = kept_values
+        return true
+    }
+
+    fn clear() -> void {
+        this->keys = []
+        this->values = []
+    }
+
+    fn all_keys() -> any[] { return this->keys }
+    fn all_values() -> any[] { return this->values }
+}
+}

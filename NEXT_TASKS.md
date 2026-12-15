@@ -157,7 +157,8 @@ The rest of the polish list:
   shadowing, unreachable code), `--json` diagnostics.
 - Tooling: `jaco fmt` formatter, deeper LSP, package manager, docs site,
   playground.
-- More stdlib: map/set, JSON, time, testing module (`std/fs.ja` exists).
+- More stdlib: set, time, testing module (`std/map.ja` and `std/json.ja` now
+  exist).
 - Cross-platform native backends: x86-64 SysV (Linux/macOS), ARM64.
 - Self-hosting experiments: write a non-trivial tool in Jaco (JSON parser,
   calculator, static site generator) and fix the pain points it reveals.
@@ -525,3 +526,25 @@ and an enum table (member values when constant) for the native backend.
 - The language server publishes compiler warnings as severity-2 diagnostics
   (the error, when there is one, replaces them). `lsp_test.py` checks that an
   unused local produces exactly one warning diagnostic on the right line.
+- Writing `std/json.ja` as the self-hosting exercise found two things.
+  `dynamic_cast<T>` compared the raw type name against the runtime class name,
+  which is qualified, so it never matched a namespaced class; the compiler now
+  resolves the cast type like any other class name (so `dynamic_cast<Map>`
+  works from outside `std`). And `arr[arr.Length] = x` silently does nothing
+  (the VM ignores out-of-range writes) even though `GETTING_STARTED.md`
+  advertised it as append; the docs now show `arr = arr + [x]`. Whether an
+  index equal to Length should append is an open language decision (it would
+  need the same behavior in the native backend).
+- `__type(value)` is a new native-core primitive returning "null", "bool",
+  "int", "float", "string", "array", "object", "class", "function" or
+  "native"; `std/string` exposes it as `string::type_name`. It exists because
+  a JSON stringifier given an `any` must tell a string from an array (both
+  index and have `.Length`) and there was no way to do that in the language.
+  The native backend does not lower it, so it rejects such programs loudly.
+- `std/map.ja` is an insertion-ordered `Map` (linear scan over parallel key and
+  value arrays - arrays are the only container the VM has) and `std/json.ja`
+  builds on it: `json::parse`, `json::stringify`, `json::pretty`. JSON objects
+  are `Map`, arrays `any[]`, numbers `i64` unless they have a fraction or
+  exponent (`f64`), plus `string`, `bool` and `null`. `\u` escapes become
+  UTF-8 bytes (surrogate pairs combined), malformed input is a runtime error
+  with the offset. The docs table lists both modules.

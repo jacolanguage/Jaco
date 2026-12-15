@@ -1,0 +1,25 @@
+import std/json
+import std/map
+
+fn main() -> i32 {
+    any document = std::json::parse("{\"name\": \"jaco\", \"version\": 1, \"ratio\": 2.5, \"ok\": true, \"none\": null, \"list\": [1, 2, 3]}")
+    Map fields = document
+    __writeln(fields.get("name"))
+    __writeln(fields.get("version") + 1)
+    __writeln(fields.get("ratio"))
+    __writeln(fields.get("ok"))
+    __writeln(fields.get("none"))
+    any[] list = fields.get("list")
+    __writeln(list.Length)
+    __writeln(list[2])
+    __writeln(std::json::stringify(document))
+    __writeln(std::json::parse("[true, false, null]").Length)
+    __writeln(std::json::parse("\"\\u00e9\"").Length)
+    __writeln(std::json::parse("\"\\uD83D\\uDE00\"").Length)
+    __writeln(std::json::parse("\"a\\nb\"").Length)
+    __writeln(std::json::stringify(std::json::parse("\"a\\nb\"")))
+    __writeln(std::json::stringify(std::json::parse("-0.5e1")))
+    Map empty = std::json::parse("{}")
+    __writeln(empty.length())
+    return 0
+}

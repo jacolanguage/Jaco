@@ -82,7 +82,7 @@ Chunk Compiler::compile(const NodePtr& program, int level, std::vector<std::stri
         "__peek_i32", "__poke_i32", "__peek_i64", "__poke_i64",
         "__peek_f32", "__poke_f32", "__peek_f64", "__poke_f64",
         "__pow", "__log", "__exp", "__sin", "__cos", "__tan", "error",
-        "__gc_objects", "__gc_collect", "syscall"
+        "__gc_objects", "__gc_collect", "syscall", "__type"
     };
     for (const char* name : native_names) {
         global_names.insert(name);
@@ -1441,7 +1441,13 @@ void Compiler::compile_expression(const NodePtr& expression) {
             int mode = 0;
             if (expression->text == "dynamic_cast") mode = 1;
             else if (expression->text == "bit_cast") mode = 2;
-            emit(OpCode::Cast, string_constant(expression->type.to_string()), mode);
+            std::string cast_type = expression->type.to_string();
+            if (mode == 1) {
+                // runtime class names are qualified ("std.Map"), so the check
+                // has to compare against the resolved class name
+                cast_type = normalize_class(expression->type.name);
+            }
+            emit(OpCode::Cast, string_constant(cast_type), mode);
             break;
         }
         case NodeKind::Range:
