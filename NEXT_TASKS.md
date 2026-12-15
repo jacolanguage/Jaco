@@ -595,6 +595,14 @@ and an enum table (member values when constant) for the native backend.
   ("++/-- currently supports variables only"), so the std modules use
   `this->field = this->field + 1`. Member/index inc-dec is written down
   instead of being half-done.
+- Registry plan (no hosting server needed at first): path and git
+  dependencies work today. The next step is an *index* - a git repository of
+  one TOML file per package (`name`, `description`, `repository`, `tags`) that
+  can live on GitHub/GitLab for free - so `jaco add <name>` can look a package
+  up and write a git dependency; `jaco fetch` already clones tags. Tarball
+  hosting (GitHub Releases or any static host) comes next for reproducible
+  downloads, and a real registry server (upload API, auth, versions) only
+  when publishing needs it. The git index stays compatible with all of them.
 - Multi-error reporting: `Compiler::compile` catches a `CompileError` per
   top-level item, restores the module state (function stack and its scopes,
   namespace/using stacks, class context, mutable fields) and keeps going, up
