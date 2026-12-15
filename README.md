@@ -143,6 +143,8 @@ core (`__write`, `__input`, `__read_file`, `__os`, `__pow`, ... installed by the
 | `std/string` | `string::upper`, `lower`, `trim`, `split`, `join`, `replace`, `contains`, `find`, `starts_with`, `ends_with`, `repeat`, `chars`, `parse_int`, `parse_float`, `format`, `type_name` |
 | `std/array` | `array::range`, `sum`, `map`, `filter`, `each`, `reverse`, `contains` |
 | `std/map` | `Map` class: `set`, `get`, `has`, `remove`, `clear`, `length`, `is_empty`, `all_keys`, `all_values` |
+| `std/set` | `Set` class: `add`, `remove`, `has`, `clear`, `length`, `is_empty`, `all_items` |
+| `std/testing` | `testing::assert`, `assert_equal`, `assert_not_equal` (a failure throws with a message) |
 | `std/json` | `json::parse`, `json::stringify`, `json::pretty` (objects are `Map`, arrays `any[]`) |
 | `std/fs` | `fs::read_file`, `fs::write_file`, `fs::exists` |
 | `std/os` | `os::name`, `os::is_windows`, `os::is_linux`, `os::is_macos` |

@@ -158,8 +158,7 @@ The rest of the polish list:
   shadowing, unreachable code), `--json` diagnostics.
 - Tooling: `jaco fmt` formatter, deeper LSP, package manager, docs site,
   playground.
-- More stdlib: set, time, testing module (`std/map.ja` and `std/json.ja` now
-  exist).
+- More stdlib: time module (map, set, json and testing exist now).
 - Cross-platform native backends: x86-64 SysV (Linux/macOS), ARM64.
 - Self-hosting experiments: write a non-trivial tool in Jaco (JSON parser,
   calculator, static site generator) and fix the pain points it reveals.
@@ -549,6 +548,11 @@ and an enum table (member values when constant) for the native backend.
   exponent (`f64`), plus `string`, `bool` and `null`. `\u` escapes become
   UTF-8 bytes (surrogate pairs combined), malformed input is a runtime error
   with the offset. The docs table lists both modules.
+- `std/set.ja` is a `Set` backed by `Map` (values map to `true`), and
+  `std/testing.ja` has `assert`, `assert_equal` and `assert_not_equal` that
+  throw a runtime error with the message on failure - a test program stops at
+  the first failure with a trace. Both are covered by the `set.ja` golden
+  case.
 - Multi-error reporting: `Compiler::compile` catches a `CompileError` per
   top-level item, restores the module state (function stack and its scopes,
   namespace/using stacks, class context, mutable fields) and keeps going, up

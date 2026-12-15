@@ -1,0 +1,20 @@
+import std/map
+
+namespace std {
+// A set of values backed by Map; membership has the same linear lookup cost.
+class Set {
+private:
+    Map entries;
+
+public:
+    constructor() { this->entries = Map() }
+
+    fn add(any value) -> void { this->entries.set(value, true) }
+    fn remove(any value) -> bool { return this->entries.remove(value) }
+    fn has(any value) -> bool { return this->entries.has(value) }
+    fn length() -> i64 { return this->entries.length() }
+    fn is_empty() -> bool { return this->entries.is_empty() }
+    fn clear() -> void { this->entries.clear() }
+    fn all_items() -> any[] { return this->entries.all_keys() }
+}
+}

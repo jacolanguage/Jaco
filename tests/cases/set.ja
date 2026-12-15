@@ -1,0 +1,21 @@
+import std/set
+import std/testing
+
+fn main() -> i32 {
+    Set seen = Set()
+    seen.add("a")
+    seen.add("b")
+    seen.add("a")
+    __writeln(seen.length())
+    __writeln(seen.has("a"))
+    __writeln(seen.remove("b"))
+    __writeln(seen.has("b"))
+    any[] items = seen.all_items()
+    __writeln(items[0])
+    std::testing::assert(seen.length() == 1)
+    std::testing::assert_equal(seen.has("a"), true)
+    std::testing::assert_not_equal(seen.has("b"), true)
+    seen.clear()
+    __writeln(seen.is_empty())
+    return 0
+}

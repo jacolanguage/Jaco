@@ -1,0 +1,24 @@
+namespace std {
+namespace testing {
+    // A failed assertion throws a runtime error with the message, so a test
+    // program stops at the first failure with a stack trace.
+
+    fn assert(bool condition, string message = "assertion failed") -> void {
+        if (!condition) { error(message) }
+    }
+
+    fn assert_equal(any actual, any expected, string message = "") -> void {
+        if (actual == expected) { return }
+        string detail = "expected '" + (string)expected + "', got '" + (string)actual + "'"
+        if (message != "") { detail = message + ": " + detail }
+        error(detail)
+    }
+
+    fn assert_not_equal(any actual, any unexpected, string message = "") -> void {
+        if (actual != unexpected) { return }
+        string detail = "did not expect '" + (string)unexpected + "'"
+        if (message != "") { detail = message + ": " + detail }
+        error(detail)
+    }
+}
+}
