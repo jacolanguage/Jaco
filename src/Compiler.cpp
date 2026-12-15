@@ -58,7 +58,7 @@ Chunk Compiler::compile(const NodePtr& program, int level) {
         "__peek_i32", "__poke_i32", "__peek_i64", "__poke_i64",
         "__peek_f32", "__poke_f32", "__peek_f64", "__poke_f64",
         "__pow", "__log", "__exp", "__sin", "__cos", "__tan", "error",
-        "__gc_objects", "__gc_collect"
+        "__gc_objects", "__gc_collect", "syscall"
     };
     for (const char* name : native_names) {
         global_names.insert(name);

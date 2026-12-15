@@ -1,0 +1,6 @@
+syscall out
+wrote: 12
+opened: true
+exists: true
+read: hello device 12
+removed: true

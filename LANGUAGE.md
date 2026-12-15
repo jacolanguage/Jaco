@@ -365,6 +365,32 @@ See the module table in `README.md`. The native core (`__`-prefixed names) is
 internal: console I/O, file I/O, OS detection and libm primitives. Everything
 else lives in `std/` as Jaco code.
 
+### Direct device access
+
+`syscall(number, ...)` is a small portable system interface implemented by both
+backends, with these numbers:
+
+| number | meaning |
+| --- | --- |
+| 0 | `read(fd, buffer, count)` |
+| 1 | `write(fd, buffer, count)` |
+| 2 | `open(path, flags)` - platform flags (`open(2)` / the CRT) |
+| 3 | `close(fd)` |
+| 4 | `seek(fd, offset, whence)` |
+| 5 | `remove(path)` |
+| 6 | `exists(path)` - 0 when the path exists |
+| 7 | `getcwd(buffer, size)` |
+| 8 | `exit(code)` |
+
+Buffers are strings (their characters) or integer addresses from `__alloc`.
+`std/io` wraps it as `device_write`, `device_read`, `device_open`,
+`device_close`, `device_seek`, `device_remove`, `device_exists` plus
+`open_read`/`open_write`/`open_append`, and `io::input`/`io::read_line` are
+built on top. The VM implements the numbers in C++ for the host platform; the
+native backend emits real `syscall` instructions on Linux and calls the
+equivalent CRT functions on Windows (which has no stable syscall ABI). The
+native backend requires the syscall number to be a compile-time constant.
+
 ## Lenient semantics
 
 - unknown fields / indexes / keys -> `null`

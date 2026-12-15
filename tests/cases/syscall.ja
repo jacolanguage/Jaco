@@ -1,0 +1,24 @@
+import std/io
+
+fn main() -> i32 {
+    i64 written = std::io::device_write(1, "syscall out\n")
+    std::io::println("wrote:", written)
+
+    string path = "build/syscall_test.txt"
+    i64 fd = std::io::open_write(path)
+    std::io::println("opened:", fd > 0)
+    std::io::device_write(fd, "hello device")
+    std::io::device_close(fd)
+
+    std::io::println("exists:", std::io::device_exists(path))
+    i64 read_fd = std::io::open_read(path)
+    i8* buffer = __alloc(64)
+    i64 count = std::io::device_read(read_fd, buffer, 63)
+    __poke_i32(buffer, (i32)count, 0)
+    std::io::println("read:", __cstr(buffer), count)
+    std::io::device_close(read_fd)
+
+    std::io::device_remove(path)
+    std::io::println("removed:", !std::io::device_exists(path))
+    return 0
+}

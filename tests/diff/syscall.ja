@@ -1,0 +1,16 @@
+#ifdef JACO_OS_WINDOWS
+#define WRITE_FLAGS 769
+#else
+#define WRITE_FLAGS 577
+#endif
+
+fn main() -> i32 {
+    __writeln(syscall(1, 1, "direct\n", 7))
+    i64 fd = syscall(2, "build/syscall_native.txt", WRITE_FLAGS)
+    __writeln(fd > 0)
+    __writeln(syscall(1, fd, "native device", 13))
+    __writeln(syscall(3, fd))
+    __writeln(syscall(6, "build/syscall_native.txt"))
+    __writeln(syscall(5, "build/syscall_native.txt"))
+    return 0
+}

@@ -400,3 +400,13 @@ loudly at compile time - never miscompile silently.
   (-> 1.45 MB) and stripping the symbol table finishes it (-> ~0.89 MB). The
   remaining big item is `<iostream>` (~85 KB in a minimal program); replacing
   it with `<cstdio>` is a later cleanup.
+- Direct device access: `syscall(number, ...)` is a portable table
+  (read/write/open/close/seek/remove/exists/getcwd/exit) implemented by the VM
+  in C++ per platform and by the native backend as real `syscall`
+  instructions on Linux and CRT calls on Windows (Windows has no stable
+  syscall ABI). `std/io` wraps it as `device_*` plus
+  `open_read/open_write/open_append`, and `input`/`read_line` now run on it.
+  The open flags are the platform's own, which is why `std/io` picks them
+  with `#ifdef JACO_OS_*`. The native backend needs a constant syscall number.
+- `__cstr` of an already-string value is the identity now (it used to go
+  through `to_int` and fail), matching the native backend.

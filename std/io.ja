@@ -3,6 +3,29 @@ import std/vector
 
 namespace std {
 namespace io {
+    // Portable syscall numbers, implemented by the VM and the native backend:
+    //   0 read(fd, buffer, count)      1 write(fd, buffer, count)
+    //   2 open(path, flags)           3 close(fd)
+    //   4 seek(fd, offset, whence)    5 remove(path)
+    //   6 exists(path)               7 getcwd(buffer, size)
+    //   8 exit(code)
+    // Buffers are strings (their characters) or integer addresses from
+    // __alloc. The open flags are the platform's own (the CRT on Windows,
+    // open(2) elsewhere), so the device helpers below pick them per OS.
+#ifdef JACO_OS_WINDOWS
+#define JACO_O_RDONLY 0
+#define JACO_O_WRONLY 1
+#define JACO_O_APPEND 8
+#define JACO_O_CREAT 256
+#define JACO_O_TRUNC 512
+#else
+#define JACO_O_RDONLY 0
+#define JACO_O_WRONLY 1
+#define JACO_O_APPEND 1024
+#define JACO_O_CREAT 64
+#define JACO_O_TRUNC 512
+#endif
+
     fn join(any[] values) -> string {
         string result = ""
         bool first = true
@@ -19,6 +42,46 @@ namespace io {
     fn eprint(any... values) -> void { __ewrite(join(values)) }
     fn eprintln(any... values) -> void { __ewriteln(join(values)) }
 
+    fn device_write(i64 fd, string text) -> i64 {
+        return syscall(1, fd, text, text.Length)
+    }
+
+    fn device_read(i64 fd, i8* buffer, i64 count) -> i64 {
+        return syscall(0, fd, buffer, count)
+    }
+
+    fn device_open(string path, i64 flags) -> i64 {
+        return syscall(2, path, flags)
+    }
+
+    fn device_close(i64 fd) -> i64 {
+        return syscall(3, fd)
+    }
+
+    fn device_seek(i64 fd, i64 offset, i64 whence) -> i64 {
+        return syscall(4, fd, offset, whence)
+    }
+
+    fn device_remove(string path) -> i64 {
+        return syscall(5, path)
+    }
+
+    fn device_exists(string path) -> bool {
+        return syscall(6, path) == 0
+    }
+
+    fn open_read(string path) -> i64 {
+        return device_open(path, JACO_O_RDONLY)
+    }
+
+    fn open_write(string path) -> i64 {
+        return device_open(path, JACO_O_WRONLY | JACO_O_CREAT | JACO_O_TRUNC)
+    }
+
+    fn open_append(string path) -> i64 {
+        return device_open(path, JACO_O_WRONLY | JACO_O_CREAT | JACO_O_APPEND)
+    }
+
     fn format_call(any[] values) -> string {
         if (values.Length == 0) { return "" }
         Vector rest = Vector(values.Length)
@@ -33,7 +96,28 @@ namespace io {
     fn printlnf(any... values) -> void { __writeln(format_call(values)) }
     fn printlnfmt(any... values) -> void { __writeln(format_call(values)) }
 
-    fn input(string prompt = "") -> string { return __input(prompt) }
-    fn read_line() -> string { return __read_line() }
+    fn input(string prompt = "") -> string {
+        __write(prompt)
+        return read_line()
+    }
+
+    fn read_line() -> string {
+        i8* buffer = __alloc(1024)
+        i64 count = device_read(0, buffer, 1020)
+        if (count <= 0) {
+            __free(buffer)
+            return ""
+        }
+        __poke_i32(buffer, (i32)count, 0)
+        string text = __cstr(buffer)
+        __free(buffer)
+        if (text.Length > 0 && text[text.Length - 1] == "\n") {
+            text = std::string::slice(text, 0, text.Length - 1)
+        }
+        if (text.Length > 0 && text[text.Length - 1] == "\r") {
+            text = std::string::slice(text, 0, text.Length - 1)
+        }
+        return text
+    }
 }
 }

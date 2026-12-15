@@ -9,6 +9,15 @@
 #include <iostream>
 #include <sstream>
 
+#ifdef _WIN32
+#include <direct.h>
+#include <fcntl.h>
+#include <io.h>
+#else
+#include <fcntl.h>
+#include <unistd.h>
+#endif
+
 #include "jaco/Vm.hpp"
 
 #include "jaco/Gc.hpp"
@@ -49,6 +58,103 @@ void install_standard_library(Vm& machine) {
     });
     add("__gc_collect", [](Vm&, std::vector<Value>&) {
         gc_request_collection();
+        return null_value();
+    });
+    add("syscall", [](Vm&, std::vector<Value>& args) -> Value {
+        long long number = arg_int(args, 0);
+        auto pointer_arg = [&args](size_t index) -> char* {
+            if (index >= args.size()) {
+                return nullptr;
+            }
+            if (args[index].kind == ValueKind::String && args[index].string_data) {
+                return const_cast<char*>(args[index].string_data->c_str());
+            }
+            return reinterpret_cast<char*>(static_cast<intptr_t>(to_int(args[index])));
+        };
+        long long first = arg_int(args, 1);
+        long long second = arg_int(args, 2);
+        long long third = arg_int(args, 3);
+        long long fourth = arg_int(args, 4);
+        switch (number) {
+            case 0: {  // read(fd, buffer, count)
+                std::cout.flush();
+                char* buffer = pointer_arg(2);
+                return int_number(
+#ifdef _WIN32
+                    _read(static_cast<int>(first), buffer, static_cast<unsigned>(third))
+#else
+                    ::read(static_cast<int>(first), buffer, static_cast<size_t>(third))
+#endif
+                );
+            }
+            case 1: {  // write(fd, buffer, count)
+                std::cout.flush();
+                char* buffer = pointer_arg(2);
+                return int_number(
+#ifdef _WIN32
+                    _write(static_cast<int>(first), buffer, static_cast<unsigned>(third))
+#else
+                    ::write(static_cast<int>(first), buffer, static_cast<size_t>(third))
+#endif
+                );
+            }
+            case 2: {  // open(path, mode) -> fd, mode 0 read, 1 write, 2 append
+                char* path = pointer_arg(1);
+                long long mode = second;
+#ifdef _WIN32
+                int flags = mode == 0 ? _O_RDONLY
+                          : mode == 2 ? (_O_WRONLY | _O_CREAT | _O_APPEND)
+                                      : (_O_WRONLY | _O_CREAT | _O_TRUNC);
+                return int_number(_open(path, flags, _S_IREAD | _S_IWRITE));
+#else
+                int flags = mode == 0 ? O_RDONLY
+                          : mode == 2 ? (O_WRONLY | O_CREAT | O_APPEND)
+                                      : (O_WRONLY | O_CREAT | O_TRUNC);
+                return int_number(::open(path, flags, 0644));
+#endif
+            }
+            case 3:  // close(fd)
+#ifdef _WIN32
+                return int_number(_close(static_cast<int>(first)));
+#else
+                return int_number(::close(static_cast<int>(first)));
+#endif
+            case 4:  // seek(fd, offset, whence)
+#ifdef _WIN32
+                return int_number(_lseeki64(static_cast<int>(first), second, static_cast<int>(third)));
+#else
+                return int_number(::lseek(static_cast<int>(first), second, static_cast<int>(third)));
+#endif
+            case 5: {  // remove(path)
+                char* path = pointer_arg(1);
+#ifdef _WIN32
+                return int_number(_unlink(path));
+#else
+                return int_number(::unlink(path));
+#endif
+            }
+            case 6: {  // exists(path) -> 0 when it exists
+                char* path = pointer_arg(1);
+#ifdef _WIN32
+                return int_number(_access(path, 0));
+#else
+                return int_number(::access(path, F_OK));
+#endif
+            }
+            case 7: {  // getcwd(buffer, size)
+                char* buffer = pointer_arg(1);
+#ifdef _WIN32
+                return int_number(_getcwd(buffer, static_cast<int>(second)) == nullptr ? -1 : 0);
+#else
+                return int_number(::getcwd(buffer, static_cast<size_t>(second)) == nullptr ? -1 : 0);
+#endif
+            }
+            case 8:  // exit(code)
+                std::exit(static_cast<int>(first));
+            default:
+                throw RuntimeError("unknown syscall number " + std::to_string(number));
+        }
+        (void)fourth;
         return null_value();
     });
     add("__writeln", [](Vm&, std::vector<Value>& args) {
@@ -125,6 +231,9 @@ void install_standard_library(Vm& machine) {
         return null_value();
     });
     add("__cstr", [](Vm&, std::vector<Value>& args) {
+        if (!args.empty() && args[0].kind == ValueKind::String) {
+            return args[0];
+        }
         intptr_t address = static_cast<intptr_t>(arg_int(args, 0));
         if (address == 0) throw RuntimeError("null pointer passed to __cstr");
         const char* text = reinterpret_cast<const char*>(address);

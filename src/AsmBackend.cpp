@@ -55,6 +55,8 @@ struct SlotMeta {
     SlotKind kind_value = SlotKind::None;
     std::string text;
     bool unsigned_value = false;
+    bool is_constant = false;
+    long long constant_value = 0;
 };
 
 class NativeEmitter {
@@ -456,7 +458,10 @@ bool NativeEmitter::compile_function(int proto_index, std::string& error_text) {
                     }
                     emit("movq $" + wide_to_string(c.int_value) + ", %rax");
                     emit("movq %rax, " + temp_address(eval_depth));
-                    meta[static_cast<size_t>(eval_depth)] = SlotMeta{};
+                    SlotMeta constant_meta;
+                    constant_meta.is_constant = true;
+                    constant_meta.constant_value = static_cast<long long>(c.int_value);
+                    meta[static_cast<size_t>(eval_depth)] = constant_meta;
                     eval_depth++;
                 } else if (c.kind_value == ConstantKind::String) {
                     std::string label_name = intern_string(c.string_value);
@@ -547,8 +552,13 @@ bool NativeEmitter::compile_function(int proto_index, std::string& error_text) {
             }
             case OpCode::GetGlobal: {
                 std::string name = constant_string(proto, inst.operand);
+                static const std::set<std::string> native_core = {
+                    "__pow", "__log", "__exp", "__sin", "__cos", "__tan",
+                    "__alloc", "__free", "__cstr", "__os", "syscall"
+                };
                 if (function_indices.count(name) || extern_symbols.count(name) ||
-                    name == "__writeln" || name == "__write" || name == "__new_array") {
+                    name == "__writeln" || name == "__write" || name == "__new_array" ||
+                    native_core.count(name)) {
                     meta[static_cast<size_t>(eval_depth)] = SlotMeta{SlotKind::Function, name};
                     eval_depth++;
                 } else {
@@ -989,6 +999,134 @@ bool NativeEmitter::compile_function(int proto_index, std::string& error_text) {
                     emit("movq %rax, " + temp_address(callee_index));
                     eval_depth = callee_index + 1;
                     meta[static_cast<size_t>(callee_index)] = result;
+                    break;
+                }
+                static const std::map<std::string, std::string> double_functions = {
+                    {"__pow", "pow"}, {"__log", "log"}, {"__exp", "exp"},
+                    {"__sin", "sin"}, {"__cos", "cos"}, {"__tan", "tan"}
+                };
+                auto double_function = double_functions.find(name);
+                if (double_function != double_functions.end()) {
+                    if (arg_count > 4) {
+                        return fail("too many arguments to " + name);
+                    }
+                    for (int index = 0; index < arg_count; index++) {
+                        load_double(callee_index + 1 + index, "%xmm" + std::to_string(index));
+                    }
+                    emit("call " + double_function->second);
+                    emit("movq %xmm0, " + temp_address(callee_index));
+                    eval_depth = callee_index + 1;
+                    SlotMeta m;
+                    m.kind_value = SlotKind::Float;
+                    meta[static_cast<size_t>(callee_index)] = m;
+                    break;
+                }
+                if (name == "__alloc" || name == "__free") {
+                    if (arg_count != 1) {
+                        return fail(name + " needs one argument");
+                    }
+                    emit("movq " + temp_address(callee_index + 1) + ", %rcx");
+                    emit("call " + std::string(name == "__alloc" ? "malloc" : "free"));
+                    if (name == "__free") {
+                        emit("xorl %eax, %eax");
+                    }
+                    emit("movq %rax, " + temp_address(callee_index));
+                    eval_depth = callee_index + 1;
+                    meta[static_cast<size_t>(callee_index)] = SlotMeta{};
+                    break;
+                }
+                if (name == "__cstr") {
+                    if (arg_count != 1) {
+                        return fail("__cstr needs one argument");
+                    }
+                    emit("movq " + temp_address(callee_index + 1) + ", %rax");
+                    emit("movq %rax, " + temp_address(callee_index));
+                    eval_depth = callee_index + 1;
+                    SlotMeta m;
+                    m.kind_value = SlotKind::String;
+                    meta[static_cast<size_t>(callee_index)] = m;
+                    break;
+                }
+                if (name == "__os") {
+                    std::string platform =
+#if defined(_WIN32)
+                        "windows";
+#elif defined(__APPLE__)
+                        "macos";
+#else
+                        "linux";
+#endif
+                    std::string platform_label = intern_string(platform);
+                    emit("leaq " + platform_label + "(%rip), %rax");
+                    emit("movq %rax, " + temp_address(callee_index));
+                    eval_depth = callee_index + 1;
+                    SlotMeta m;
+                    m.kind_value = SlotKind::String;
+                    meta[static_cast<size_t>(callee_index)] = m;
+                    break;
+                }
+                if (name == "syscall") {
+                    if (arg_count < 1 || !meta[static_cast<size_t>(callee_index + 1)].is_constant) {
+                        return fail("the syscall number must be a constant in the native backend");
+                    }
+                    long long number = meta[static_cast<size_t>(callee_index + 1)].constant_value;
+                    int supplied = arg_count - 1;
+#if defined(_WIN32)
+                    const char* symbol = nullptr;
+                    int needed = 0;
+                    switch (number) {
+                        case 0: symbol = "_read"; needed = 3; break;
+                        case 1: symbol = "_write"; needed = 3; break;
+                        case 2: symbol = "_open"; needed = 3; break;
+                        case 3: symbol = "_close"; needed = 1; break;
+                        case 4: symbol = "_lseeki64"; needed = 3; break;
+                        case 5: symbol = "_unlink"; needed = 1; break;
+                        case 6: symbol = "_access"; needed = 2; break;
+                        case 7: symbol = "_getcwd"; needed = 2; break;
+                        case 8: symbol = "exit"; needed = 1; break;
+                        default: return fail("unknown syscall number " + std::to_string(number));
+                    }
+                    static const char* argument_registers[4] = {"%rcx", "%rdx", "%r8", "%r9"};
+                    for (int index = 0; index < needed && index < 4; index++) {
+                        if (index < supplied) {
+                            emit("movq " + temp_address(callee_index + 2 + index) + ", " +
+                                 argument_registers[index]);
+                        } else if (number == 2 && index == 2) {
+                            emit("movq $420, %r8");
+                        } else {
+                            emit("xorl %eax, %eax");
+                            emit("movq %rax, " + std::string(argument_registers[index]));
+                        }
+                    }
+                    emit("call " + std::string(symbol));
+#else
+                    long long system_number = -1;
+                    switch (number) {
+                        case 0: system_number = 0; break;    // read
+                        case 1: system_number = 1; break;    // write
+                        case 2: system_number = 2; break;    // open
+                        case 3: system_number = 3; break;    // close
+                        case 4: system_number = 8; break;    // lseek
+                        case 5: system_number = 87; break;   // unlink
+                        case 6: system_number = 21; break;   // access
+                        case 7: system_number = 79; break;   // getcwd
+                        case 8: system_number = 231; break;  // exit_group
+                        default: return fail("unknown syscall number " + std::to_string(number));
+                    }
+                    static const char* syscall_registers[6] = {"%rdi", "%rsi", "%rdx", "%r10", "%r8", "%r9"};
+                    for (int index = 0; index < supplied && index < 6; index++) {
+                        emit("movq " + temp_address(callee_index + 2 + index) + ", " +
+                             syscall_registers[index]);
+                    }
+                    if (number == 2 && supplied < 3) {
+                        emit("movq $420, %rdx");
+                    }
+                    emit("movq $" + std::to_string(system_number) + ", %rax");
+                    emit("syscall");
+#endif
+                    emit("movq %rax, " + temp_address(callee_index));
+                    eval_depth = callee_index + 1;
+                    meta[static_cast<size_t>(callee_index)] = SlotMeta{};
                     break;
                 }
                 auto target = function_indices.find(name);
