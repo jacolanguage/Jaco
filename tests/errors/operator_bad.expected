@@ -1,0 +1,5 @@
+error: expected one of + - * / % == != < <= > >= after 'operator'
+  --> tests/errors/operator_bad.ja:2
+  |
+2 |     fn operator??() -> i64 { return 0 }
+  |        ^

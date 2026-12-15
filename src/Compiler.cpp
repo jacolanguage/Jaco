@@ -235,6 +235,7 @@ void Compiler::collect_globals(const std::vector<NodePtr>& items, const std::str
                         }
                         if (member->kind == NodeKind::FnDecl) {
                             class_methods[prefix + item->name].insert(member->name);
+                            class_method_returns[prefix + item->name + "." + member->name] = member->type;
                             if (member->flag) {
                                 static_methods[prefix + item->name].insert(member->name);
                             } else if (member->text == "const") {
@@ -433,6 +434,22 @@ std::string Compiler::method_owner(const std::string& class_name, const std::str
     return "";
 }
 
+TypeRef* Compiler::method_return_type(const std::string& class_name, const std::string& method_name) {
+    std::string current_name = normalize_class(class_name);
+    for (int depth = 0; depth < 32 && !current_name.empty(); depth++) {
+        auto found = class_method_returns.find(current_name + "." + method_name);
+        if (found != class_method_returns.end()) {
+            return &found->second;
+        }
+        auto parent = class_parents.find(current_name);
+        if (parent == class_parents.end()) {
+            break;
+        }
+        current_name = normalize_class(parent->second);
+    }
+    return nullptr;
+}
+
 void Compiler::check_const_method_call(const std::string& class_name, const std::string& method_name,
                                        int line) {
     if (!current().is_const_method) {
@@ -522,6 +539,24 @@ std::optional<TypeRef> Compiler::expression_type(const NodePtr& expression) {
             TypeRef* declared = field_type(base->name, expression->name);
             if (declared) {
                 return *declared;
+            }
+            TypeRef* returned = method_return_type(base->name, expression->name);
+            if (returned) {
+                return *returned;
+            }
+            return std::nullopt;
+        }
+        case NodeKind::Binary: {
+            if (expression->children.size() < 2) {
+                return std::nullopt;
+            }
+            std::optional<TypeRef> left = expression_type(expression->children[0]);
+            if (!left) {
+                return std::nullopt;
+            }
+            TypeRef* returned = method_return_type(left->name, "operator" + expression->text);
+            if (returned) {
+                return *returned;
             }
             return std::nullopt;
         }
@@ -1680,6 +1715,9 @@ void Compiler::compile_binary(const NodePtr& Node) {
         }
         return;
     }
+    if (compile_operator_call(Node)) {
+        return;
+    }
     compile_expression(Node->children[0]);
     compile_expression(Node->children[1]);
     if (op == "+") emit(OpCode::Add);
@@ -1700,6 +1738,30 @@ void Compiler::compile_binary(const NodePtr& Node) {
     else if (op == ">") emit(OpCode::Gt);
     else if (op == ">=") emit(OpCode::Ge);
     else emit(OpCode::Null);
+}
+
+// a + b becomes a.operator+(b) when a's static type declares it
+bool Compiler::compile_operator_call(const NodePtr& Node) {
+    if (Node->children.size() < 2) {
+        return false;
+    }
+    std::optional<TypeRef> left = expression_type(Node->children[0]);
+    if (!left) {
+        return false;
+    }
+    std::string method = "operator" + Node->text;
+    if (method_owner(left->name, method).empty()) {
+        return false;
+    }
+    check_member_visibility(left->name, method, Node->line);
+    if (Node->children[0]->kind == NodeKind::Ident && Node->children[0]->name == "this") {
+        check_const_method_call(left->name, method, Node->line);
+    }
+    compile_expression(Node->children[0]);
+    emit(OpCode::GetField, string_constant(method));
+    compile_expression(Node->children[1]);
+    emit(OpCode::Call, 1);
+    return true;
 }
 
 void Compiler::check_mutation(const NodePtr& target, int line) {

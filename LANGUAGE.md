@@ -367,6 +367,31 @@ public:
 - `constructor(...) zero_all {}` sets every field to `null`.
 - Structs are data-only: methods, constructors and inheritance are rejected. Use a class for behavior.
 
+### Operator overloading
+
+A class can define methods named `operator+`, `operator-`, `operator*`,
+`operator/`, `operator%`, `operator==`, `operator!=`, `operator<`,
+`operator<=`, `operator>` or `operator>=`. When the left operand's type is
+known at compile time and declares that operator, `a + b` compiles to
+`a.operator+(b)` - a normal method call, so it inherits visibility and
+constness rules. Without a matching operator the built-in numeric, string
+and array behavior stays as before.
+
+```ja
+class Vec3 {
+    i64 x;
+    i64 y;
+    i64 z;
+    constructor(i64 a, i64 b, i64 c) { this->x = a; this->y = b; this->z = c }
+    fn operator+(Vec3 other) -> Vec3 {
+        return Vec3(this->x + other.x, this->y + other.y, this->z + other.z)
+    }
+}
+
+Vec3 sum = Vec3(0, 0, 0) + Vec3(10, 5, 1)
+__writeln(sum.x)
+```
+
 ## Enums, typedefs, namespaces
 
 ```ja

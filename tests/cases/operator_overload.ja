@@ -1,0 +1,56 @@
+import std/io
+
+class Vec3 {
+    i64 x;
+    i64 y;
+    i64 z;
+
+    constructor(i64 a, i64 b, i64 c) {
+        this->x = a
+        this->y = b
+        this->z = c
+    }
+
+    fn operator+(Vec3 other) -> Vec3 {
+        return Vec3(this->x + other.x, this->y + other.y, this->z + other.z)
+    }
+
+    fn operator-(Vec3 other) -> Vec3 {
+        return Vec3(this->x - other.x, this->y - other.y, this->z - other.z)
+    }
+
+    fn operator*(i64 scale) -> Vec3 {
+        return Vec3(this->x * scale, this->y * scale, this->z * scale)
+    }
+
+    fn operator==(Vec3 other) -> bool {
+        return this->x == other.x && this->y == other.y && this->z == other.z
+    }
+
+    fn operator<(Vec3 other) -> bool {
+        return this->length_squared() < other.length_squared()
+    }
+
+    fn length_squared() -> i64 { return this->x * this->x + this->y * this->y + this->z * this->z }
+
+    fn show() -> void { std::io::println(this->x, this->y, this->z) }
+}
+
+fn main() -> i32 {
+    Vec3 sum = Vec3(0, 0, 0) + Vec3(10, 5, 1)
+    sum.show()
+    Vec3 chained = Vec3(1, 1, 1) + Vec3(2, 2, 2) + Vec3(3, 3, 3)
+    chained.show()
+    Vec3 difference = sum - Vec3(10, 4, 1)
+    difference.show()
+    Vec3 doubled = sum * 2
+    doubled.show()
+    __writeln(sum == Vec3(10, 5, 1))
+    __writeln(sum == Vec3(1, 2, 3))
+    __writeln(Vec3(1, 0, 0) < Vec3(2, 0, 0))
+    __writeln(Vec3(2, 0, 0) < Vec3(1, 0, 0))
+    // values without an operator keep the old behavior
+    __writeln(1 + 2)
+    __writeln("ja" + "co")
+    return 0
+}

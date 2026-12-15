@@ -64,6 +64,7 @@ private:
     std::map<std::string, std::set<std::string>> class_methods;
     std::map<std::string, std::set<std::string>> const_methods;
     std::map<std::string, std::set<std::string>> static_methods;
+    std::map<std::string, TypeRef> class_method_returns;
     std::map<std::string, std::vector<std::string>> enum_members;
     std::map<std::string, TypeRef> typedef_aliases;    int hidden_counter = 0;
     int optimization_level = 0;
@@ -112,6 +113,8 @@ private:
     void check_member_visibility(const std::string& class_name, const std::string& member_name, int line);
     void check_static_member_visibility(const std::string& resolved_path, int line);
     std::string method_owner(const std::string& class_name, const std::string& method_name);
+    TypeRef* method_return_type(const std::string& class_name, const std::string& method_name);
+    bool compile_operator_call(const NodePtr& Node);
     void check_const_method_call(const std::string& class_name, const std::string& method_name, int line);
     bool is_known_class(const std::string& name);
     void check_known_member(const TypeRef& base_type, const std::string& member_name, int line);

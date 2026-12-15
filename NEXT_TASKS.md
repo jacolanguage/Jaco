@@ -635,6 +635,18 @@ and an enum table (member values when constant) for the native backend.
   (mutable fields are allowed) and the LLVM backend gained the `Dup2`
   opcode. Tests: `inc_dec_targets` (member, static member, index, mutable
   field in a const method, i8 wrap) and the native `inc_dec` diff case.
+- Operator overloading is a compiler rewrite, not a VM feature: the parser
+  accepts `fn operator+(...)` (one of `+ - * / % == != < <= > >=`) as a method
+  name, and `compile_binary` turns `a + b` into `a.operator+(b)` when `a`'s
+  static type declares that operator. It therefore inherits visibility and
+  const-method rules, needs no new opcode, and the native backend is
+  unaffected (classes are VM-only there). `expression_type` now knows method
+  return types and the result of a rewritten binary, so `a + b + c` chains.
+  Not supported yet: unary operators, `[]`/`()`, and rewriting `+=` (it stays
+  numeric). Without a matching operator the old lenient behavior is
+  unchanged, and `Vec3(...) + Vec3(...)` works because a constructor call has
+  the class type (`operator_overload` golden test, `operator_bad` error
+  test, documented in LANGUAGE.md).
 - Registry plan (no hosting server needed at first): path and git
   dependencies work today. The next step is an *index* - a git repository of
   one TOML file per package (`name`, `description`, `repository`, `tags`) that

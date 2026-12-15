@@ -362,7 +362,19 @@ std::vector<std::string> Parser::parse_generic_params() {
 NodePtr Parser::parse_function() {
     int line = current().line;
     expect("fn", "'fn'");
-    std::string name = expect_identifier("function name");
+    std::string name;
+    if (check("operator")) {
+        advance();
+        static const std::set<std::string> overloadable = {
+            "+", "-", "*", "/", "%", "==", "!=", "<", "<=", ">", ">="
+        };
+        if (current().kind != TokenKind::Symbol || !overloadable.count(current().text)) {
+            error("expected one of + - * / % == != < <= > >= after 'operator'");
+        }
+        name = "operator" + advance().text;
+    } else {
+        name = expect_identifier("function name");
+    }
     std::vector<std::string> generics;
     if (check("<")) {
         generics = parse_generic_params();
