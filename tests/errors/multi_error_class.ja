@@ -1,0 +1,14 @@
+class Broken {
+    fn bad() -> i32 { return missing }
+
+    fn worse() -> i32 { return also_missing }
+}
+
+fn good() -> i32 {
+    i64 value = 1
+    return value
+}
+
+fn main() -> i32 {
+    return good()
+}

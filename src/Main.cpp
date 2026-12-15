@@ -508,6 +508,11 @@ int run_cli_unchecked(int argument_count, char** argument_values) {
 int run_cli(int argument_count, char** argument_values) {
     try {
         return run_cli_unchecked(argument_count, argument_values);
+    } catch (const CompileErrors& errors) {
+        for (const std::string& message : errors.messages()) {
+            report_error(active_source_path, message);
+        }
+        return 1;
     } catch (const CompileError& error) {
         report_error(active_source_path, error.what());
         return 1;

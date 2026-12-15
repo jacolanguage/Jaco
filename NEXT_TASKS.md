@@ -116,10 +116,12 @@ these before polishing features:
    the static checker (inference, generics, const-correctness, visibility) so
    the annotations mean something, and keep the lenient runtime semantics for
    the dynamic cases.
-3. **Diagnostics you can act on.** One error at a time with a plain message is
-   the current state. Warnings (unused variable, unreachable code) exist now;
-   error codes, multiple errors per compile, more warnings (shadowing) and
-   `--json` output are still open.
+3. **Diagnostics you can act on.** One error at a time with a plain message was
+   the state; now warnings (unused variable, unreachable code, unknown member)
+   are reported, `--json` output exists and a compile reports every error of
+   independent top-level items (up to 20). Still open: error codes, recovery
+   *inside* one function or class, a shadowing warning, and more `--json`
+   coverage.
 
 ## Phase 6 continuation
 
@@ -548,3 +550,13 @@ and an enum table (member values when constant) for the native backend.
   exponent (`f64`), plus `string`, `bool` and `null`. `\u` escapes become
   UTF-8 bytes (surrogate pairs combined), malformed input is a runtime error
   with the offset. The docs table lists both modules.
+- Multi-error reporting: `Compiler::compile` catches a `CompileError` per
+  top-level item, restores the module state (function stack and its scopes,
+  namespace/using stacks, class context, mutable fields) and keeps going, up
+  to 20 errors. At the end it throws `CompileErrors`, a `CompileError` that
+  carries every message (`what()` stays the first one, so the embed API and
+  old handlers keep working); the CLI and the LSP report each message. The
+  granularity is one error per top-level item: a second error inside the same
+  function body is not reported, which avoids cascading errors. Covered by
+  `multi_error` (two functions) and `multi_error_class` (a broken class
+  followed by valid code, with no spurious errors from stale compiler state).

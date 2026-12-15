@@ -99,8 +99,36 @@ Chunk Compiler::compile(const NodePtr& program, int level, std::vector<std::stri
     functions.push_back(module_state);
     push_scope();
 
+    // One broken top-level item must not hide the others: compile each item,
+    // collect its error, restore the module state and continue. The bytecode
+    // of an item that failed is discarded because nothing is run after an
+    // error is reported.
+    std::vector<std::string> errors;
     for (const NodePtr& item : program->body) {
-        compile_item(item);
+        if (errors.size() >= 20) {
+            break;
+        }
+        FunctionState saved_state = functions[0];
+        std::vector<std::string> saved_namespaces = namespace_stack;
+        std::vector<std::string> saved_usings = using_namespaces;
+        std::string saved_class = current_class;
+        std::string saved_context = class_context;
+        std::set<std::string> saved_mutables = mutable_fields;
+        try {
+            compile_item(item);
+        } catch (const CompileError& error) {
+            errors.push_back(error.what());
+            functions.resize(1);
+            functions[0] = saved_state;
+            namespace_stack = saved_namespaces;
+            using_namespaces = saved_usings;
+            current_class = saved_class;
+            class_context = saved_context;
+            mutable_fields = saved_mutables;
+        }
+    }
+    if (!errors.empty()) {
+        throw CompileErrors(std::move(errors));
     }
 
     emit(OpCode::Null);

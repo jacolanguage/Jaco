@@ -13,6 +13,19 @@ public:
     explicit CompileError(const std::string& message) : std::runtime_error(message) {}
 };
 
+// Several independent compile errors collected in one pass. `what()` is the
+// first message so existing single-error handlers keep working.
+class CompileErrors : public CompileError {
+public:
+    explicit CompileErrors(std::vector<std::string> messages)
+        : CompileError(messages.empty() ? "compile failed" : messages.front()),
+          error_messages(std::move(messages)) {}
+    const std::vector<std::string>& messages() const { return error_messages; }
+
+private:
+    std::vector<std::string> error_messages;
+};
+
 class RuntimeError : public std::runtime_error {
 public:
     explicit RuntimeError(const std::string& message) : std::runtime_error(message) {}

@@ -585,7 +585,7 @@ DocumentIndex build_index(const std::string& uri, const std::string& text, int c
 void publish_diagnostics(const std::string& uri, const std::string& text) {
     std::vector<std::string> lines = split_lines(text);
     JsonValue diagnostics = JsonValue::array();
-    std::string message;
+    std::vector<std::pair<std::string, int>> all;
     std::vector<std::string> warnings;
     try {
         std::string path = uri_to_path(uri);
@@ -596,16 +596,17 @@ void publish_diagnostics(const std::string& uri, const std::string& text) {
             program = parse_source(text);
         }
         compile_source(program, 0, &warnings);
+    } catch (const CompileErrors& errors) {
+        for (const std::string& message : errors.messages()) {
+            all.push_back({message, 1});
+        }
     } catch (const CompileError& error) {
-        message = error.what();
+        all.push_back({error.what(), 1});
     } catch (const std::exception& error) {
-        message = error.what();
+        all.push_back({error.what(), 1});
     }
     // an error replaces the warnings (compilation stopped before them)
-    std::vector<std::pair<std::string, int>> all;
-    if (!message.empty()) {
-        all.push_back({message, 1});
-    } else {
+    if (all.empty()) {
         for (const std::string& warning : warnings) {
             all.push_back({warning, 2});
         }

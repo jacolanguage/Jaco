@@ -1,0 +1,10 @@
+error: undefined name 'missing_one'
+  --> tests/errors/multi_error.ja:2
+  |
+2 |     return missing_one
+  |            ^
+error: undefined name 'missing_two'
+  --> tests/errors/multi_error.ja:6
+  |
+6 |     return missing_two
+  |            ^

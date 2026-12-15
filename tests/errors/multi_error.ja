@@ -1,0 +1,11 @@
+fn first() -> i32 {
+    return missing_one
+}
+
+fn second() -> i32 {
+    return missing_two
+}
+
+fn main() -> i32 {
+    return first() + second()
+}

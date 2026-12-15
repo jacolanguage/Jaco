@@ -1,0 +1,5 @@
+error: undefined name 'missing'
+  --> tests/errors/multi_error_class.ja:2
+  |
+2 |     fn bad() -> i32 { return missing }
+  |                              ^
