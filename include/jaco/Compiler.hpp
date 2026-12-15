@@ -96,6 +96,7 @@ private:
     void compile_statement(const NodePtr& statement);
     void compile_statements(const std::vector<NodePtr>& statements);
     void warn(int line, const std::string& message);
+    void check_shadowing(const std::string& name, int line);
     bool statement_terminates(const NodePtr& statement);
     void compile_match_expr(const NodePtr& match);
     void check_match_exhaustive(const NodePtr& match);

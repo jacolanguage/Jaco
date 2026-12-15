@@ -950,6 +950,21 @@ void Compiler::warn(int line, const std::string& message) {
     warnings_out->push_back("line " + std::to_string(line) + ": " + message);
 }
 
+void Compiler::check_shadowing(const std::string& name, int line) {
+    if (name.empty() || name[0] == '$' || name == "this") {
+        return;
+    }
+    for (int depth = 0; depth < static_cast<int>(functions.size()); depth++) {
+        const FunctionState& state = functions[functions.size() - 1 - depth];
+        for (const auto& scope : state.scopes) {
+            if (scope.count(name)) {
+                warn(line, "declaration of '" + name + "' shadows an earlier declaration");
+                return;
+            }
+        }
+    }
+}
+
 bool Compiler::statement_terminates(const NodePtr& statement) {
     if (!statement) {
         return false;
@@ -999,6 +1014,7 @@ void Compiler::compile_statement(const NodePtr& statement) {
             break;
         case NodeKind::LetStmt: {
             check_type(statement->type, statement->line);
+            check_shadowing(statement->name, statement->line);
             int slot = add_local(statement->name);
             current().slot_types[slot] = statement->type;
             if (!statement->children.empty()) {

@@ -117,11 +117,10 @@ these before polishing features:
    the annotations mean something, and keep the lenient runtime semantics for
    the dynamic cases.
 3. **Diagnostics you can act on.** One error at a time with a plain message was
-   the state; now warnings (unused variable, unreachable code, unknown member)
-   are reported, `--json` output exists and a compile reports every error of
-   independent top-level items (up to 20). Still open: error codes, recovery
-   *inside* one function or class, a shadowing warning, and more `--json`
-   coverage.
+   the state; now warnings (unused variable, unreachable code, unknown member,
+   shadowing) are reported, `--json` output exists and a compile reports every
+   error of independent top-level items (up to 20). Still open: error codes,
+   recovery *inside* one function or class, and more `--json` coverage.
 
 ## Phase 6 continuation
 
@@ -560,3 +559,10 @@ and an enum table (member values when constant) for the native backend.
   function body is not reported, which avoids cascading errors. Covered by
   `multi_error` (two functions) and `multi_error_class` (a broken class
   followed by valid code, with no spurious errors from stale compiler state).
+- Shadowing warning: a `LetStmt` whose name is still visible in any live scope
+  (of this or an enclosing function) warns. It is checked at the declaration
+  instead of in `add_local` so the line is exact, and parameters are not
+  warned about. `for` initializers live in the enclosing scope in this
+  language, so reusing `i` in a later loop warns - that is a true positive,
+  and making `for` init its own scope would change where the variable is
+  visible, so it is left alone.

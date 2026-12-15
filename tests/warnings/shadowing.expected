@@ -1,0 +1,10 @@
+warning: declaration of 'value' shadows an earlier declaration
+  --> tests/warnings/shadowing.ja:4
+  |
+4 |         i64 value = 2
+  |             ^
+warning: declaration of 'total' shadows an earlier declaration
+  --> tests/warnings/shadowing.ja:9
+  |
+9 |         i64 total = index
+  |             ^

@@ -1,0 +1,19 @@
+fn main() -> i32 {
+    i64 value = 1
+    {
+        i64 value = 2
+        __writeln(value)
+    }
+    i64 total = 0
+    for (i64 index = 0; index < 3; index++) {
+        i64 total = index
+        __writeln(total)
+    }
+    any make = lambda (i64 argument) -> i64 => argument
+    any nested = lambda () -> i64 => {
+        i64 argument = 3
+        return argument
+    }
+    __writeln(value + total + make(1) + nested())
+    return 0
+}

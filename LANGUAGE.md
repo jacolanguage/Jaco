@@ -515,6 +515,7 @@ Warnings are non-fatal: they go to stderr and compilation continues.
 warning: unused variable 'x'
 warning: unreachable code
 warning: class 'Circle' has no member 'diameter'
+warning: declaration of 'x' shadows an earlier declaration
 ```
 
 - `unused variable` - a local is declared but never read (parameters and
@@ -524,6 +525,9 @@ warning: class 'Circle' has no member 'diameter'
 - `class has no member` - a read of a member the class does not declare.
   Writing creates the field at runtime, so writes are not reported, and
   `.Class` is always valid.
+- `shadows` - a local declaration reuses a name that is still visible (a
+  `for` initializer lives in the enclosing scope, so a second loop reusing `i`
+  warns).
 
 ## Runtime errors
 
