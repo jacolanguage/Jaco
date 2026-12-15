@@ -1,0 +1,10 @@
+warning: unreachable code
+  --> tests/warnings/unreachable.ja:3
+  |
+3 |     return 2
+  |     ^
+warning: unreachable code
+  --> tests/warnings/unreachable.ja:9
+  |
+9 |         __writeln("never")
+  |         ^

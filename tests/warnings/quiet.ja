@@ -1,0 +1,8 @@
+fn helper(i64 ignored) -> i32 { return 0 }
+
+fn main() -> i32 {
+    i64 captured = 1
+    any bump = lambda () -> i64 => captured + 1
+    __writeln(bump())
+    return helper(1)
+}

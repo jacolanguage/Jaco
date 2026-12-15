@@ -1,0 +1,8 @@
+fn main() -> i32 {
+    i64 unused = 5
+    i64 only_written = 1
+    only_written = 2
+    i64 used = 7
+    __writeln(used)
+    return 0
+}

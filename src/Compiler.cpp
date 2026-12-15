@@ -67,13 +67,14 @@ int EditDistance(const std::string& Left, const std::string& Right) {
 
 }
 
-Chunk compile_source(const NodePtr& program, int level) {
+Chunk compile_source(const NodePtr& program, int level, std::vector<std::string>* warnings) {
     Compiler instance;
-    return instance.compile(program, level);
+    return instance.compile(program, level, warnings);
 }
 
-Chunk Compiler::compile(const NodePtr& program, int level) {
+Chunk Compiler::compile(const NodePtr& program, int level, std::vector<std::string>* warnings) {
     optimization_level = level;
+    warnings_out = warnings;
     static const char* native_names[] = {
         "__write", "__writeln", "__ewrite", "__ewriteln", "__input", "__read_line",
         "__read_file", "__write_file", "__exists", "__os", "skiparg", "__bind_extern", "__new_array",
@@ -127,6 +128,11 @@ void Compiler::emit(OpCode op, int operand, int operand2) {
     inst.operand2 = operand2;
     inst.line = current_line;
     functions.back().proto->code.push_back(inst);
+    if (op == OpCode::GetLocal && operand >= 0 &&
+        operand < static_cast<int>(functions.size()) && operand2 >= 0) {
+        // a read of an outer function's local (a closure) counts there
+        functions[functions.size() - 1 - operand].read_slots.insert(operand2);
+    }
 }
 
 int Compiler::emit_jump(OpCode op) {
@@ -537,6 +543,7 @@ int Compiler::add_local(const std::string& name) {
     auto& locals = functions.back().proto->locals;
     locals.push_back(name);
     int slot = static_cast<int>(locals.size() - 1);
+    functions.back().slot_lines[slot] = current_line;
     if (!functions.back().scopes.empty()) {
         functions.back().scopes.back()[name] = slot;
     }
@@ -876,12 +883,47 @@ void Compiler::compile_item(const NodePtr& item) {
     }
 }
 
+void Compiler::warn(int line, const std::string& message) {
+    if (!warnings_out) {
+        return;
+    }
+    warnings_out->push_back("line " + std::to_string(line) + ": " + message);
+}
+
+bool Compiler::statement_terminates(const NodePtr& statement) {
+    if (!statement) {
+        return false;
+    }
+    switch (statement->kind) {
+        case NodeKind::ReturnStmt:
+        case NodeKind::BreakStmt:
+        case NodeKind::ContinueStmt:
+            return true;
+        case NodeKind::Block:
+            return !statement->body.empty() && statement_terminates(statement->body.back());
+        default:
+            return false;
+    }
+}
+
+void Compiler::compile_statements(const std::vector<NodePtr>& statements) {
+    bool terminated = false;
+    for (const NodePtr& statement : statements) {
+        if (terminated) {
+            warn(statement->line, "unreachable code");
+            terminated = false;
+        }
+        compile_statement(statement);
+        if (statement_terminates(statement)) {
+            terminated = true;
+        }
+    }
+}
+
 void Compiler::compile_block(const NodePtr& block) {
     push_scope();
     size_t using_mark = using_namespaces.size();
-    for (const NodePtr& statement : block->body) {
-        compile_statement(statement);
-    }
+    compile_statements(block->body);
     using_namespaces.resize(using_mark);
     pop_scope();
 }
@@ -2188,9 +2230,7 @@ int Compiler::compile_function(const NodePtr& fn, bool is_method, bool is_constr
     }
 
     if (body->kind == NodeKind::Block) {
-        for (const NodePtr& statement : body->body) {
-            compile_statement(statement);
-        }
+        compile_statements(body->body);
     } else {
         compile_statement(body);
     }
@@ -2199,6 +2239,20 @@ int Compiler::compile_function(const NodePtr& fn, bool is_method, bool is_constr
     if (!returns_value && !statement_returns(body)) {
         throw CompileError("line " + std::to_string(fn->line) + ": non-void function '" +
                            proto_ptr->name + "' can reach the end without returning a value");
+    }
+
+    // unused locals: declared but never read (parameters and hidden names are
+    // not reported)
+    int parameter_count = offset + static_cast<int>(fn->params.size());
+    for (size_t slot = 0; slot < proto_ptr->locals.size(); slot++) {
+        const std::string& name = proto_ptr->locals[slot];
+        if (static_cast<int>(slot) < parameter_count || name.empty() || name == "this" ||
+            name[0] == '$' || current().read_slots.count(static_cast<int>(slot))) {
+            continue;
+        }
+        auto declared_at = current().slot_lines.find(static_cast<int>(slot));
+        warn(declared_at == current().slot_lines.end() ? fn->line : declared_at->second,
+             "unused variable '" + name + "'");
     }
 
     if (is_constructor) {

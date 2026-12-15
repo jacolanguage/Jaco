@@ -1,0 +1,12 @@
+fn stop() -> i32 {
+    return 0
+    return 2
+}
+
+fn main() -> i32 {
+    while (true) {
+        break
+        __writeln("never")
+    }
+    return stop()
+}

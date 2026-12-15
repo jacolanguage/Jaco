@@ -117,9 +117,9 @@ these before polishing features:
    the annotations mean something, and keep the lenient runtime semantics for
    the dynamic cases.
 3. **Diagnostics you can act on.** One error at a time with a plain message is
-   the current state. Error codes, multiple errors per compile, warnings
-   (unused, shadowing, unreachable) and `--json` output are what makes a
-   language pleasant to use and testable in CI.
+   the current state. Warnings (unused variable, unreachable code) exist now;
+   error codes, multiple errors per compile, more warnings (shadowing) and
+   `--json` output are still open.
 
 ## Phase 6 continuation
 
@@ -494,3 +494,13 @@ after `import std/io`), with `std` searched last so nothing existing changes.
   rejected as unnecessary for now; `using namespace std;` still works and
   takes priority. `tests/cases/implicit_std.ja` and `std_shadowing.ja` pin
   the behavior and the precedence.
+- Warnings: `compile_source` takes an optional warning sink, the compiler
+  records plain "line N: message" strings and the CLI renders them through the
+  same clang-style reporter as errors (`warning:` in yellow). Two warnings
+  exist: unused local (a slot is marked read whenever a `GetLocal` for it is
+  emitted, including reads from closures at any depth; parameters, `this` and
+  `$`-prefixed hidden names are excluded) and unreachable code (a statement
+  after `return`/`break`/`continue` in the same statement list; `if` branches
+  are deliberately not analyzed to avoid false positives). Tests live in
+  `tests/warnings` and share `run_error_tests.py` with the error cases
+  (warnings expect exit code 0).

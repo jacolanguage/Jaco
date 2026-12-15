@@ -146,7 +146,9 @@ std::string styled(const std::string& style, const std::string& text) {
     return std::string("\x1b[") + ansi_code(style) + "m" + text + "\x1b[0m";
 }
 
-void report_error(const std::string& source_path, const std::string& message) {
+void report_diagnostic(const std::string& source_path, const std::string& message,
+                       const std::string& label, const std::string& label_style,
+                       const std::string& caret_style) {
     int line_number = 0;
     std::string display = message;
     size_t marker = message.find("line ");
@@ -161,7 +163,7 @@ void report_error(const std::string& source_path, const std::string& message) {
             }
         }
     }
-    std::cerr << styled("bold-red", "error") << styled("bold", ": ") << display << "\n";
+    std::cerr << styled(label_style, label) << styled("bold", ": ") << display << "\n";
     if (!source_path.empty()) {
         std::cerr << styled("dim", "  --> ") << source_path;
         if (line_number > 0) std::cerr << ":" << line_number;
@@ -197,11 +199,19 @@ void report_error(const std::string& source_path, const std::string& message) {
             std::cerr << styled("dim", gutter + " |") << "\n";
             std::cerr << styled("dim", number + " | ") << current << "\n";
             std::cerr << styled("dim", gutter + " | ") << std::string(static_cast<size_t>(column), ' ')
-                      << styled("bold-red", "^") << "\n";
+                      << styled(caret_style, "^") << "\n";
             break;
         }
         index++;
     }
+}
+
+void report_error(const std::string& source_path, const std::string& message) {
+    report_diagnostic(source_path, message, "error", "bold-red", "bold-red");
+}
+
+void report_warning(const std::string& source_path, const std::string& message) {
+    report_diagnostic(source_path, message, "warning", "bold-yellow", "bold-yellow");
 }
 
 void dump_tokens(const std::string& source_path) {

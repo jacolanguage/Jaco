@@ -15,7 +15,8 @@ enum class ResolvedKind { Local, Global, Member, Field, None };
 
 class Compiler {
 public:
-    Chunk compile(const NodePtr& program, int level = 0);
+    Chunk compile(const NodePtr& program, int level = 0,
+                  std::vector<std::string>* warnings = nullptr);
 
 private:
     struct LoopState {
@@ -29,6 +30,8 @@ private:
         std::vector<LoopState> loops;
         std::vector<std::map<std::string, int>> scopes;
         std::map<int, TypeRef> slot_types;
+        std::set<int> read_slots;
+        std::map<int, int> slot_lines;
         TypeRef return_type;
         bool is_constructor = false;
         bool is_const_method = false;
@@ -63,6 +66,7 @@ private:
     std::map<std::string, TypeRef> typedef_aliases;    int hidden_counter = 0;
     int optimization_level = 0;
     int current_line = 1;
+    std::vector<std::string>* warnings_out = nullptr;
 
     FunctionState& current();
     FunctionProto& proto();
@@ -89,6 +93,9 @@ private:
 
     void compile_item(const NodePtr& item);
     void compile_statement(const NodePtr& statement);
+    void compile_statements(const std::vector<NodePtr>& statements);
+    void warn(int line, const std::string& message);
+    bool statement_terminates(const NodePtr& statement);
     void compile_match_expr(const NodePtr& match);
     void check_match_exhaustive(const NodePtr& match);
     void compile_block(const NodePtr& block);
@@ -125,6 +132,7 @@ private:
     std::vector<std::string> flatten_path(const NodePtr& Node) const;
 };
 
-Chunk compile_source(const NodePtr& program, int level = 0);
+Chunk compile_source(const NodePtr& program, int level = 0,
+                     std::vector<std::string>* warnings = nullptr);
 
 }

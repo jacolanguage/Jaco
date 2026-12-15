@@ -1,4 +1,9 @@
-"""Runs tests/errors/*.ja and compares stderr with the matching .expected file.
+"""Runs tests/errors and tests/warnings and compares stderr with .expected.
+
+tests/errors:   the program must fail to run, exit code 1 (compile or runtime
+                error), and stderr must match.
+tests/warnings: the program must run successfully (exit code 0) and its
+                warnings on stderr must match.
 
 An expected file may start with a `@platform <name>` line (for example
 `@platform windows`) to mark the case as platform specific; the check then only
@@ -12,7 +17,6 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-ERRORS = ROOT / "tests" / "errors"
 
 
 def find_jaco():
@@ -52,39 +56,44 @@ def main():
     failures = 0
     skipped = 0
     passed = 0
-    for case in sorted(ERRORS.glob("*.ja")):
-        expected_path = case.with_suffix(".expected")
-        if not expected_path.exists():
-            print(f"FAIL {case.name}: no .expected file")
-            failures += 1
+    # (directory, expected exit code, label)
+    suites = [(ROOT / "tests" / "errors", 1), (ROOT / "tests" / "warnings", 0)]
+    for directory, expected_exit in suites:
+        if not directory.is_dir():
             continue
-        expected = expected_path.read_text(encoding="utf-8")
-        only_on = None
-        if expected.startswith("@platform "):
-            first, _, rest = expected.partition("\n")
-            only_on = first.split(None, 1)[1].strip()
-            expected = rest
-        if only_on and only_on != platform_name():
-            skipped += 1
-            continue
-        relative = case.relative_to(ROOT).as_posix()
-        result = subprocess.run([jaco, "run", relative], cwd=ROOT, capture_output=True, text=True)
-        actual = normalize(result.stderr)
-        if actual != normalize(expected):
-            print(f"FAIL {case.name}: stderr mismatch (exit {result.returncode})")
-            print("  --- expected")
-            for line in normalize(expected).split("\n"):
-                print("  " + line)
-            print("  --- actual")
-            for line in actual.split("\n"):
-                print("  " + line)
-            failures += 1
-            continue
-        if result.returncode != 1:
-            print(f"FAIL {case.name}: expected exit code 1, got {result.returncode}")
-            failures += 1
-            continue
-        passed += 1
+        for case in sorted(directory.glob("*.ja")):
+            expected_path = case.with_suffix(".expected")
+            if not expected_path.exists():
+                print(f"FAIL {case.name}: no .expected file")
+                failures += 1
+                continue
+            expected = expected_path.read_text(encoding="utf-8")
+            only_on = None
+            if expected.startswith("@platform "):
+                first, _, rest = expected.partition("\n")
+                only_on = first.split(None, 1)[1].strip()
+                expected = rest
+            if only_on and only_on != platform_name():
+                skipped += 1
+                continue
+            relative = case.relative_to(ROOT).as_posix()
+            result = subprocess.run([jaco, "run", relative], cwd=ROOT, capture_output=True, text=True)
+            actual = normalize(result.stderr)
+            if actual != normalize(expected):
+                print(f"FAIL {case.name}: stderr mismatch (exit {result.returncode})")
+                print("  --- expected")
+                for line in normalize(expected).split("\n"):
+                    print("  " + line)
+                print("  --- actual")
+                for line in actual.split("\n"):
+                    print("  " + line)
+                failures += 1
+                continue
+            if result.returncode != expected_exit:
+                print(f"FAIL {case.name}: expected exit code {expected_exit}, got {result.returncode}")
+                failures += 1
+                continue
+            passed += 1
     print(f"\n{passed} passed, {failures} failed, {skipped} skipped")
     return 1 if failures else 0
 

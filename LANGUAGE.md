@@ -505,6 +505,20 @@ native backend emits real `syscall` instructions on Linux and calls the
 equivalent CRT functions on Windows (which has no stable syscall ABI). The
 native backend requires the syscall number to be a compile-time constant.
 
+## Warnings
+
+Warnings are non-fatal: they go to stderr and compilation continues.
+
+```text
+warning: unused variable 'x'
+warning: unreachable code
+```
+
+- `unused variable` - a local is declared but never read (parameters and
+  hidden compiler names are not reported).
+- `unreachable code` - a statement follows a `return`, `break` or `continue`
+  in the same block.
+
 ## Runtime errors
 
 Some failures stop the program with an error, the source line and a trace of

@@ -57,6 +57,15 @@ std::vector<std::string> tail(const std::vector<std::string>& args, size_t start
     return result;
 }
 
+Chunk compile_with_warnings(const NodePtr& program, int optimization = 0) {
+    std::vector<std::string> warnings;
+    Chunk compiled = compile_source(program, optimization, &warnings);
+    for (const std::string& warning : warnings) {
+        report_warning(active_source_path, warning);
+    }
+    return compiled;
+}
+
 Chunk compile_file(const std::string& path, int optimization = 0, const std::vector<std::string>& extra_sources = {}) {
     active_source_path = path;
     std::vector<std::string> sources = {directory_of(path), "."};
@@ -65,7 +74,7 @@ Chunk compile_file(const std::string& path, int optimization = 0, const std::vec
     }
     sources.insert(sources.end(), extra_sources.begin(), extra_sources.end());
     NodePtr program = load_program(path, sources);
-    return compile_source(program, optimization);
+    return compile_with_warnings(program, optimization);
 }
 
 int run_chunk(const Chunk& compiled, const std::vector<std::string>& arguments) {
@@ -376,7 +385,7 @@ int command_build(const std::vector<std::string>& args) {
         project_sources.push_back(executable_directory);
     }
     NodePtr program = load_program(config.main, project_sources);
-    Chunk compiled = compile_source(program);
+    Chunk compiled = compile_with_warnings(program);
     std::filesystem::create_directories(config.output);
     std::string base = join_path(config.output, config.name);
     std::string chosen_backend = backend.empty() ? config.target : backend;
