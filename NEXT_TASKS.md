@@ -269,9 +269,8 @@ loudly at compile time - never miscompile silently.
       Started: `jaco lsp` (diagnostics and completion over stdio,
       `tests/lsp_test.py`), `editor/tree-sitter-jaco` and `editor/zed-jaco`
       (Zed extension with highlighting and the LSP adapter), `#elif` in the
-      preprocessor. Executable output now embeds the VM by default
-      (`tests/embedded_test.py`), the native backend gained `std.io.println`,
-      `.Length` and `**`, and a release+LTO+strip build cuts the compiler
+      preprocessor. The native backend gained `std.io.println`, `.Length` and
+      `**`, and a release+LTO+strip build cuts the compiler
       binary from ~2.1 MB to ~0.9 MB.
 
 ## Decision log
@@ -398,6 +397,10 @@ loudly at compile time - never miscompile silently.
   argv array for `main`, float arguments to user functions (no interprocedural
   kind info), classes/closures (the dynamic runtime), `null` printing,
   `syscall`, and unsigned printing. Unsupported constructs fail loudly.
+- Direction (user decision): the LLVM backend replaces the asm backend.
+  Once LLVM covers the differential corpus, `AsmBackend.cpp` is deleted and
+  LLVM becomes the only native backend. `asm` stays the default until then so
+  existing programs keep compiling.
 - Executable output (`.exe`) now defaults to an embedded-VM executable: a copy
   of the jaco binary with the bytecode appended (`[exe][payload][length]
   [magic]`) that runs the payload at startup. This gives executables the whole
