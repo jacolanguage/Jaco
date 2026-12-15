@@ -48,6 +48,12 @@ cmake -S . -B build-cmake -G Ninja
 cmake --build build-cmake
 ```
 
+The optional LLVM backend needs LLVM headers and libraries: configure with
+`-Dllvm=enabled` (Meson) or `-DJACO_ENABLE_LLVM=ON` (CMake) when `llvm-config`
+is on PATH. LLVM can be built from `vendor/llvm` with
+`-DLLVM_TARGETS_TO_BUILD=X86 -DBUILD_SHARED_LIBS=OFF` and tools/tests disabled;
+`--backend llvm` then compiles the native subset through LLVM IR.
+
 Both produce `jaco` (`jaco.exe` on Windows). Run the tests with
 `meson test -C build` or `ctest --test-dir build-cmake`.
 

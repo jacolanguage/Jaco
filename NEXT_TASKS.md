@@ -384,6 +384,14 @@ loudly at compile time - never miscompile silently.
   OS argv into a VM-style array of strings, so `argc`, `argv[i]` and string
   comparisons agree with the VM. Struct-by-value raylib calls stay VM-only in
   the native subset.
+- LLVM: the monorepo is cloned sparse and shallow into `vendor/llvm`
+  (`llvm/`, `cmake/`, and `libc/` which LLVM's build now requires) and built
+  with `-DLLVM_TARGETS_TO_BUILD=X86 -DBUILD_SHARED_LIBS=OFF` and no tools,
+  tests, examples or docs. The `llvm` Meson option enables
+  `src/LlvmBackend.cpp`; `--backend llvm` emits an object file and links it
+  with clang. The LLVM backend lowers the same scalar subset as the asm
+  backend (integers, floats, control flow, direct calls, printing, externs)
+  with real typed IR and LLVM's O2 pipeline instead of hand-written asm.
 - Executable output (`.exe`) now defaults to an embedded-VM executable: a copy
   of the jaco binary with the bytecode appended (`[exe][payload][length]
   [magic]`) that runs the payload at startup. This gives executables the whole

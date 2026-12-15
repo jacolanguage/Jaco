@@ -262,12 +262,46 @@ int command_run(const std::vector<std::string>& args) {
     }
 
     if (chosen == "llvm") {
-        std::string target = output.empty() ? join_path("build", stem + ".o") : output;
-        if (!emit_llvm_object(compiled, target, error)) {
+        std::string object_path;
+        if (output.empty()) {
+            object_path = join_path("build", stem + ".obj");
+        } else if (output.size() >= 4 && output.substr(output.size() - 4) == ".obj") {
+            object_path = output;
+        } else if (output.size() >= 4 && output.substr(output.size() - 4) == ".exe") {
+            object_path = output.substr(0, output.size() - 4) + ".obj";
+        } else {
+            object_path = output + ".obj";
+        }
+        if (!emit_llvm_object(compiled, object_path, error)) {
             std::cerr << "jaco: " << error << "\n";
             return 1;
         }
-        std::cout << "object: " << target << "\n";
+        std::cout << "object: " << object_path << "\n";
+        if (output.empty() || (output.size() >= 4 && output.substr(output.size() - 4) == ".obj")) {
+            return 0;
+        }
+        std::string exe_path = output;
+        std::string c_compiler = find_on_path("clang");
+        if (c_compiler.empty()) c_compiler = find_on_path("gcc");
+        if (c_compiler.empty()) c_compiler = find_on_path("cc");
+        if (c_compiler.empty()) {
+            std::cerr << "jaco: no C compiler found to link the LLVM output\n";
+            return 1;
+        }
+        std::string compiler_name = std::filesystem::path(c_compiler).filename().string();
+        std::string command = compiler_name + " \"" + object_path + "\" -o \"" + exe_path + "\"";
+        if (std::system(command.c_str()) != 0) {
+            std::cerr << "jaco: linking failed\n";
+            return 1;
+        }
+        std::cout << "executable: " << exe_path << "\n";
+        if (run_after) {
+            std::string run_command = "\"" + exe_path + "\"";
+            for (const std::string& program_arg : program_args) {
+                run_command += " \"" + program_arg + "\"";
+            }
+            return std::system(run_command.c_str());
+        }
         return 0;
     }
 

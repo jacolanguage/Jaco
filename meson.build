@@ -1,4 +1,4 @@
-project('jaco', 'cpp',
+project('jaco', ['cpp', 'c'],
   version: '0.1.0',
   default_options: ['cpp_std=c++17', 'warning_level=2'])
 
@@ -26,14 +26,24 @@ JacoRuntimeSources = files(
   'src/Embed.cpp',
 )
 
-LlvmDependency = dependency('llvm', required: get_option('llvm'))
 JacoArguments = []
 JacoDependencies = []
 JacoLinkArguments = []
 
-if LlvmDependency.found()
-  JacoArguments += '-DJACO_ENABLE_LLVM'
-  JacoDependencies += LlvmDependency
+# LLVM is found through llvm-config rather than Meson's llvm dependency:
+# that module only accepts released version strings, and a source build
+# reports something like "24.0.0git". Use a clang/clang++ toolchain with it,
+# because the LLVM libraries use the MSVC C++ ABI on Windows.
+LlvmOption = get_option('llvm')
+LlvmConfigTool = find_program('llvm-config', required: LlvmOption)
+if LlvmConfigTool.found()
+  llvm_cflags = run_command(LlvmConfigTool, '--cflags', check: true).stdout().strip().split()
+  llvm_libs = run_command(LlvmConfigTool, '--libs', check: true).stdout().strip().split()
+  llvm_system_libs = run_command(LlvmConfigTool, '--system-libs', check: true).stdout().strip().split()
+  JacoArguments += llvm_cflags + ['-DJACO_ENABLE_LLVM']
+  JacoLinkArguments += llvm_libs + llvm_system_libs
+elif LlvmOption.enabled()
+  error('the llvm feature is enabled but llvm-config was not found on PATH')
 endif
 
 # libffi is used for the dynamic FFI calls when it is available. Only its
@@ -65,7 +75,7 @@ JacoRuntime = static_library('jaco_runtime', JacoRuntimeSources,
 JacoExecutable = executable('jaco', 'src/Main.cpp',
   include_directories: JacoIncludes,
   cpp_args: JacoArguments,
-  link_args: FfiLinkArguments,
+  link_args: FfiLinkArguments + JacoLinkArguments,
   link_with: JacoRuntime)
 
 Python = import('python').find_installation(required: false)
@@ -90,7 +100,7 @@ endif
 
 EmbedTest = executable('embed_test', 'tests/embed_test.cpp',
   include_directories: JacoIncludes,
-  link_args: FfiLinkArguments,
+  link_args: FfiLinkArguments + JacoLinkArguments,
   link_with: JacoRuntime)
 
 test('jaco-embed', EmbedTest)
