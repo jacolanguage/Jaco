@@ -1,0 +1,10 @@
+class Counter {
+    i32 value;
+    fn set(i32 given) -> void { this->value = given }
+    fn peek() const -> i32 { this->set(1); return this->value }
+}
+
+fn main() -> i32 {
+    Counter counter = Counter()
+    return counter.peek()
+}

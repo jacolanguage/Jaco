@@ -479,3 +479,11 @@ class.
   set but are still class code. The check needs a known static type, so a
   receiver of unknown type (`auto`, a call result) is still unchecked, and
   constructors are not enforced yet - both recorded for the full checker.
+- Const correctness: a const method cannot write a non-mutable field (it
+  could already) and cannot call a non-const method on `this` or `super`;
+  calling a non-const method on another instance is allowed, as in C++.
+  Instance methods and their constness are recorded per class and looked up
+  through the parent chain (an override shadows the parent's method); static
+  methods are exempt because they have no receiver. There is no const
+  qualifier on variables or parameters yet, so "const" only constrains the
+  method's own `this`.

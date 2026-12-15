@@ -321,7 +321,9 @@ fn main() -> i32 {
 - `static` fields and methods belong to the class:
   `static i32 created = 0;` with `Counter::created` and `static fn total() -> i32`.
 - A method declared `fn get() const -> i32` is a const method: it cannot
-  modify fields unless they are marked `mutable i32 reads;`.
+  modify fields unless they are marked `mutable i32 reads;`, and it cannot
+  call a non-const method on `this` or `super` (calling one on another
+  instance is fine).
 
 Visibility and constructor macros:
 

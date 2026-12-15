@@ -1,0 +1,29 @@
+class Counter {
+    i32 value;
+    mutable i32 reads;
+    static i32 made;
+
+    fn set(i32 given) -> void { this->value = given }
+    fn get() const -> i32 { return this->value }
+    static fn count() -> i32 { return Counter::made }
+
+    fn doubled() const -> i32 {
+        this->reads += 1
+        return this->get() * 2 + Counter::count()
+    }
+
+    fn reset_other(Counter other) const -> void {
+        other.set(0)
+    }
+}
+
+fn main() -> i32 {
+    Counter first = Counter()
+    first.set(21)
+    Counter second = Counter()
+    second.set(7)
+    first.reset_other(second)
+    __writeln(first.doubled())
+    __writeln(second.get())
+    return 0
+}

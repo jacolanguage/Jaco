@@ -1,0 +1,5 @@
+error: cannot call non-const method 'set' from a const method
+  --> tests/errors/const_calls_nonconst.ja:4
+  |
+4 |     fn peek() const -> i32 { this->set(1); return this->value }
+  |                                    ^

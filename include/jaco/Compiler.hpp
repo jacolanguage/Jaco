@@ -57,6 +57,8 @@ private:
     std::map<std::string, std::string> class_qualified;
     std::map<std::string, std::string> class_parents;
     std::map<std::string, std::set<std::string>> private_members;
+    std::map<std::string, std::set<std::string>> class_methods;
+    std::map<std::string, std::set<std::string>> const_methods;
     std::map<std::string, std::vector<std::string>> enum_members;
     std::map<std::string, TypeRef> typedef_aliases;    int hidden_counter = 0;
     int optimization_level = 0;
@@ -99,6 +101,8 @@ private:
     std::string private_owner(const std::string& class_name, const std::string& member_name);
     void check_member_visibility(const std::string& class_name, const std::string& member_name, int line);
     void check_static_member_visibility(const std::string& resolved_path, int line);
+    std::string method_owner(const std::string& class_name, const std::string& method_name);
+    void check_const_method_call(const std::string& class_name, const std::string& method_name, int line);
     std::optional<TypeRef> expression_type(const NodePtr& expression);
     std::optional<TypeRef> element_type(const TypeRef& container);
     void compile_assign(const NodePtr& Node);

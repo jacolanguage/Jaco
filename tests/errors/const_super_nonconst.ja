@@ -1,0 +1,13 @@
+class Base {
+    i32 value;
+    fn set(i32 given) -> void { this->value = given }
+}
+
+class Child : Base {
+    fn peek() const -> i32 { super->set(1); return 0 }
+}
+
+fn main() -> i32 {
+    Child child = Child()
+    return child.peek()
+}

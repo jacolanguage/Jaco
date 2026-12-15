@@ -196,6 +196,12 @@ void Compiler::collect_globals(const std::vector<NodePtr>& items, const std::str
                             (member->kind == NodeKind::Field || member->kind == NodeKind::FnDecl)) {
                             private_members[prefix + item->name].insert(member->name);
                         }
+                        if (member->kind == NodeKind::FnDecl && !member->flag) {
+                            class_methods[prefix + item->name].insert(member->name);
+                            if (member->text == "const") {
+                                const_methods[prefix + item->name].insert(member->name);
+                            }
+                        }
                         if (member->kind != NodeKind::Field) {
                             continue;
                         }
@@ -370,6 +376,39 @@ void Compiler::check_static_member_visibility(const std::string& resolved_path, 
     if (!owner_class.empty()) {
         check_member_visibility(owner_class, member_name, line);
     }
+}
+
+std::string Compiler::method_owner(const std::string& class_name, const std::string& method_name) {
+    std::string current_name = normalize_class(class_name);
+    for (int depth = 0; depth < 32 && !current_name.empty(); depth++) {
+        auto found = class_methods.find(current_name);
+        if (found != class_methods.end() && found->second.count(method_name)) {
+            return current_name;
+        }
+        auto parent = class_parents.find(current_name);
+        if (parent == class_parents.end()) {
+            break;
+        }
+        current_name = normalize_class(parent->second);
+    }
+    return "";
+}
+
+void Compiler::check_const_method_call(const std::string& class_name, const std::string& method_name,
+                                       int line) {
+    if (!current().is_const_method) {
+        return;
+    }
+    std::string owner = method_owner(class_name, method_name);
+    if (owner.empty()) {
+        return;
+    }
+    auto found = const_methods.find(owner);
+    if (found != const_methods.end() && found->second.count(method_name)) {
+        return;
+    }
+    throw CompileError("line " + std::to_string(line) + ": cannot call non-const method '" +
+                       method_name + "' from a const method");
 }
 
 std::optional<TypeRef> Compiler::element_type(const TypeRef& container) {
@@ -1772,6 +1811,7 @@ void Compiler::compile_member(const NodePtr& Node) {
             parent = found->second;
         }
         check_member_visibility(parent, Node->name, Node->line);
+        check_const_method_call(parent, Node->name, Node->line);
         emit(OpCode::SuperGet, string_constant(Node->name));
         return;
     }
@@ -1796,6 +1836,9 @@ void Compiler::compile_member(const NodePtr& Node) {
     std::optional<TypeRef> base_type = expression_type(base);
     if (base_type) {
         check_member_visibility(base_type->name, Node->name, Node->line);
+        if (base->kind == NodeKind::Ident && base->name == "this") {
+            check_const_method_call(base_type->name, Node->name, Node->line);
+        }
     }
     emit(OpCode::GetField, string_constant(Node->name));
 }
