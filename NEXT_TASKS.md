@@ -149,13 +149,8 @@ The rest of the polish list:
 
   Until those stages exist, programs that need the dynamic runtime run on
   the VM.
-- Full static type checker: inference, generics checking, field/method
-  existence, const-correctness for `const` methods and `mutable` fields,
-  visibility enforcement (`private`/`public`). Return checks are done.
 - `constexpr` with real compile-time evaluation, meaningful `volatile`,
   `static` field/method semantics.
-- Diagnostics: error codes, multi-error reporting, warnings (unused variables,
-  shadowing, unreachable code), `--json` diagnostics.
 - Tooling: `jaco fmt` formatter, deeper LSP (go-to-definition exists),
   package manager, docs site, playground.
 - Cross-platform native backends: x86-64 SysV (Linux/macOS), ARM64.
