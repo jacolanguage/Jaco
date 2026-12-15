@@ -83,10 +83,11 @@ std::string resolve_existing(const std::string& relative) {
 class Emitter {
 public:
     bool emit(const Chunk& program, const std::string& path, std::string& error,
-              NativeLinkInfo* link_info);
+              NativeLinkInfo* link_info, int optimization_level);
 
 private:
     const Chunk* program_chunk = nullptr;
+    int optimization_level = 2;
     LLVMContext context;
     std::unique_ptr<Module> module;
     std::map<std::string, int> function_indices;
@@ -191,8 +192,9 @@ void Emitter::collect_library(const std::string& library, const std::string& imp
 }
 
 bool Emitter::emit(const Chunk& program, const std::string& path, std::string& error,
-                   NativeLinkInfo* link_info) {
+                   NativeLinkInfo* link_info, int optimization_level) {
     program_chunk = &program;
+    this->optimization_level = optimization_level;
     module = std::make_unique<Module>("jaco", context);
     const FunctionProto& entry = *program.functions[static_cast<size_t>(program.entry)];
     for (size_t index = 0; index + 1 < entry.code.size(); index++) {
@@ -387,7 +389,12 @@ bool Emitter::emit(const Chunk& program, const std::string& path, std::string& e
     pass_builder.registerLoopAnalyses(loop_analyses);
     pass_builder.crossRegisterProxies(loop_analyses, function_analyses, cgscc_analyses,
                                      module_analyses);
-    ModulePassManager passes = pass_builder.buildPerModuleDefaultPipeline(OptimizationLevel::O2);
+    OptimizationLevel pipeline_level = OptimizationLevel::O2;
+    if (optimization_level <= 0) pipeline_level = OptimizationLevel::O0;
+    else if (optimization_level == 1) pipeline_level = OptimizationLevel::O1;
+    else if (optimization_level == 2) pipeline_level = OptimizationLevel::O2;
+    else pipeline_level = OptimizationLevel::O3;
+    ModulePassManager passes = pass_builder.buildPerModuleDefaultPipeline(pipeline_level);
     passes.run(*module, module_analyses);
 
     std::error_code file_error;
@@ -1478,12 +1485,12 @@ bool Emitter::compile_function(int proto_index, std::string& error) {
 }  // namespace
 
 bool emit_llvm_object(const Chunk& program, const std::string& path, std::string& error,
-                      NativeLinkInfo* link_info) {
+                      NativeLinkInfo* link_info, int optimization_level) {
     InitializeNativeTarget();
     InitializeNativeTargetAsmPrinter();
     InitializeNativeTargetAsmParser();
     Emitter emitter;
-    return emitter.emit(program, path, error, link_info);
+    return emitter.emit(program, path, error, link_info, optimization_level);
 }
 
 }  // namespace Jaco
@@ -1493,10 +1500,11 @@ bool emit_llvm_object(const Chunk& program, const std::string& path, std::string
 namespace Jaco {
 
 bool emit_llvm_object(const Chunk& program, const std::string& path, std::string& error,
-                      NativeLinkInfo* link_info) {
+                      NativeLinkInfo* link_info, int optimization_level) {
     (void)program;
     (void)path;
     (void)link_info;
+    (void)optimization_level;
     error = "LLVM support was not compiled in (enable the llvm feature and provide LLVM)";
     return false;
 }

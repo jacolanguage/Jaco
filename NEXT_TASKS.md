@@ -482,6 +482,10 @@ loudly at compile time - never miscompile silently.
   parameters), matching what asm did.
 - `JACO_DUMP_IR=1` writes the unoptimized LLVM IR next to the object file;
   it is the quickest way to debug a native miscompile.
+- `-O0..-O3` now select the LLVM optimization pipeline (`-O` before this only
+  drove the bytecode constant folder, so every native build used O2). Without
+  a flag the native backend still uses O2. Measured on this machine: debug
+  compiler 13.4 MB, release+LTO 1.35 MB, stripped 0.77 MB.
 - Native externs now keep two things the asm removal had dropped: the real C
   symbol name (a Jaco global may be namespaced, e.g. `raylib.InitWindow` is
   the symbol `InitWindow`) and the link/runtime libraries from

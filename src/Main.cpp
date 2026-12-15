@@ -116,6 +116,7 @@ int command_run(const std::vector<std::string>& args) {
     std::string backend;
     std::string error;
     int optimization = 0;
+    bool optimization_given = false;
     bool emit_bytecode = false;
     bool run_after = false;
     std::vector<std::string> program_args;
@@ -132,6 +133,7 @@ int command_run(const std::vector<std::string>& args) {
         } else if (arg.size() >= 2 && arg[0] == '-' && arg[1] == 'O') {
             std::string level = arg.substr(2);
             optimization = level.empty() ? 2 : std::atoi(level.c_str());
+            optimization_given = true;
         } else if (arg == "--") {
             for (size_t rest = index + 1; rest < args.size(); rest++) {
                 program_args.push_back(args[rest]);
@@ -189,7 +191,9 @@ int command_run(const std::vector<std::string>& args) {
             object_path = output + ".obj";
         }
         NativeLinkInfo link_info;
-        if (!emit_llvm_object(compiled, object_path, error, &link_info)) {
+        // the native backend optimizes at O2 unless -O asks for something else
+        int native_optimization = optimization_given ? optimization : 2;
+        if (!emit_llvm_object(compiled, object_path, error, &link_info, native_optimization)) {
             std::cerr << "jaco: " << error << "\n";
             return 1;
         }

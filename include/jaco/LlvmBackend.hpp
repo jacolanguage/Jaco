@@ -16,6 +16,6 @@ struct NativeLinkInfo {
 };
 
 bool emit_llvm_object(const Chunk& program, const std::string& path, std::string& error,
-                      NativeLinkInfo* link_info = nullptr);
+                      NativeLinkInfo* link_info = nullptr, int optimization_level = 2);
 
 }
