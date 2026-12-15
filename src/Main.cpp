@@ -188,7 +188,8 @@ int command_run(const std::vector<std::string>& args) {
         } else {
             object_path = output + ".obj";
         }
-        if (!emit_llvm_object(compiled, object_path, error)) {
+        NativeLinkInfo link_info;
+        if (!emit_llvm_object(compiled, object_path, error, &link_info)) {
             std::cerr << "jaco: " << error << "\n";
             return 1;
         }
@@ -206,6 +207,9 @@ int command_run(const std::vector<std::string>& args) {
         }
         std::string compiler_name = std::filesystem::path(c_compiler).filename().string();
         std::string command = compiler_name + " \"" + object_path + "\" -o \"" + exe_path + "\"";
+        for (const std::string& library : link_info.link_libraries) {
+            command += " \"" + library + "\"";
+        }
 #ifndef _WIN32
         // math functions (pow, sin, ...) live in libm on Unix systems
         command += " -lm";
@@ -213,6 +217,18 @@ int command_run(const std::vector<std::string>& args) {
         if (std::system(command.c_str()) != 0) {
             std::cerr << "jaco: linking failed\n";
             return 1;
+        }
+        std::filesystem::path exe_directory = std::filesystem::path(exe_path).parent_path();
+        if (exe_directory.empty()) {
+            exe_directory = ".";
+        }
+        for (const std::string& runtime_library : link_info.runtime_libraries) {
+            if (std::filesystem::exists(runtime_library)) {
+                std::filesystem::copy_file(
+                    runtime_library,
+                    exe_directory / std::filesystem::path(runtime_library).filename(),
+                    std::filesystem::copy_options::overwrite_existing);
+            }
         }
         std::cout << "executable: " << exe_path << "\n";
         if (run_after) {

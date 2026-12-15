@@ -482,3 +482,11 @@ loudly at compile time - never miscompile silently.
   parameters), matching what asm did.
 - `JACO_DUMP_IR=1` writes the unoptimized LLVM IR next to the object file;
   it is the quickest way to debug a native miscompile.
+- Native externs now keep two things the asm removal had dropped: the real C
+  symbol name (a Jaco global may be namespaced, e.g. `raylib.InitWindow` is
+  the symbol `InitWindow`) and the link/runtime libraries from
+  `extern "C" from "lib" using "import.lib" { ... }`. `emit_llvm_object`
+  returns them as `NativeLinkInfo`; the CLI adds the import libraries to the
+  clang command and copies the runtime DLLs next to the executable (this is
+  what makes `std/raylib` programs link and run natively again - the asm
+  backend used to pass them through `# jaco-link:` comments).

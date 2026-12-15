@@ -4,6 +4,7 @@
 #include <cctype>
 #include <cstdlib>
 #include <cstring>
+#include <filesystem>
 #include <map>
 #include <memory>
 #include <set>
@@ -63,9 +64,26 @@ std::string constant_text(const FunctionProto& proto, int index) {
     return proto.constants[static_cast<size_t>(index)].string_value;
 }
 
+// find a relative path by walking up from the working directory
+std::string resolve_existing(const std::string& relative) {
+    std::filesystem::path current = std::filesystem::current_path();
+    while (true) {
+        std::filesystem::path candidate = current / relative;
+        if (std::filesystem::exists(candidate)) {
+            return candidate.string();
+        }
+        if (!current.has_parent_path() || current.parent_path() == current) {
+            break;
+        }
+        current = current.parent_path();
+    }
+    return "";
+}
+
 class Emitter {
 public:
-    bool emit(const Chunk& program, const std::string& path, std::string& error);
+    bool emit(const Chunk& program, const std::string& path, std::string& error,
+              NativeLinkInfo* link_info);
 
 private:
     const Chunk* program_chunk = nullptr;
@@ -75,13 +93,17 @@ private:
     std::set<int> compiled;
     std::vector<int> queue;
     std::map<std::string, ExternSignature> extern_signatures;
+    std::map<std::string, std::string> extern_symbols;
     std::map<std::string, Function*> extern_functions;
+    std::vector<std::string> link_libraries;
+    std::vector<std::string> runtime_libraries;
     Function* printf_function = nullptr;
     Function* pow_function = nullptr;
     Function* malloc_function = nullptr;
     Function* strlen_function = nullptr;
     Function* strcmp_function = nullptr;
 
+    void collect_library(const std::string& library, const std::string& import_library);
     bool compile_function(int proto_index, std::string& error);
     Function* declare_extern(const std::string& name);
     Type* extern_type(const ExternType& type);
@@ -126,12 +148,50 @@ Function* Emitter::declare_extern(const std::string& name) {
         return nullptr;
     }
     FunctionType* type = FunctionType::get(result, params, signature->second.variadic);
-    Function* function = Function::Create(type, Function::ExternalLinkage, name, module.get());
+    auto symbol = extern_symbols.find(name);
+    std::string linkage_name = symbol == extern_symbols.end() || symbol->second.empty()
+        ? name
+        : symbol->second;
+    if (Function* existing = module->getFunction(linkage_name)) {
+        extern_functions[name] = existing;
+        return existing;
+    }
+    Function* function = Function::Create(type, Function::ExternalLinkage, linkage_name, module.get());
     extern_functions[name] = function;
     return function;
 }
 
-bool Emitter::emit(const Chunk& program, const std::string& path, std::string& error) {
+void Emitter::collect_library(const std::string& library, const std::string& import_library) {
+    std::string resolved_runtime = resolve_existing(library);
+    runtime_libraries.push_back(resolved_runtime.empty() ? library : resolved_runtime);
+    if (!import_library.empty()) {
+        std::string resolved_import = resolve_existing(import_library);
+        link_libraries.push_back(resolved_import.empty() ? import_library : resolved_import);
+        return;
+    }
+    std::filesystem::path library_path(library);
+    std::string stem = library_path.stem().string();
+    std::string directory = library_path.parent_path().string();
+    std::vector<std::string> candidates;
+#ifdef _WIN32
+    candidates.push_back((std::filesystem::path(directory) / (stem + "dll.lib")).string());
+    candidates.push_back((std::filesystem::path(directory) / (stem + ".lib")).string());
+#else
+    candidates.push_back((std::filesystem::path(directory) / ("lib" + stem + ".so")).string());
+    candidates.push_back((std::filesystem::path(directory) / (stem + ".so")).string());
+    candidates.push_back((std::filesystem::path(directory) / ("lib" + stem + ".a")).string());
+#endif
+    for (const std::string& candidate : candidates) {
+        std::string resolved = resolve_existing(candidate);
+        if (!resolved.empty()) {
+            link_libraries.push_back(resolved);
+            break;
+        }
+    }
+}
+
+bool Emitter::emit(const Chunk& program, const std::string& path, std::string& error,
+                   NativeLinkInfo* link_info) {
     program_chunk = &program;
     module = std::make_unique<Module>("jaco", context);
     const FunctionProto& entry = *program.functions[static_cast<size_t>(program.entry)];
@@ -152,6 +212,8 @@ bool Emitter::emit(const Chunk& program, const std::string& path, std::string& e
             entry.code[cursor + 2].op != OpCode::Constant) {
             continue;
         }
+        std::string library = constant_text(entry, entry.code[cursor].operand);
+        std::string symbol = constant_text(entry, entry.code[cursor + 1].operand);
         std::string signature = constant_text(entry, entry.code[cursor + 2].operand);
         size_t call_index = cursor + 3;
         if (entry.code[call_index].op == OpCode::Constant) {
@@ -161,8 +223,14 @@ bool Emitter::emit(const Chunk& program, const std::string& path, std::string& e
             entry.code[call_index + 1].op != OpCode::DefineGlobal) {
             continue;
         }
-        extern_signatures[constant_text(entry, entry.code[call_index + 1].operand)] =
-            parse_extern_signature(signature);
+        std::string name = constant_text(entry, entry.code[call_index + 1].operand);
+        std::string import_library;
+        if (call_index == index + 5) {
+            import_library = constant_text(entry, entry.code[index + 4].operand);
+        }
+        extern_symbols[name] = symbol;
+        extern_signatures[name] = parse_extern_signature(signature);
+        collect_library(library, import_library);
     }
     auto main = function_indices.find("main");
     if (main == function_indices.end()) {
@@ -335,6 +403,22 @@ bool Emitter::emit(const Chunk& program, const std::string& path, std::string& e
     }
     emit_passes.run(*module);
     stream.flush();
+    if (link_info) {
+        auto dedupe = [](std::vector<std::string>& values) {
+            std::set<std::string> seen;
+            std::vector<std::string> unique;
+            for (const std::string& value : values) {
+                if (seen.insert(value).second) {
+                    unique.push_back(value);
+                }
+            }
+            values = unique;
+        };
+        dedupe(link_libraries);
+        dedupe(runtime_libraries);
+        link_info->link_libraries = link_libraries;
+        link_info->runtime_libraries = runtime_libraries;
+    }
     return true;
 }
 
@@ -1393,12 +1477,13 @@ bool Emitter::compile_function(int proto_index, std::string& error) {
 
 }  // namespace
 
-bool emit_llvm_object(const Chunk& program, const std::string& path, std::string& error) {
+bool emit_llvm_object(const Chunk& program, const std::string& path, std::string& error,
+                      NativeLinkInfo* link_info) {
     InitializeNativeTarget();
     InitializeNativeTargetAsmPrinter();
     InitializeNativeTargetAsmParser();
     Emitter emitter;
-    return emitter.emit(program, path, error);
+    return emitter.emit(program, path, error, link_info);
 }
 
 }  // namespace Jaco
@@ -1407,9 +1492,11 @@ bool emit_llvm_object(const Chunk& program, const std::string& path, std::string
 
 namespace Jaco {
 
-bool emit_llvm_object(const Chunk& program, const std::string& path, std::string& error) {
+bool emit_llvm_object(const Chunk& program, const std::string& path, std::string& error,
+                      NativeLinkInfo* link_info) {
     (void)program;
     (void)path;
+    (void)link_info;
     error = "LLVM support was not compiled in (enable the llvm feature and provide LLVM)";
     return false;
 }
