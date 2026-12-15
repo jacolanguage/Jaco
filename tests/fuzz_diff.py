@@ -78,10 +78,16 @@ def normalize(text):
 
 
 def main():
-    iterations = int(sys.argv[1]) if len(sys.argv) > 1 else 20
-    seed = int(sys.argv[2]) if len(sys.argv) > 2 else 1
+    arguments = sys.argv[1:]
+    explicit = None
+    if "--jaco" in arguments:
+        index = arguments.index("--jaco")
+        explicit = arguments[index + 1]
+        del arguments[index:index + 2]
+    iterations = int(arguments[0]) if len(arguments) > 0 else 20
+    seed = int(arguments[1]) if len(arguments) > 1 else 1
     rng = random.Random(seed)
-    jaco = find_jaco()
+    jaco = explicit or find_jaco()
     BUILD.mkdir(parents=True, exist_ok=True)
     failures = 0
     for iteration in range(iterations):
