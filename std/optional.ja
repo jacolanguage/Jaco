@@ -1,0 +1,29 @@
+namespace std {
+// A maybe-value, like C++ std::optional. In a dynamically typed language
+// null is the empty case: Optional(null) is empty, anything else is present.
+class Optional<T> {
+private:
+    T item;
+    bool present;
+
+public:
+    constructor(T value) {
+        this->item = value
+        this->present = value != null
+    }
+
+    fn has_value() -> bool { return this->present }
+
+    fn value() -> T { return this->item }
+
+    fn value_or(T fallback) -> T {
+        if (!this->present) { return fallback }
+        return this->item
+    }
+
+    fn reset() -> void {
+        this->present = false
+        this->item = null
+    }
+}
+}

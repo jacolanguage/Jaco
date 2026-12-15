@@ -1,0 +1,47 @@
+namespace std {
+// A small deterministic PRNG (xorshift64), like <random> but reproducible:
+// the same seed always gives the same sequence.
+class Random {
+private:
+    i64 state;
+
+public:
+    constructor(i64 seed = 1) {
+        this->state = seed == 0 ? 0x9E3779B97F4A7C15 : seed
+    }
+
+    fn next() -> i64 {
+        i64 x = this->state
+        x ^= x << 13
+        x ^= x >> 7
+        x ^= x << 17
+        this->state = x
+        return x
+    }
+
+    // [0, limit)
+    fn below(i64 limit) -> i64 {
+        if (limit <= 0) { return 0 }
+        i64 value = this->next() & 0x7FFFFFFFFFFFFFFF
+        return value % limit
+    }
+
+    // [low, high] inclusive
+    fn between(i64 low, i64 high) -> i64 {
+        if (high < low) { return low }
+        return low + this->below(high - low + 1)
+    }
+
+    // [0.0, 1.0)
+    fn fraction() -> f64 {
+        return (f64)(this->next() & 0xFFFFFFFFFFFFF) / 4503599627370496.0
+    }
+
+    fn chance(f64 probability) -> bool { return this->fraction() < probability }
+
+    fn choice(any[] values) -> any {
+        if (values.Length == 0) { return null }
+        return values[this->below(values.Length)]
+    }
+}
+}

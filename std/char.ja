@@ -1,0 +1,37 @@
+namespace std {
+namespace character {
+    // Single-character helpers. Jaco strings index as one-character strings,
+    // so these all take and return strings. `code` is the first UTF-8 byte.
+
+    fn is_digit(string c) -> bool { return c >= "0" && c <= "9" }
+    fn is_upper(string c) -> bool { return c >= "A" && c <= "Z" }
+    fn is_lower(string c) -> bool { return c >= "a" && c <= "z" }
+    fn is_alpha(string c) -> bool { return is_upper(c) || is_lower(c) }
+    fn is_alnum(string c) -> bool { return is_alpha(c) || is_digit(c) }
+    fn is_space(string c) -> bool {
+        return c == " " || c == "\t" || c == "\n" || c == "\r"
+    }
+
+    fn to_upper(string c) -> string {
+        i64 found = find_index("abcdefghijklmnopqrstuvwxyz", c)
+        if (found < 0) { return c }
+        return "ABCDEFGHIJKLMNOPQRSTUVWXYZ"[found]
+    }
+
+    fn to_lower(string c) -> string {
+        i64 found = find_index("ABCDEFGHIJKLMNOPQRSTUVWXYZ", c)
+        if (found < 0) { return c }
+        return "abcdefghijklmnopqrstuvwxyz"[found]
+    }
+
+    fn find_index(string alphabet, string c) -> i64 {
+        for (i64 index = 0; index < alphabet.Length; index++) {
+            if (alphabet[index] == c) { return index }
+        }
+        return -1
+    }
+
+    fn code(string c) -> i64 { return __byte_at(c, 0) }
+    fn from_code(i64 value) -> string { return (char)value }
+}
+}

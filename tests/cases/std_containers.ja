@@ -1,0 +1,46 @@
+import std/queue
+import std/stack
+import std/pair
+import std/optional
+import std/result
+
+fn main() -> i32 {
+    Queue queue = Queue()
+    queue.push(1)
+    queue.push(2)
+    queue.push(3)
+    __writeln(queue.length())
+    __writeln(queue.pop())
+    __writeln(queue.peek())
+    __writeln(queue.length())
+    __writeln(queue.is_empty())
+
+    Stack stack = Stack()
+    stack.push("a")
+    stack.push("b")
+    __writeln(stack.pop())
+    __writeln(stack.peek())
+    __writeln(stack.length())
+
+    Pair pair = Pair(1, "one")
+    __writeln(pair.first)
+    __writeln(pair.second)
+    Pair swapped = pair.swap()
+    __writeln(swapped.first)
+
+    Optional maybe = Optional(42)
+    __writeln(maybe.has_value())
+    __writeln(maybe.value_or(0))
+    Optional empty = Optional(null)
+    __writeln(empty.has_value())
+    __writeln(empty.value_or(7))
+
+    Result good = Result(10)
+    __writeln(good.is_ok())
+    __writeln(good.value_or(0))
+    Result bad = Result(0, "boom")
+    __writeln(bad.is_error())
+    __writeln(bad.error())
+    __writeln(bad.value_or(-1))
+    return 0
+}

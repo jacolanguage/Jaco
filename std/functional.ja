@@ -1,0 +1,105 @@
+import std/vector
+import std/pair
+
+namespace std {
+namespace functional {
+    // Higher-order helpers over any[]. In C++ terms these are the
+    // <functional>/<algorithm> combinators, with functions as plain values.
+
+    fn map(any[] values, any transform) -> any[] {
+        Vector result = Vector(values.Length)
+        foreach (value in values) { result.push(transform(value)) }
+        return result.to_array()
+    }
+
+    fn filter(any[] values, any keep) -> any[] {
+        Vector result = Vector(8)
+        foreach (value in values) { if (keep(value)) { result.push(value) } }
+        return result.to_array()
+    }
+
+    fn reduce(any[] values, any combine, any initial) -> any {
+        any result = initial
+        foreach (value in values) { result = combine(result, value) }
+        return result
+    }
+
+    fn each(any[] values, any action) -> void {
+        foreach (value in values) { action(value) }
+    }
+
+    fn any_match(any[] values, any test) -> bool {
+        foreach (value in values) { if (test(value)) { return true } }
+        return false
+    }
+
+    fn all_match(any[] values, any test) -> bool {
+        foreach (value in values) { if (!test(value)) { return false } }
+        return true
+    }
+
+    fn none_match(any[] values, any test) -> bool { return !any_match(values, test) }
+
+    fn find(any[] values, any test) -> i64 {
+        for (i64 index = 0; index < values.Length; index++) {
+            if (test(values[index])) { return index }
+        }
+        return -1
+    }
+
+    fn count(any[] values, any test) -> i64 {
+        i64 result = 0
+        foreach (value in values) { if (test(value)) { result++ } }
+        return result
+    }
+
+    fn zip(any[] first, any[] second) -> any[] {
+        i64 size = first.Length < second.Length ? first.Length : second.Length
+        Vector result = Vector(size)
+        for (i64 index = 0; index < size; index++) {
+            result.push(Pair(first[index], second[index]))
+        }
+        return result.to_array()
+    }
+
+    fn enumerate(any[] values) -> any[] {
+        Vector result = Vector(values.Length)
+        for (i64 index = 0; index < values.Length; index++) {
+            result.push(Pair(index, values[index]))
+        }
+        return result.to_array()
+    }
+
+    fn take(any[] values, i64 count) -> any[] {
+        Vector result = Vector(8)
+        for (i64 index = 0; index < values.Length && index < count; index++) {
+            result.push(values[index])
+        }
+        return result.to_array()
+    }
+
+    fn drop(any[] values, i64 count) -> any[] {
+        Vector result = Vector(8)
+        for (i64 index = count; index < values.Length; index++) {
+            result.push(values[index])
+        }
+        return result.to_array()
+    }
+
+    fn flatten(any[] nested) -> any[] {
+        Vector result = Vector(8)
+        foreach (item in nested) {
+            any[] inner = item
+            foreach (value in inner) { result.push(value) }
+        }
+        return result.to_array()
+    }
+
+    // compose(f, g)(x) == f(g(x))
+    fn compose(any outer, any inner) -> any {
+        return lambda (any value) -> any => outer(inner(value))
+    }
+
+    fn identity(any value) -> any { return value }
+}
+}

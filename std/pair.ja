@@ -1,0 +1,14 @@
+namespace std {
+// A two-element tuple, like C++ std::pair.
+class Pair<T, U> {
+    T first;
+    U second;
+
+    constructor(T a, U b) {
+        this->first = a
+        this->second = b
+    }
+
+    fn swap() -> Pair<U, T> { return Pair(this->second, this->first) }
+}
+}

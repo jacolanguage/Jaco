@@ -1,0 +1,28 @@
+import std/char
+import std/hash
+import std/random
+
+fn main() -> i32 {
+    __writeln(std::character::is_digit("7"))
+    __writeln(std::character::is_alpha("x"))
+    __writeln(std::character::is_space(" "))
+    __writeln(std::character::to_upper("q"))
+    __writeln(std::character::to_lower("Q"))
+    __writeln(std::character::code("A"))
+    __writeln(std::character::from_code(66))
+
+    __writeln(std::hash::string_hash("jaco") == std::hash::string_hash("jaco"))
+    __writeln(std::hash::string_hash("jaco") != std::hash::string_hash("jaco!"))
+    __writeln(std::hash::index(-5, 3) >= 0)
+
+    Random first = Random(42)
+    Random second = Random(42)
+    __writeln(first.next() == second.next())
+    i64 value = first.below(10)
+    __writeln(value >= 0 && value < 10)
+    i64 bounded = first.between(5, 6)
+    __writeln(bounded >= 5 && bounded <= 6)
+    f64 fraction = first.fraction()
+    __writeln(fraction >= 0.0 && fraction < 1.0)
+    return 0
+}

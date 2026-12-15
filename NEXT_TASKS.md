@@ -151,6 +151,7 @@ The rest of the polish list:
   the VM.
 - `constexpr` with real compile-time evaluation, meaningful `volatile`,
   `static` field/method semantics.
+- `++`/`--` on field and index targets (only plain variables work today).
 - Tooling: `jaco fmt` formatter, deeper LSP (go-to-definition exists),
   package manager (jaco.toml + `fetch`/`add` exist; a registry does not),
   docs site, playground.
@@ -576,6 +577,24 @@ and an enum table (member values when constant) for the native backend.
   kept) and `jaco init` writes jaco.toml. A version-only dependency is a clear
   error until there is a registry. `tests/project_test.py` covers a path
   dependency build, init, add, a missing dependency and malformed TOML.
+- More stdlib in one batch: `functional` (map/filter/reduce/each/any/all/
+  find/count/zip/enumerate/take/drop/flatten/compose), `algorithm` (in-place
+  insertion sort with a comparator function, is_sorted, reverse, min/max,
+  min/max_element, binary_search, count_if/find_if/any_of/all_of/none_of),
+  `pair`, `optional`, `result`, `queue`, `stack`, `char`, `hash` and
+  `random`. Function values already worked as arguments, so none of this
+  needed a language change. Design choices: `Optional(null)` is empty (a
+  dynamic language has no separate empty state), `Result` carries an error
+  message (ok when empty), `Queue` pops by advancing a head index, `Stack`
+  reuses popped slots, `Random` is a deterministic xorshift64 (same seed,
+  same sequence) and `character::code` returns the first UTF-8 byte through
+  the new native-core `__byte_at` (casting a string to an integer parses
+  digits, it does not give bytes). Tests: `std_functional.ja`,
+  `std_containers.ja`, `std_misc.ja`.
+- Writing those modules hit another gap: `this->field++` is rejected
+  ("++/-- currently supports variables only"), so the std modules use
+  `this->field = this->field + 1`. Member/index inc-dec is written down
+  instead of being half-done.
 - Multi-error reporting: `Compiler::compile` catches a `CompileError` per
   top-level item, restores the module state (function stack and its scopes,
   namespace/using stacks, class context, mutable fields) and keeps going, up

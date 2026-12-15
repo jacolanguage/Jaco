@@ -1,0 +1,44 @@
+namespace std {
+// FIFO queue, like C++ std::queue. The head index avoids shifting.
+class Queue<T> {
+private:
+    T[] items;
+    i64 head;
+
+public:
+    constructor() {
+        this->items = []
+        this->head = 0
+    }
+
+    fn push(T value) -> void { this->items = this->items + [value] }
+
+    fn pop() -> T {
+        if (this->head >= this->items.Length) { return null }
+        T value = this->items[this->head]
+        this->head = this->head + 1
+        return value
+    }
+
+    fn peek() -> T {
+        if (this->head >= this->items.Length) { return null }
+        return this->items[this->head]
+    }
+
+    fn length() -> i64 { return this->items.Length - this->head }
+    fn is_empty() -> bool { return this->head >= this->items.Length }
+
+    fn clear() -> void {
+        this->items = []
+        this->head = 0
+    }
+
+    fn to_array() -> T[] {
+        T[] result = []
+        for (i64 index = this->head; index < this->items.Length; index++) {
+            result = result + [this->items[index]]
+        }
+        return result
+    }
+}
+}

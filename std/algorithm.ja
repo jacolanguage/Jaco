@@ -1,0 +1,94 @@
+namespace std {
+namespace algorithm {
+    // <algorithm>-style helpers over any[]. Sorting works in place: arrays
+    // are reference values in Jaco, so the caller sees the order.
+
+    fn swap_at(any[] values, i64 left, i64 right) -> void {
+        any saved = values[left]
+        values[left] = values[right]
+        values[right] = saved
+    }
+
+    // insertion sort; `less(a, b)` is a function value
+    fn sort_by(any[] values, any less) -> void {
+        for (i64 index = 1; index < values.Length; index++) {
+            i64 position = index
+            while (position > 0 && less(values[position], values[position - 1])) {
+                swap_at(values, position, position - 1)
+                position--
+            }
+        }
+    }
+
+    fn sort(any[] values) -> void {
+        sort_by(values, lambda (any a, any b) -> bool => a < b)
+    }
+
+    fn is_sorted(any[] values) -> bool {
+        for (i64 index = 1; index < values.Length; index++) {
+            if (values[index] < values[index - 1]) { return false }
+        }
+        return true
+    }
+
+    fn reverse(any[] values) -> void {
+        i64 left = 0
+        i64 right = values.Length - 1
+        while (left < right) {
+            swap_at(values, left, right)
+            left++
+            right--
+        }
+    }
+
+    fn min(any left, any right) -> any { return left < right ? left : right }
+    fn max(any left, any right) -> any { return left > right ? left : right }
+
+    fn min_element(any[] values) -> any {
+        if (values.Length == 0) { return null }
+        any best = values[0]
+        for (i64 index = 1; index < values.Length; index++) {
+            if (values[index] < best) { best = values[index] }
+        }
+        return best
+    }
+
+    fn max_element(any[] values) -> any {
+        if (values.Length == 0) { return null }
+        any best = values[0]
+        for (i64 index = 1; index < values.Length; index++) {
+            if (values[index] > best) { best = values[index] }
+        }
+        return best
+    }
+
+    // the array must be sorted
+    fn binary_search(any[] values, any target) -> i64 {
+        i64 low = 0
+        i64 high = values.Length - 1
+        while (low <= high) {
+            i64 middle = (low + high) / 2
+            if (values[middle] == target) { return middle }
+            if (values[middle] < target) { low = middle + 1 } else { high = middle - 1 }
+        }
+        return -1
+    }
+
+    fn count_if(any[] values, any test) -> i64 {
+        i64 result = 0
+        foreach (value in values) { if (test(value)) { result++ } }
+        return result
+    }
+
+    fn find_if(any[] values, any test) -> i64 {
+        for (i64 index = 0; index < values.Length; index++) {
+            if (test(values[index])) { return index }
+        }
+        return -1
+    }
+
+    fn any_of(any[] values, any test) -> bool { return find_if(values, test) >= 0 }
+    fn all_of(any[] values, any test) -> bool { return count_if(values, test) == values.Length }
+    fn none_of(any[] values, any test) -> bool { return find_if(values, test) < 0 }
+}
+}

@@ -1,0 +1,42 @@
+namespace std {
+// LIFO stack, like C++ std::stack. Popped slots are reused by the next push.
+class Stack<T> {
+private:
+    T[] items;
+    i64 size;
+
+public:
+    constructor() {
+        this->items = []
+        this->size = 0
+    }
+
+    fn push(T value) -> void {
+        if (this->size < this->items.Length) {
+            this->items[this->size] = value
+        } else {
+            this->items = this->items + [value]
+        }
+        this->size = this->size + 1
+    }
+
+    fn pop() -> T {
+        if (this->size == 0) { return null }
+        this->size = this->size - 1
+        return this->items[this->size]
+    }
+
+    fn peek() -> T {
+        if (this->size == 0) { return null }
+        return this->items[this->size - 1]
+    }
+
+    fn length() -> i64 { return this->size }
+    fn is_empty() -> bool { return this->size == 0 }
+
+    fn clear() -> void {
+        this->items = []
+        this->size = 0
+    }
+}
+}

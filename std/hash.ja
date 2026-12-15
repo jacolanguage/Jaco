@@ -1,0 +1,22 @@
+namespace std {
+namespace hash {
+    // FNV-1a over the UTF-8 bytes of a string.
+    fn string_hash(string text) -> i64 {
+        i64 value = 0xcbf29ce484222325
+        for (i64 index = 0; index < text.Length; index++) {
+            value ^= __byte_at(text, index)
+            value *= 0x100000001b3
+        }
+        return value
+    }
+
+    fn combine(i64 left, i64 right) -> i64 { return left * 31 + right }
+
+    // a non-negative bucket for a hash value
+    fn index(i64 hash_value, i64 buckets) -> i64 {
+        if (buckets <= 0) { return 0 }
+        i64 value = hash_value & 0x7FFFFFFFFFFFFFFF
+        return value % buckets
+    }
+}
+}

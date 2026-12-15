@@ -81,6 +81,15 @@ void install_standard_library(Vm& machine) {
     add("__type", [](Vm&, std::vector<Value>& args) {
         return string_value(kind_name(args.empty() ? ValueKind::Null : args[0].kind));
     });
+    add("__byte_at", [](Vm&, std::vector<Value>& args) {
+        // the byte at an index of a string, -1 out of range (UTF-8 is bytes)
+        std::string text = arg_string(args, 0);
+        long long index = arg_int(args, 1);
+        if (index < 0 || index >= static_cast<long long>(text.size())) {
+            return int_number(-1);
+        }
+        return int_number(static_cast<unsigned char>(text[static_cast<size_t>(index)]));
+    });
     add("__time_ms", [](Vm&, std::vector<Value>&) {
         auto since_epoch = std::chrono::system_clock::now().time_since_epoch();
         auto millis = std::chrono::duration_cast<std::chrono::milliseconds>(since_epoch).count();

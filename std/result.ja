@@ -1,0 +1,29 @@
+namespace std {
+// A value or an error message, like C++ std::expected. An empty message
+// means success.
+class Result<T> {
+private:
+    T item;
+    string problem;
+
+public:
+    constructor(T value, string error_text = "") {
+        this->item = value
+        this->problem = error_text
+    }
+
+    fn is_ok() -> bool { return this->problem == "" }
+    fn is_error() -> bool { return this->problem != "" }
+    fn error() -> string { return this->problem }
+
+    fn value() -> T {
+        if (this->is_error()) { error("result has no value: " + this->problem) }
+        return this->item
+    }
+
+    fn value_or(T fallback) -> T {
+        if (this->is_error()) { return fallback }
+        return this->item
+    }
+}
+}

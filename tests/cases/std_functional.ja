@@ -1,0 +1,38 @@
+import std/functional
+import std/algorithm
+
+fn main() -> i32 {
+    i64[] values = [3, 1, 4, 1, 5, 9, 2, 6]
+    any[] doubled = std::functional::map(values, lambda (any x) -> any => x * 2)
+    __writeln(doubled.Length)
+    __writeln(doubled[0])
+    any[] evens = std::functional::filter(values, lambda (any x) -> bool => x % 2 == 0)
+    __writeln(evens.Length)
+    __writeln(std::functional::reduce(values, lambda (any a, any b) -> any => a + b, 0))
+    __writeln(std::functional::any_match(values, lambda (any x) -> bool => x > 8))
+    __writeln(std::functional::all_match(values, lambda (any x) -> bool => x > 0))
+    __writeln(std::functional::find(values, lambda (any x) -> bool => x == 4))
+    __writeln(std::functional::count(values, lambda (any x) -> bool => x == 1))
+    __writeln(std::functional::enumerate(["a", "b"]).Length)
+    __writeln(std::functional::take(values, 3).Length)
+    __writeln(std::functional::drop(values, 6).Length)
+    __writeln(std::functional::flatten([[1, 2], [3]]).Length)
+    any add_one = lambda (any x) -> any => x + 1
+    any times_two = lambda (any x) -> any => x * 2
+    any both = std::functional::compose(add_one, times_two)
+    __writeln(both(5))
+
+    std::algorithm::sort(values)
+    __writeln(values[0])
+    __writeln(values[values.Length - 1])
+    __writeln(std::algorithm::is_sorted(values))
+    __writeln(std::algorithm::binary_search(values, 5))
+    __writeln(std::algorithm::min_element(values))
+    __writeln(std::algorithm::max_element(values))
+    std::algorithm::reverse(values)
+    __writeln(values[0])
+    __writeln(std::algorithm::count_if(values, lambda (any x) -> bool => x > 4))
+    __writeln(std::algorithm::any_of(values, lambda (any x) -> bool => x == 9))
+    __writeln(std::algorithm::all_of(values, lambda (any x) -> bool => x > 0))
+    return 0
+}
