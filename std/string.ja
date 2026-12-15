@@ -207,6 +207,16 @@ namespace string {
         return result * sign
     }
 
+    // Text used when printing or formatting a value: an object's
+    // to_string() method wins when it has one.
+    fn to_text(any value) -> string {
+        if (__type(value) == "object") {
+            any formatter = value.to_string
+            if (formatter != null) { return formatter() }
+        }
+        return (string)value
+    }
+
     fn format_array(string template, any[] values) -> string {
         string result = ""
         string rest = template
@@ -218,7 +228,7 @@ namespace string {
                 break
             }
             result += slice(rest, 0, found)
-            result += values[index]
+            result += to_text(values[index])
             rest = slice(rest, found + 2, rest.Length - found - 2)
             index++
         }

@@ -1,0 +1,5 @@
+error: undefined name 'p'
+  --> tests/errors/short_name.ja:4
+  |
+4 |     return p
+  |            ^

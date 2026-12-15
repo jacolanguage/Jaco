@@ -1,0 +1,4 @@
+fn main() -> i32 {
+    i64 point = 3
+    return piont
+}

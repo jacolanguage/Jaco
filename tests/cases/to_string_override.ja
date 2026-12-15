@@ -1,0 +1,26 @@
+import std/io
+
+class Vec3 {
+    i64 x;
+    i64 y;
+    constructor(i64 a, i64 b) {
+        this->x = a
+        this->y = b
+    }
+    fn to_string() -> string {
+        return "Vec3(" + (string)this->x + ", " + (string)this->y + ")"
+    }
+}
+
+class Plain {
+    i64 value;
+}
+
+fn main() -> i32 {
+    Vec3 vector = Vec3(1, 2)
+    std::io::println("vector:", vector)
+    std::io::printf("printf: {}\n", vector)
+    Plain plain = Plain()
+    std::io::println("plain:", plain)
+    return 0
+}

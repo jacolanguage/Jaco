@@ -1,0 +1,5 @@
+error: undefined name 'p' (used in 'p.x')
+  --> tests/errors/undefined_member.ja:2
+  |
+2 |     return p.x
+  |            ^

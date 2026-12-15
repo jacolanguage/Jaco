@@ -647,6 +647,29 @@ and an enum table (member values when constant) for the native backend.
   unchanged, and `Vec3(...) + Vec3(...)` works because a constructor call has
   the class type (`operator_overload` golden test, `operator_bad` error
   test, documented in LANGUAGE.md).
+- Error recovery is now per statement, not just per top-level item:
+  `compile_statements` catches a `CompileError`, records it (up to 20),
+  restores the function state (scope stack, loops, slot types, plus namespace/
+  using/class context) and keeps compiling the rest of the block. The return
+  check is skipped for a function that had an error, to avoid a cascade. The
+  emitted code of a broken item is never run - the compile throws
+  `CompileErrors` at the end. `multi_error_class` now reports both broken
+  methods.
+- Name suggestions were noisy: every candidate (including generic type
+  parameters like `T`) was considered for every typo, and one-letter names
+  always "matched". Candidates are now searched innermost-scope first, type
+  names only in type contexts, and names shorter than three characters need
+  an exact (case-folded) match. The undefined-member message names the whole
+  expression but quotes the missing part first (`undefined name 'p' (used in
+  'p.x')`), and the CLI/LSP underline the first quoted name that actually
+  occurs in the line as a whole word (so a warning about `'Circle' has no
+  member 'diameter'` underlines `diameter`, not column 0).
+- `to_string` convention: a class method `fn to_string() -> string` is used by
+  `std::string::to_text`, which `std::io`'s `join` (print/println) and
+  `std::string::format` (printf) call. The raw `__writeln` primitive does not
+  consult it because that would need a VM re-entrant call; documenting the
+  convention was cheaper and covers the std paths users actually print
+  through. A `plain` object without it still prints as `<Object Name>`.
 - Registry plan (no hosting server needed at first): path and git
   dependencies work today. The next step is an *index* - a git repository of
   one TOML file per package (`name`, `description`, `repository`, `tags`) that

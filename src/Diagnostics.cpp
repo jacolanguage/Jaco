@@ -156,6 +156,46 @@ std::string styled(const std::string& style, const std::string& text) {
     return std::string("\x1b[") + ansi_code(style) + "m" + text + "\x1b[0m";
 }
 
+int find_name_column(const std::string& line, const std::string& name) {
+    if (name.empty()) {
+        return -1;
+    }
+    auto is_word = [](char character) {
+        return std::isalnum(static_cast<unsigned char>(character)) || character == '_';
+    };
+    size_t position = 0;
+    while ((position = line.find(name, position)) != std::string::npos) {
+        bool left_ok = position == 0 || !is_word(line[position - 1]);
+        size_t after = position + name.size();
+        bool right_ok = after >= line.size() || !is_word(line[after]);
+        if (left_ok && right_ok) {
+            return static_cast<int>(position);
+        }
+        position++;
+    }
+    return -1;
+}
+
+QuotedName find_quoted_name(const std::string& line, const std::string& message) {
+    QuotedName result;
+    size_t position = 0;
+    while ((position = message.find('\'', position)) != std::string::npos) {
+        size_t close = message.find('\'', position + 1);
+        if (close == std::string::npos) {
+            break;
+        }
+        std::string needle = message.substr(position + 1, close - position - 1);
+        int column = find_name_column(line, needle);
+        if (column >= 0) {
+            result.column = column;
+            result.name = needle;
+            return result;
+        }
+        position = close + 1;
+    }
+    return result;
+}
+
 void report_diagnostic(const std::string& source_path, const std::string& message,
                        const std::string& label, const std::string& label_style,
                        const std::string& caret_style) {
@@ -201,14 +241,9 @@ void report_diagnostic(const std::string& source_path, const std::string& messag
         if (index == line_number) {
             int column = 0;
             while (column < static_cast<int>(current.size()) && std::isspace(static_cast<unsigned char>(current[column]))) column++;
-            size_t quote = display.find('\'');
-            if (quote != std::string::npos) {
-                size_t close = display.find('\'', quote + 1);
-                if (close != std::string::npos) {
-                    std::string needle = display.substr(quote + 1, close - quote - 1);
-                    size_t found = current.find(needle);
-                    if (found != std::string::npos) column = static_cast<int>(found);
-                }
+            QuotedName quoted = find_quoted_name(current, display);
+            if (quoted.column >= 0) {
+                column = quoted.column;
             }
             std::string number = std::to_string(line_number);
             std::string gutter(number.size(), ' ');

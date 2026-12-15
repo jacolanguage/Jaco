@@ -69,6 +69,7 @@ private:
     std::map<std::string, TypeRef> typedef_aliases;    int hidden_counter = 0;
     int optimization_level = 0;
     int current_line = 1;
+    std::vector<std::string> collected_errors;
     std::vector<std::string>* warnings_out = nullptr;
 
     FunctionState& current();
@@ -83,7 +84,7 @@ private:
 
     void collect_globals(const std::vector<NodePtr>& items, const std::string& prefix);
     void check_type(const TypeRef& type, int line);
-    std::string suggest_name(const std::string& name);
+    std::string suggest_name(const std::string& name, bool include_types = false);
     std::string qualified_name(const std::string& name);
     std::string resolve_global_path(const std::string& name);
     int add_local(const std::string& name);

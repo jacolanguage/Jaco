@@ -192,7 +192,13 @@ def main():
         shutil.rmtree(output)
     output.mkdir(parents=True, exist_ok=True)
     for path in executables:
-        shutil.copy2(path, output / path.name)
+        destination = output / path.name
+        try:
+            shutil.copy2(path, destination)
+        except PermissionError:
+            # a running editor language server or shell holds the old copy
+            print(f"warning: cannot update {destination} (it is in use); keeping the old copy",
+                  file=sys.stderr)
 
     libffi = find_libffi(executables[0], build_dir, args.libffi)
     if libffi:

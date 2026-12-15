@@ -1,0 +1,5 @@
+error: undefined name 'piont' (did you mean 'point'?)
+  --> tests/errors/suggestion.ja:3
+  |
+3 |     return piont
+  |            ^

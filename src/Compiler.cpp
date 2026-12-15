@@ -100,12 +100,10 @@ Chunk Compiler::compile(const NodePtr& program, int level, std::vector<std::stri
     push_scope();
 
     // One broken top-level item must not hide the others: compile each item,
-    // collect its error, restore the module state and continue. The bytecode
-    // of an item that failed is discarded because nothing is run after an
-    // error is reported.
-    std::vector<std::string> errors;
+    // collect its error, restore the module state and continue. Errors inside
+    // statements are already collected by compile_statements.
     for (const NodePtr& item : program->body) {
-        if (errors.size() >= 20) {
+        if (collected_errors.size() >= 20) {
             break;
         }
         FunctionState saved_state = functions[0];
@@ -117,7 +115,9 @@ Chunk Compiler::compile(const NodePtr& program, int level, std::vector<std::stri
         try {
             compile_item(item);
         } catch (const CompileError& error) {
-            errors.push_back(error.what());
+            if (collected_errors.size() < 20) {
+                collected_errors.push_back(error.what());
+            }
             functions.resize(1);
             functions[0] = saved_state;
             namespace_stack = saved_namespaces;
@@ -127,8 +127,8 @@ Chunk Compiler::compile(const NodePtr& program, int level, std::vector<std::stri
             mutable_fields = saved_mutables;
         }
     }
-    if (!errors.empty()) {
-        throw CompileErrors(std::move(errors));
+    if (!collected_errors.empty()) {
+        throw CompileErrors(collected_errors);
     }
 
     emit(OpCode::Null);
@@ -302,7 +302,7 @@ void Compiler::check_type(const TypeRef& type, int line) {
         return;
     }
     if (!primitives.count(type.name) && !type_names.count(type.name)) {
-        std::string suggestion = suggest_name(type.name);
+        std::string suggestion = suggest_name(type.name, true);
         std::string message = "line " + std::to_string(line) + ": unknown type '" + type.name + "'";
         if (!suggestion.empty()) {
             message += " (did you mean '" + suggestion + "'?)";
@@ -767,15 +767,23 @@ Compiler::ResolvedName Compiler::resolve_name(const std::string& name) {
     return result;
 }
 
-std::string Compiler::suggest_name(const std::string& name) {
+std::string Compiler::suggest_name(const std::string& name, bool include_types) {
     auto Lower = [](std::string Text) {
         for (char& Character : Text) {
             Character = static_cast<char>(std::tolower(static_cast<unsigned char>(Character)));
         }
         return Text;
     };
+    // innermost scope first: those names are the ones the user most likely
+    // meant; type names only when the context is a type
     std::vector<std::string> Candidates;
-    for (const FunctionState& State : functions) {
+    for (int depth = static_cast<int>(functions.size()) - 1; depth >= 0; depth--) {
+        const FunctionState& State = functions[static_cast<size_t>(depth)];
+        for (auto scope = State.scopes.rbegin(); scope != State.scopes.rend(); ++scope) {
+            for (const auto& entry : *scope) {
+                Candidates.push_back(entry.first);
+            }
+        }
         for (const std::string& Local : State.proto->locals) {
             Candidates.push_back(Local);
         }
@@ -783,8 +791,10 @@ std::string Compiler::suggest_name(const std::string& name) {
     for (const std::string& Global : global_names) {
         Candidates.push_back(Global);
     }
-    for (const std::string& Type : type_names) {
-        Candidates.push_back(Type);
+    if (include_types) {
+        for (const std::string& Type : type_names) {
+            Candidates.push_back(Type);
+        }
     }
     std::string Lowered = Lower(name);
     std::string Best;
@@ -799,7 +809,14 @@ std::string Compiler::suggest_name(const std::string& name) {
             Best = Candidate;
         }
     }
-    int Threshold = name.size() <= 3 ? 1 : std::max(2, static_cast<int>(name.size()) / 3);
+    // a one- or two-character name only takes an exact (case-folded) match:
+    // suggesting something for every single letter is noise
+    int Threshold = 0;
+    if (name.size() == 3) {
+        Threshold = 1;
+    } else if (name.size() > 3) {
+        Threshold = std::max(2, static_cast<int>(name.size()) / 3);
+    }
     if (BestDistance <= Threshold) {
         return Best;
     }
@@ -1048,7 +1065,29 @@ void Compiler::compile_statements(const std::vector<NodePtr>& statements) {
             warn(statement->line, "unreachable code");
             terminated = false;
         }
-        compile_statement(statement);
+        // one broken statement must not hide the rest of the block: record
+        // the error, restore the compiler state and keep going
+        size_t saved_function_count = functions.size();
+        FunctionState saved_state = functions.back();
+        std::vector<std::string> saved_namespaces = namespace_stack;
+        std::vector<std::string> saved_usings = using_namespaces;
+        std::string saved_class = current_class;
+        std::string saved_context = class_context;
+        std::set<std::string> saved_mutables = mutable_fields;
+        try {
+            compile_statement(statement);
+        } catch (const CompileError& error) {
+            if (collected_errors.size() < 20) {
+                collected_errors.push_back(error.what());
+            }
+            functions.resize(saved_function_count);
+            functions.back() = saved_state;
+            namespace_stack = saved_namespaces;
+            using_namespaces = saved_usings;
+            current_class = saved_class;
+            class_context = saved_context;
+            mutable_fields = saved_mutables;
+        }
         if (statement_terminates(statement)) {
             terminated = true;
         }
@@ -2132,11 +2171,15 @@ void Compiler::compile_member(const NodePtr& Node) {
             return;
         }
         if (resolve_name(path[0]).kind_value == ResolvedKind::None) {
-            std::string suggestion = suggest_name(joined);
+            // name the whole expression but quote the missing part first, so
+            // the message and the caret both point at it
+            std::string suggestion = suggest_name(path[0]);
+            std::string message = "line " + std::to_string(Node->line) +
+                                  ": undefined name '" + path[0] + "' (used in '" + joined + "')";
             if (!suggestion.empty()) {
-                throw CompileError("line " + std::to_string(Node->line) + ": unknown name '" +
-                                   joined + "' (did you mean '" + suggestion + "'?)");
+                message += " (did you mean '" + suggestion + "'?)";
             }
+            throw CompileError(message);
         }
     }
     compile_expression(base);
@@ -2448,6 +2491,7 @@ int Compiler::compile_function(const NodePtr& fn, bool is_method, bool is_constr
     state.is_constructor = is_constructor;
     state.is_const_method = fn->text == "const";
     functions.push_back(state);
+    size_t errors_before = collected_errors.size();
     push_scope();
 
     int offset = 0;
@@ -2517,7 +2561,8 @@ int Compiler::compile_function(const NodePtr& fn, bool is_method, bool is_constr
     }
 
     bool returns_value = is_constructor || fn->type.name.empty() || fn->type.name == "void";
-    if (!returns_value && !statement_returns(body)) {
+    bool had_error = collected_errors.size() > errors_before;
+    if (!returns_value && !had_error && !statement_returns(body)) {
         throw CompileError("line " + std::to_string(fn->line) + ": non-void function '" +
                            proto_ptr->name + "' can reach the end without returning a value");
     }

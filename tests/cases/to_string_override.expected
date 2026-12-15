@@ -1,0 +1,3 @@
+vector: Vec3(1, 2)
+printf: Vec3(1, 2)
+plain: <Object Plain>

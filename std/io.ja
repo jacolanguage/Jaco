@@ -31,7 +31,7 @@ namespace io {
         bool first = true
         foreach (value in values) {
             if (!first) { result += " " }
-            result += value
+            result += std::string::to_text(value)
             first = false
         }
         return result

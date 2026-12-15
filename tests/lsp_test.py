@@ -117,8 +117,22 @@ def main():
     undefined_name = "fn main() -> i32 {\n    missing_name()\n    return 0\n}\n"
     diagnostics = client.diagnostics(uri, undefined_name, 3)
     if len(diagnostics) != 1 or diagnostics[0]["range"]["start"]["line"] != 1 or \
+            diagnostics[0]["range"]["start"]["character"] != 4 or \
+            diagnostics[0]["range"]["end"]["character"] != 16 or \
             "missing_name" not in diagnostics[0]["message"]:
         print("FAIL compile error diagnostics", diagnostics)
+        failures += 1
+
+    operator_document = (
+        "class Vec3 {\n"
+        "    i64 x;\n"
+        "    fn operator+(Vec3 other) -> Vec3 { return Vec3(this->x + other.x) }\n"
+        "}\n"
+        "fn main() -> i32 { return 0 }\n"
+    )
+    diagnostics = client.diagnostics(uri, operator_document, 42)
+    if diagnostics:
+        print("FAIL operator methods produced diagnostics", diagnostics)
         failures += 1
 
     with_import = "import std/io\n\nfn main() -> i32 {\n    std::io::println(\"ok\")\n    return 0\n}\n"

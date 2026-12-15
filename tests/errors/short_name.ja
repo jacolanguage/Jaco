@@ -1,0 +1,5 @@
+import std/vector
+
+fn main() -> i32 {
+    return p
+}

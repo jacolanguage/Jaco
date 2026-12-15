@@ -17,6 +17,7 @@
 
 #include "jaco/Common.hpp"
 #include "jaco/Compiler.hpp"
+#include "jaco/Diagnostics.hpp"
 #include "jaco/Json.hpp"
 #include "jaco/Parser.hpp"
 #include "jaco/Project.hpp"
@@ -772,14 +773,23 @@ void publish_diagnostics(const std::string& uri, const std::string& text) {
             }
         }
         int line_index = line > 0 ? line - 1 : 0;
-        int length = line_index < static_cast<int>(lines.size())
-            ? static_cast<int>(lines[static_cast<size_t>(line_index)].size()) : 0;
+        std::string line_text = line_index < static_cast<int>(lines.size())
+            ? lines[static_cast<size_t>(line_index)] : "";
+        int length = static_cast<int>(line_text.size());
+        // underline just the name the message quotes, not the whole line
+        int start_character = 0;
+        int end_character = length;
+        QuotedName quoted = find_quoted_name(line_text, entry);
+        if (quoted.column >= 0) {
+            start_character = quoted.column;
+            end_character = quoted.column + static_cast<int>(quoted.name.size());
+        }
         JsonValue start = JsonValue::object();
         start.set("line", JsonValue::integer(line_index));
-        start.set("character", JsonValue::integer(0));
+        start.set("character", JsonValue::integer(start_character));
         JsonValue end = JsonValue::object();
         end.set("line", JsonValue::integer(line_index));
-        end.set("character", JsonValue::integer(length));
+        end.set("character", JsonValue::integer(end_character));
         JsonValue range = JsonValue::object();
         range.set("start", start);
         range.set("end", end);

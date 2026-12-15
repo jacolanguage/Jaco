@@ -366,6 +366,7 @@ public:
 - `constructor(T1, T2) set_all {}` assigns the parameters to the class fields in declaration order. Parameters may be written as types only (`string, i128`).
 - `constructor(...) zero_all {}` sets every field to `null`.
 - Structs are data-only: methods, constructors and inheritance are rejected. Use a class for behavior.
+- A method named `to_string` returning a string is used when a value is printed through `std::io` (`print`, `println`, `printf`) or formatted with `std::string::format`; the raw `__writeln` primitive does not consult it.
 
 ### Operator overloading
 

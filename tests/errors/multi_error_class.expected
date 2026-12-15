@@ -3,3 +3,8 @@ error: undefined name 'missing'
   |
 2 |     fn bad() -> i32 { return missing }
   |                              ^
+error: undefined name 'also_missing'
+  --> tests/errors/multi_error_class.ja:4
+  |
+4 |     fn worse() -> i32 { return also_missing }
+  |                                ^
