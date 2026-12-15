@@ -51,7 +51,7 @@ private:
     NodePtr parse_for();
     NodePtr parse_foreach(bool keyword);
     NodePtr parse_switch();
-    NodePtr parse_match();
+    NodePtr parse_match(bool as_expression = false);
     NodePtr parse_return();
     NodePtr parse_condition();
     NodePtr parse_body();

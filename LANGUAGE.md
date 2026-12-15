@@ -352,6 +352,31 @@ match (value) {
 }
 ```
 
+`match` is also an expression, so an arm can produce a value:
+
+```ja
+string label = match (value) {
+    0 => "zero"
+    1..10 => "small"
+    Color::Red => "red"
+    _ => {
+        i64 rest = value - 10
+        "other (" + to_string(rest) + ")"
+    }
+}
+```
+
+- The value of the chosen arm is the value of the match; when no arm
+  matches it is `null`.
+- An arm is an expression or a block; a block arm yields its last expression
+  statement, or `null` when it does not end with one.
+- Enum members (`Color::Red`) work as patterns.
+- A match expression must be exhaustive: it needs a `_` arm unless the
+  subject is an enum and every member is covered (a compile error names the
+  missing members).
+- A `match` at statement position stays a statement: arm values are
+  discarded (use `return match (...)` or assign it to keep the value).
+
 ## Standard library
 
 ```ja

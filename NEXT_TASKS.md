@@ -272,6 +272,9 @@ loudly at compile time - never miscompile silently.
       preprocessor. The native backend gained `std.io.println`, `.Length` and
       `**`, and a release+LTO+strip build cuts the compiler
       binary from ~2.1 MB to ~0.9 MB.
+      Done since: `match` works as an expression (enum patterns included) and
+      match expressions are checked for exhaustiveness
+      (`tests/cases/match_expr.ja`, `tests/errors/match_not_exhaustive.ja`).
 
 ## Decision log
 
@@ -431,3 +434,18 @@ loudly at compile time - never miscompile silently.
   with `#ifdef JACO_OS_*`. The native backend needs a constant syscall number.
 - `__cstr` of an already-string value is the identity now (it used to go
   through `to_int` and fail), matching the native backend.
+- Phase 6: `match` is an expression when it appears in expression position
+  (`MatchExpr`). Each arm leaves exactly one value and jumps past a `null`
+  fallback, so an unmatched subject is `null`. At statement start it is still
+  the statement form, whose arm values are discarded - `return match (...)`
+  or an assignment is needed to keep the value.
+- Phase 6: a match expression must be exhaustive. A `_` arm always satisfies
+  it; otherwise the subject's declared type (or, failing that, the arm
+  patterns themselves) must name a known enum and every member must be
+  covered. The error lists the missing members. Statement matches are not
+  checked because they have no value. Enum coverage accepts both
+  `Color::Red` and `Ns::Color::Red` spellings.
+- Phase 6: a block arm of a match expression yields its last expression
+  statement (`null` when it does not end with one), because the language has
+  no general block-value semantics and `if` is a statement. Documented in
+  `LANGUAGE.md`.

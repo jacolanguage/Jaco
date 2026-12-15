@@ -55,6 +55,7 @@ private:
     std::map<std::string, std::vector<std::string>> class_field_order;
     std::map<std::string, std::string> class_qualified;
     std::map<std::string, std::string> class_parents;
+    std::map<std::string, std::vector<std::string>> enum_members;
     std::map<std::string, TypeRef> typedef_aliases;    int hidden_counter = 0;
     int optimization_level = 0;
     int current_line = 1;
@@ -84,6 +85,8 @@ private:
 
     void compile_item(const NodePtr& item);
     void compile_statement(const NodePtr& statement);
+    void compile_match_expr(const NodePtr& match);
+    void check_match_exhaustive(const NodePtr& match);
     void compile_block(const NodePtr& block);
     void compile_expression(const NodePtr& expression);
     void compile_binary(const NodePtr& Node);

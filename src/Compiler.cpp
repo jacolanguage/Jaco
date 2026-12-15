@@ -188,12 +188,17 @@ void Compiler::collect_globals(const std::vector<NodePtr>& items, const std::str
                     type_names.insert(generic);
                 }
                 break;
-            case NodeKind::EnumDecl:
+            case NodeKind::EnumDecl: {
                 type_names.insert(item->name);
+                std::vector<std::string> members;
                 for (const NodePtr& member : item->children) {
                     global_names.insert(prefix + item->name + "." + member->name);
+                    members.push_back(member->name);
                 }
+                enum_members[prefix + item->name] = members;
+                enum_members[item->name] = members;
                 break;
+            }
             case NodeKind::TypedefDecl:
                 type_names.insert(item->name);
                 if (!item->type.name.empty() && item->type.name != item->name) {
@@ -1163,9 +1168,127 @@ void Compiler::compile_expression(const NodePtr& expression) {
             compile_expression(expression->children[1]);
             emit(OpCode::MakeRange);
             break;
+        case NodeKind::MatchExpr:
+            compile_match_expr(expression);
+            break;
         default:
             emit(OpCode::Null);
             break;
+    }
+}
+
+void Compiler::check_match_exhaustive(const NodePtr& match) {
+    bool has_wildcard = false;
+    std::set<std::string> covered;
+    std::set<std::string> enum_candidates;
+    for (const NodePtr& arm : match->body) {
+        NodePtr pattern = arm->children[0];
+        if (pattern->kind == NodeKind::Ident && pattern->name == "_") {
+            has_wildcard = true;
+            continue;
+        }
+        std::vector<std::string> path = flatten_path(pattern);
+        if (path.size() >= 2) {
+            const std::string& owner = path[path.size() - 2];
+            const std::string& member = path.back();
+            covered.insert(owner + "." + member);
+            std::vector<std::string> full_owner(path.begin(), path.end() - 1);
+            covered.insert(join_names(full_owner, ".") + "." + member);
+            enum_candidates.insert(owner);
+        }
+    }
+    if (has_wildcard) {
+        return;
+    }
+    std::string enum_name;
+    std::optional<TypeRef> subject_type = expression_type(match->children[0]);
+    if (subject_type && enum_members.count(subject_type->name)) {
+        enum_name = subject_type->name;
+    } else if (enum_candidates.size() == 1 && enum_members.count(*enum_candidates.begin())) {
+        enum_name = *enum_candidates.begin();
+    }
+    std::string message = "line " + std::to_string(match->line) + ": ";
+    if (enum_name.empty()) {
+        throw CompileError(message + "match expression needs a '_' arm");
+    }
+    std::vector<std::string> missing;
+    for (const std::string& member : enum_members[enum_name]) {
+        if (!covered.count(enum_name + "." + member)) {
+            missing.push_back(enum_name + "::" + member);
+        }
+    }
+    if (!missing.empty()) {
+        throw CompileError(message + "match expression is not exhaustive: missing " +
+                           join_names(missing, ", ") + " (add a '_' arm)");
+    }
+}
+
+void Compiler::compile_match_expr(const NodePtr& match) {
+    check_match_exhaustive(match);
+    int subject_slot = add_local(hidden_name("match"));
+    compile_expression(match->children[0]);
+    emit(OpCode::SetLocal, 0, subject_slot);
+    emit(OpCode::Pop);
+    auto compile_arm_value = [this](const NodePtr& body) {
+        if (body->kind != NodeKind::Block) {
+            compile_expression(body);
+            return;
+        }
+        push_scope();
+        size_t using_mark = using_namespaces.size();
+        bool leaves_value = false;
+        for (size_t index = 0; index < body->body.size(); index++) {
+            bool is_last = index + 1 == body->body.size();
+            if (is_last && body->body[index]->kind == NodeKind::ExprStmt) {
+                compile_expression(body->body[index]->children[0]);
+                leaves_value = true;
+            } else {
+                compile_statement(body->body[index]);
+            }
+        }
+        using_namespaces.resize(using_mark);
+        pop_scope();
+        if (!leaves_value) {
+            emit(OpCode::Null);
+        }
+    };
+    std::vector<int> end_jumps;
+    for (const NodePtr& arm : match->body) {
+        NodePtr pattern = arm->children[0];
+        NodePtr body = arm->children[1];
+        bool wildcard = pattern->kind == NodeKind::Ident && pattern->name == "_";
+        if (!wildcard) {
+            std::vector<int> next_jumps;
+            if (pattern->kind == NodeKind::Range) {
+                emit(OpCode::GetLocal, 0, subject_slot);
+                compile_expression(pattern->children[0]);
+                emit(OpCode::Ge);
+                next_jumps.push_back(emit_jump(OpCode::JumpIfFalse));
+                emit(OpCode::GetLocal, 0, subject_slot);
+                compile_expression(pattern->children[1]);
+                emit(OpCode::Le);
+                next_jumps.push_back(emit_jump(OpCode::JumpIfFalse));
+            } else {
+                emit(OpCode::GetLocal, 0, subject_slot);
+                compile_expression(pattern);
+                emit(OpCode::Eq);
+                next_jumps.push_back(emit_jump(OpCode::JumpIfFalse));
+            }
+            compile_arm_value(body);
+            end_jumps.push_back(emit_jump(OpCode::Jump));
+            for (int jump : next_jumps) {
+                patch_jump(jump);
+            }
+        } else {
+            compile_arm_value(body);
+            end_jumps.push_back(emit_jump(OpCode::Jump));
+            break;
+        }
+    }
+    // no arm matched: the expression is null
+    emit(OpCode::Null);
+    for (int jump : end_jumps) {
+        patch_jump(jump);
     }
 }
 

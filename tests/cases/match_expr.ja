@@ -1,0 +1,82 @@
+import std/io
+
+enum Color { Red, Green = 5, Blue }
+
+namespace Shapes {
+    enum Kind { Circle, Square }
+}
+
+fn color_name(Color c) -> string {
+    return match (c) {
+        Color::Red => "red"
+        Color::Green => "green"
+        Color::Blue => "blue"
+    }
+}
+
+fn shape_name(Kind k) -> string {
+    return match (k) {
+        Shapes::Kind::Circle => "circle"
+        Shapes::Kind::Square => "square"
+    }
+}
+
+fn bucket(i64 n) -> string {
+    return match (n) {
+        0 => "zero"
+        1..9 => "small"
+        10..99 => "medium"
+        _ => "large"
+    }
+}
+
+fn describe(string s) -> string {
+    return match (s) {
+        "yes" => "affirmative"
+        "no" => "negative"
+        _ => "unknown"
+    }
+}
+
+fn sign(bool positive) -> string {
+    return match (positive) {
+        true => "positive"
+        _ => "not positive"
+    }
+}
+
+fn main() -> i32 {
+    std::io::println(color_name(Color::Red))
+    std::io::println(color_name(Color::Blue))
+    std::io::println(shape_name(Shapes::Kind::Square))
+    std::io::println(bucket(0), bucket(5), bucket(42), bucket(1000))
+    std::io::println(describe("yes"), describe("maybe"))
+    std::io::println(sign(true), sign(false))
+
+    i64 x = match (3) { 1 => 10, 2 => 20, _ => 30 }
+    std::io::println("x =", x)
+
+    std::io::println("arg =", match (7) { 7 => "seven", _ => "other" })
+
+    i64 nested = match (x) {
+        30 => match (2) { 2 => 200, _ => 0 }
+        _ => -1
+    }
+    std::io::println("nested =", nested)
+
+    string block_value = match (5) {
+        5 => {
+            i64 local = 40
+            local + 2
+        }
+        _ => "no"
+    }
+    std::io::println("block =", block_value)
+
+    // a match at statement position still discards its arm values
+    match (2) {
+        1 => std::io::println("one")
+        _ => std::io::println("statement match")
+    }
+    return 0
+}

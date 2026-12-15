@@ -1,0 +1,5 @@
+error: match expression is not exhaustive: missing Color::Blue (add a '_' arm)
+  --> tests/errors/match_not_exhaustive.ja:6
+  |
+6 |     return match (c) {
+  |     ^

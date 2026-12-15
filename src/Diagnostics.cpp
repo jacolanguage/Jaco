@@ -71,6 +71,7 @@ std::string node_kind_name(NodeKind kind) {
         case NodeKind::SwitchStmt: return "SwitchStmt";
         case NodeKind::CaseClause: return "CaseClause";
         case NodeKind::MatchStmt: return "MatchStmt";
+        case NodeKind::MatchExpr: return "MatchExpr";
         case NodeKind::MatchArm: return "MatchArm";
         case NodeKind::ReturnStmt: return "ReturnStmt";
         case NodeKind::BreakStmt: return "BreakStmt";

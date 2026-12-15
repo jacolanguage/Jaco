@@ -12,7 +12,7 @@ enum class NodeKind {
     Program, Import, Namespace, FnDecl, StructDecl, ClassDecl, EnumDecl, TypedefDecl, GlobalVar,
     Field, EnumMember, Constructor,
     Block, LetStmt, ExprStmt, IfStmt, WhileStmt, DoWhileStmt, ForStmt, ForeachStmt,
-    SwitchStmt, CaseClause, MatchStmt, MatchArm, ReturnStmt, BreakStmt, ContinueStmt,
+    SwitchStmt, CaseClause, MatchStmt, MatchExpr, MatchArm, ReturnStmt, BreakStmt, ContinueStmt,
     UsingDirective,
     IntLit, FloatLit, StringLit, BoolLit, NullLit, Ident,
     ArrayLit, ObjectLit, Call, Member, Index, Unary, Binary, Assign, Ternary, Lambda, Cast, Range, IncDec

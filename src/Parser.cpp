@@ -908,12 +908,12 @@ NodePtr Parser::parse_switch() {
     return switch_;
 }
 
-NodePtr Parser::parse_match() {
+NodePtr Parser::parse_match(bool as_expression) {
     int line = current().line;
     expect("match", "'match'");
     NodePtr subject = parse_condition();
     expect("{", "'{'");
-    NodePtr match_node = make_node(NodeKind::MatchStmt, line);
+    NodePtr match_node = make_node(as_expression ? NodeKind::MatchExpr : NodeKind::MatchStmt, line);
     match_node->children.push_back(subject);
     while (!match("}")) {
         if (at_end()) {
@@ -925,7 +925,13 @@ NodePtr Parser::parse_match() {
         NodePtr arm = make_node(NodeKind::MatchArm, current().line);
         arm->children.push_back(parse_expression());
         expect("=>", "'=>'");
-        if (check("{")) {
+        if (as_expression) {
+            if (check("{")) {
+                arm->children.push_back(parse_block());
+            } else {
+                arm->children.push_back(parse_expression());
+            }
+        } else if (check("{")) {
             arm->children.push_back(parse_block());
         } else {
             arm->children.push_back(parse_expression());
@@ -1542,6 +1548,9 @@ NodePtr Parser::parse_primary() {
         return literal;
     }
     if (tok.kind == TokenKind::Identifier) {
+        if (tok.text == "match" && !object_literal_ahead()) {
+            return parse_match(true);
+        }
         if (tok.text == "sizeof") {
             advance();
             expect("(", "'('");

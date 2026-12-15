@@ -1,0 +1,15 @@
+import std/io
+
+enum Color { Red, Green, Blue }
+
+fn name(Color c) -> string {
+    return match (c) {
+        Color::Red => "red"
+        Color::Green => "green"
+    }
+}
+
+fn main() -> i32 {
+    std::io::println(name(Color::Blue))
+    return 0
+}
