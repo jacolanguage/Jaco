@@ -73,6 +73,9 @@ private:
     std::map<std::string, Function*> extern_functions;
     Function* printf_function = nullptr;
     Function* pow_function = nullptr;
+    Function* malloc_function = nullptr;
+    Function* strlen_function = nullptr;
+    Function* strcmp_function = nullptr;
 
     bool compile_function(int proto_index, std::string& error);
     Function* declare_extern(const std::string& name);
@@ -266,8 +269,8 @@ bool Emitter::compile_function(int proto_index, std::string& error) {
     if (proto.is_method || proto.variadic_index >= 0) {
         return fail("methods and variadic functions are not supported yet");
     }
-    if (proto.params.size() > 4) {
-        return fail("at most 4 parameters are supported");
+    if (proto.params.size() > 100) {
+        return fail("too many parameters");
     }
     if (proto.name == "main" && proto.params.size() >= 2) {
         return fail("main with an argument vector is not supported");
@@ -345,6 +348,22 @@ bool Emitter::compile_function(int proto_index, std::string& error) {
         printf_function = Function::Create(
             FunctionType::get(Type::getInt32Ty(context), {PointerType::get(context, 0)}, true),
             Function::ExternalLinkage, "printf", module.get());
+    }
+    if (!malloc_function) {
+        malloc_function = Function::Create(
+            FunctionType::get(PointerType::get(context, 0), {i64_type}, false),
+            Function::ExternalLinkage, "malloc", module.get());
+    }
+    if (!strlen_function) {
+        strlen_function = Function::Create(
+            FunctionType::get(i64_type, {PointerType::get(context, 0)}, false),
+            Function::ExternalLinkage, "strlen", module.get());
+    }
+    if (!strcmp_function) {
+        strcmp_function = Function::Create(
+            FunctionType::get(Type::getInt32Ty(context),
+                              {PointerType::get(context, 0), PointerType::get(context, 0)}, false),
+            Function::ExternalLinkage, "strcmp", module.get());
     }
 
     std::vector<BasicBlock*> blocks(proto.code.size());
@@ -457,7 +476,10 @@ bool Emitter::compile_function(int proto_index, std::string& error) {
             case OpCode::GetGlobal: {
                 std::string name = constant_text(proto, inst.operand);
                 if (function_indices.count(name) || extern_signatures.count(name) ||
-                    name == "__writeln" || name == "__write" ||
+                    name == "__writeln" || name == "__write" || name == "__new_array" ||
+                    name == "__alloc" || name == "__free" || name == "__cstr" ||
+                    name == "__os" || name == "__pow" || name == "__sin" || name == "__cos" ||
+                    name == "__log" || name == "__exp" || name == "__tan" ||
                     name == "std.io.println" || name == "std.io.print") {
                     function_names[static_cast<size_t>(eval_depth)] = name;
                     meta[static_cast<size_t>(eval_depth)].kind = Kind::Int;
@@ -477,6 +499,10 @@ bool Emitter::compile_function(int proto_index, std::string& error) {
                 Value* b = load(eval_depth + 1);
                 bool arithmetic = inst.op == OpCode::Add || inst.op == OpCode::Sub ||
                                   inst.op == OpCode::Mul;
+                if (inst.op == OpCode::Add &&
+                    (left == Kind::String || right == Kind::String)) {
+                    return fail("string concatenation is not supported");
+                }
                 if (arithmetic && (left == Kind::Float || right == Kind::Float)) {
                     Value* da = to_double_value(a, left);
                     Value* db = to_double_value(b, right);
@@ -574,7 +600,20 @@ bool Emitter::compile_function(int proto_index, std::string& error) {
                 Value* a = load(eval_depth);
                 Value* b = load(eval_depth + 1);
                 Value* condition = nullptr;
-                if (left == Kind::Float || right == Kind::Float) {
+                if (left == Kind::String && right == Kind::String) {
+                    Value* compared = builder.CreateCall(strcmp_function, {
+                        builder.CreateIntToPtr(a, PointerType::get(context, 0)),
+                        builder.CreateIntToPtr(b, PointerType::get(context, 0))});
+                    CmpInst::Predicate predicate =
+                        inst.op == OpCode::Eq ? CmpInst::ICMP_EQ
+                        : inst.op == OpCode::Ne ? CmpInst::ICMP_NE
+                        : inst.op == OpCode::Lt ? CmpInst::ICMP_SLT
+                        : inst.op == OpCode::Le ? CmpInst::ICMP_SLE
+                        : inst.op == OpCode::Gt ? CmpInst::ICMP_SGT
+                                                : CmpInst::ICMP_SGE;
+                    condition = builder.CreateICmp(
+                        predicate, compared, ConstantInt::get(Type::getInt32Ty(context), 0));
+                } else if (left == Kind::Float || right == Kind::Float) {
                     Value* da = to_double_value(a, left);
                     Value* db = to_double_value(b, right);
                     CmpInst::Predicate predicate =
@@ -684,6 +723,119 @@ bool Emitter::compile_function(int proto_index, std::string& error) {
                     meta[static_cast<size_t>(callee_index)].kind = Kind::Null;
                     break;
                 }
+                if (name == "__new_array") {
+                    if (arg_count != 1) {
+                        return fail("__new_array needs one argument");
+                    }
+                    Value* count_value = load(callee_index + 1);
+                    Value* memory = builder.CreateCall(
+                        malloc_function,
+                        {builder.CreateMul(
+                            builder.CreateAdd(count_value, ConstantInt::get(i64_type, 2)),
+                            ConstantInt::get(i64_type, 8))});
+                    builder.CreateStore(
+                        count_value,
+                        builder.CreateGEP(i64_type, memory, ConstantInt::get(i64_type, 0)));
+                    builder.CreateStore(
+                        count_value,
+                        builder.CreateGEP(i64_type, memory, ConstantInt::get(i64_type, 1)));
+                    Value* zero = ConstantInt::get(i64_type, 0);
+                    BasicBlock* loop = BasicBlock::Create(context, "array_loop", function);
+                    BasicBlock* done = BasicBlock::Create(context, "array_done", function);
+                    BasicBlock* before = builder.GetInsertBlock();
+                    builder.CreateBr(loop);
+                    builder.SetInsertPoint(loop);
+                    PHINode* index = builder.CreatePHI(i64_type, 2);
+                    index->addIncoming(zero, before);
+                    builder.CreateStore(
+                        zero,
+                        builder.CreateGEP(i64_type, memory,
+                                         builder.CreateAdd(index, ConstantInt::get(i64_type, 2))));
+                    Value* next = builder.CreateAdd(index, ConstantInt::get(i64_type, 1));
+                    index->addIncoming(next, loop);
+                    builder.CreateCondBr(builder.CreateICmpSGE(next, count_value), done, loop);
+                    builder.SetInsertPoint(done);
+                    builder.CreateStore(builder.CreatePtrToInt(memory, i64_type), temp(callee_index));
+                    meta[static_cast<size_t>(callee_index)] = Meta{};
+                    eval_depth = callee_index + 1;
+                    break;
+                }
+                if (name == "__alloc" || name == "__free") {
+                    if (arg_count != 1) {
+                        return fail(name + " needs one argument");
+                    }
+                    if (name == "__alloc") {
+                        Value* memory = builder.CreateCall(malloc_function, {load(callee_index + 1)});
+                        builder.CreateStore(builder.CreatePtrToInt(memory, i64_type), temp(callee_index));
+                        meta[static_cast<size_t>(callee_index)] = Meta{};
+                    } else {
+                        Function* free_function = module->getFunction("free");
+                        if (!free_function) {
+                            free_function = Function::Create(
+                                FunctionType::get(Type::getVoidTy(context),
+                                                  {PointerType::get(context, 0)}, false),
+                                Function::ExternalLinkage, "free", module.get());
+                        }
+                        builder.CreateCall(free_function, {builder.CreateIntToPtr(
+                            load(callee_index + 1), PointerType::get(context, 0))});
+                        builder.CreateStore(ConstantInt::get(i64_type, 0), temp(callee_index));
+                        meta[static_cast<size_t>(callee_index)].kind = Kind::Null;
+                    }
+                    eval_depth = callee_index + 1;
+                    break;
+                }
+                if (name == "__cstr") {
+                    if (arg_count != 1) {
+                        return fail("__cstr needs one argument");
+                    }
+                    builder.CreateStore(load(callee_index + 1), temp(callee_index));
+                    meta[static_cast<size_t>(callee_index)].kind = Kind::String;
+                    eval_depth = callee_index + 1;
+                    break;
+                }
+                if (name == "__os") {
+                    std::string platform =
+#if defined(_WIN32)
+                        "windows";
+#elif defined(__APPLE__)
+                        "macos";
+#else
+                        "linux";
+#endif
+                    Value* text = builder.CreateGlobalString(platform);
+                    builder.CreateStore(builder.CreatePtrToInt(text, i64_type), temp(callee_index));
+                    meta[static_cast<size_t>(callee_index)].kind = Kind::String;
+                    eval_depth = callee_index + 1;
+                    break;
+                }
+                if (name == "__pow" || name == "__sin" || name == "__cos" ||
+                    name == "__log" || name == "__exp" || name == "__tan") {
+                    std::string symbol = name.substr(2);
+                    bool binary = name == "__pow";
+                    if (arg_count != (binary ? 2 : 1)) {
+                        return fail(name + " got the wrong number of arguments");
+                    }
+                    Function* declared = module->getFunction(symbol);
+                    if (!declared) {
+                        declared = Function::Create(
+                            FunctionType::get(double_type, binary
+                                                  ? std::vector<Type*>{double_type, double_type}
+                                                  : std::vector<Type*>{double_type},
+                                              false),
+                            Function::ExternalLinkage, symbol, module.get());
+                    }
+                    std::vector<Value*> math_args;
+                    for (int index = 0; index < arg_count; index++) {
+                        Value* raw = load(callee_index + 1 + index);
+                        math_args.push_back(to_double_value(
+                            raw, meta[static_cast<size_t>(callee_index + 1 + index)].kind));
+                    }
+                    Value* result = builder.CreateCall(declared, math_args);
+                    builder.CreateStore(builder.CreateBitCast(result, i64_type), temp(callee_index));
+                    meta[static_cast<size_t>(callee_index)].kind = Kind::Float;
+                    eval_depth = callee_index + 1;
+                    break;
+                }
                 auto external = extern_signatures.find(name);
                 if (external != extern_signatures.end()) {
                     Function* declared = declare_extern(name);
@@ -756,9 +908,6 @@ bool Emitter::compile_function(int proto_index, std::string& error) {
                 if (target == function_indices.end()) {
                     return fail("unknown function '" + name + "'");
                 }
-                if (arg_count > 4) {
-                    return fail("at most 4 call arguments are supported");
-                }
                 std::vector<Value*> call_args;
                 size_t parameter_count = program_chunk->functions[static_cast<size_t>(target->second)]->params.size();
                 for (size_t index = 0; index < parameter_count; index++) {
@@ -778,9 +927,117 @@ bool Emitter::compile_function(int proto_index, std::string& error) {
                 eval_depth = callee_index + 1;
                 break;
             }
+            case OpCode::MakeArray: {
+                int count = inst.operand;
+                int base = eval_depth - count;
+                if (base < 0) {
+                    return fail("bad array literal");
+                }
+                Value* memory = builder.CreateCall(
+                    malloc_function,
+                    {ConstantInt::get(i64_type, static_cast<long long>((count + 2) * 8))});
+                builder.CreateStore(ConstantInt::get(i64_type, count),
+                                    builder.CreateGEP(i64_type, memory, ConstantInt::get(i64_type, 0)));
+                builder.CreateStore(ConstantInt::get(i64_type, count),
+                                    builder.CreateGEP(i64_type, memory, ConstantInt::get(i64_type, 1)));
+                for (int index = 0; index < count; index++) {
+                    builder.CreateStore(
+                        load(base + index),
+                        builder.CreateGEP(i64_type, memory, ConstantInt::get(i64_type, index + 2)));
+                }
+                builder.CreateStore(builder.CreatePtrToInt(memory, i64_type), temp(base));
+                meta[static_cast<size_t>(base)] = Meta{};
+                eval_depth = base + 1;
+                break;
+            }
+            case OpCode::GetIndex: {
+                eval_depth -= 2;
+                Value* array = builder.CreateIntToPtr(load(eval_depth), PointerType::get(context, 0));
+                Value* index_value = load(eval_depth + 1);
+                Value* count = builder.CreateLoad(
+                    i64_type, builder.CreateGEP(i64_type, array, ConstantInt::get(i64_type, 0)));
+                Value* adjusted = builder.CreateAdd(
+                    index_value,
+                    builder.CreateSelect(
+                        builder.CreateICmpSLT(index_value, ConstantInt::get(i64_type, 0)),
+                        count, ConstantInt::get(i64_type, 0)));
+                Value* in_range = builder.CreateAnd(
+                    builder.CreateICmpSGE(adjusted, ConstantInt::get(i64_type, 0)),
+                    builder.CreateICmpSLT(adjusted, count));
+                BasicBlock* inside = BasicBlock::Create(context, "index_inside", function);
+                BasicBlock* outside = BasicBlock::Create(context, "index_outside", function);
+                BasicBlock* done = BasicBlock::Create(context, "index_done", function);
+                builder.CreateCondBr(in_range, inside, outside);
+                builder.SetInsertPoint(inside);
+                Value* element = builder.CreateLoad(
+                    i64_type, builder.CreateGEP(
+                        i64_type, array,
+                        builder.CreateAdd(adjusted, ConstantInt::get(i64_type, 2))));
+                builder.CreateBr(done);
+                builder.SetInsertPoint(outside);
+                builder.CreateBr(done);
+                builder.SetInsertPoint(done);
+                PHINode* result = builder.CreatePHI(i64_type, 2, "index_result");
+                result->addIncoming(element, inside);
+                result->addIncoming(ConstantInt::get(i64_type, 0), outside);
+                builder.CreateStore(result, temp(eval_depth));
+                meta[static_cast<size_t>(eval_depth)] = Meta{};
+                eval_depth++;
+                break;
+            }
+            case OpCode::SetIndex: {
+                eval_depth -= 3;
+                Value* array = builder.CreateIntToPtr(load(eval_depth), PointerType::get(context, 0));
+                Value* index_value = load(eval_depth + 1);
+                Value* new_value = load(eval_depth + 2);
+                Value* count = builder.CreateLoad(
+                    i64_type, builder.CreateGEP(i64_type, array, ConstantInt::get(i64_type, 0)));
+                Value* adjusted = builder.CreateAdd(
+                    index_value,
+                    builder.CreateSelect(
+                        builder.CreateICmpSLT(index_value, ConstantInt::get(i64_type, 0)),
+                        count, ConstantInt::get(i64_type, 0)));
+                Value* in_range = builder.CreateAnd(
+                    builder.CreateICmpSGE(adjusted, ConstantInt::get(i64_type, 0)),
+                    builder.CreateICmpSLT(adjusted, count));
+                BasicBlock* inside = BasicBlock::Create(context, "set_inside", function);
+                BasicBlock* done = BasicBlock::Create(context, "set_done", function);
+                builder.CreateCondBr(in_range, inside, done);
+                builder.SetInsertPoint(inside);
+                builder.CreateStore(
+                    new_value,
+                    builder.CreateGEP(i64_type, array,
+                                     builder.CreateAdd(adjusted, ConstantInt::get(i64_type, 2))));
+                builder.CreateBr(done);
+                builder.SetInsertPoint(done);
+                builder.CreateStore(new_value, temp(eval_depth));
+                meta[static_cast<size_t>(eval_depth)] = Meta{};
+                eval_depth++;
+                break;
+            }
+            case OpCode::GetField: {
+                // .Length is the only field the native subset can reach
+                if (meta[static_cast<size_t>(eval_depth - 1)].kind == Kind::String) {
+                    Value* pointer = builder.CreateIntToPtr(
+                        load(eval_depth - 1), PointerType::get(context, 0));
+                    builder.CreateStore(builder.CreateCall(strlen_function, {pointer}),
+                                        temp(eval_depth - 1));
+                } else {
+                    Value* array = builder.CreateIntToPtr(load(eval_depth - 1),
+                                                         PointerType::get(context, 0));
+                    Value* count = builder.CreateLoad(
+                        i64_type, builder.CreateGEP(i64_type, array, ConstantInt::get(i64_type, 0)));
+                    builder.CreateStore(count, temp(eval_depth - 1));
+                }
+                meta[static_cast<size_t>(eval_depth - 1)] = Meta{};
+                break;
+            }
             case OpCode::Cast: {
                 std::string type = proto.constants[static_cast<size_t>(inst.operand)].string_value;
                 std::string base = type.substr(0, type.find_first_of("<*["));
+                if (base == "i128" || base == "u128") {
+                    return fail("128-bit integers are not supported");
+                }
                 Value* raw = load(eval_depth - 1);
                 Kind operand = meta[static_cast<size_t>(eval_depth - 1)].kind;
                 if (base == "f32" || base == "f64" || base == "f16") {
@@ -843,7 +1100,7 @@ bool Emitter::compile_function(int proto_index, std::string& error) {
             default:
                 return fail("unsupported opcode " + op_code_name(inst.op));
         }
-        if (!blocks[pc]->hasTerminator() && pc + 1 < proto.code.size()) {
+        if (!builder.GetInsertBlock()->hasTerminator() && pc + 1 < proto.code.size()) {
             builder.CreateBr(blocks[pc + 1]);
         }
     }

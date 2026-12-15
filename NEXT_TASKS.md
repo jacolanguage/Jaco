@@ -392,6 +392,12 @@ loudly at compile time - never miscompile silently.
   with clang. The LLVM backend lowers the same scalar subset as the asm
   backend (integers, floats, control flow, direct calls, printing, externs)
   with real typed IR and LLVM's O2 pipeline instead of hand-written asm.
+  Current coverage: arrays, `.Length`, string comparisons, casts, `**`, the
+  native-core math/alloc helpers and `__new_array` are in as well, and 28 of
+  the 36 differential programs match the VM exactly. Not covered yet: the
+  argv array for `main`, float arguments to user functions (no interprocedural
+  kind info), classes/closures (the dynamic runtime), `null` printing,
+  `syscall`, and unsigned printing. Unsupported constructs fail loudly.
 - Executable output (`.exe`) now defaults to an embedded-VM executable: a copy
   of the jaco binary with the bytecode appended (`[exe][payload][length]
   [magic]`) that runs the payload at startup. This gives executables the whole
