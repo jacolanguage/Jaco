@@ -206,6 +206,10 @@ Parameters and return types are mandatory (constructors have no return type).
 Default parameter expressions may reference earlier parameters. A variadic
 parameter (`Type... name`) receives the remaining arguments as an array.
 
+The C-style form is also accepted: the return type may lead
+(`i32 add(i32 a, i32 b) { ... }`), and a trailing `-> Type` wins when both are
+written (`string greet(string name) -> string`).
+
 A non-void function must return a value on every path: reaching the end of a
 function with a non-void return type, or a bare `return` inside one, is a
 compile error. The check understands `if`/`else`, block fallthrough, `switch`
