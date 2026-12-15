@@ -173,18 +173,24 @@ cd MyApp
 jaco build --run
 ```
 
-`Project.japroj`:
+`jaco.toml` (the manifest `jaco init` writes):
 
-```json
-{
-  "name": "HelloWorld",
-  "version": "0.1.0",
-  "main": "src/Main.ja",
-  "sources": ["src"],
-  "output": "build",
-  "target": "vm"
-}
+```toml
+[package]
+name = "HelloApp"
+version = "0.1.0"
+main = "src/Main.ja"
+sources = ["src"]
+output = "build"
+target = "vm"
+
+[dependencies]
+# util = { path = "../util" }
+# shapes = { git = "https://github.com/you/shapes", tag = "v1.0" }
 ```
+
+`jaco fetch` downloads git dependencies into `deps/`, and `jaco add` edits
+this file. `target` (or `--backend`) picks the backend: `vm` or `llvm`.
 
 ## 10. C / C++ to Jaco
 

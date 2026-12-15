@@ -152,7 +152,8 @@ The rest of the polish list:
 - `constexpr` with real compile-time evaluation, meaningful `volatile`,
   `static` field/method semantics.
 - Tooling: `jaco fmt` formatter, deeper LSP (go-to-definition exists),
-  package manager, docs site, playground.
+  package manager (jaco.toml + `fetch`/`add` exist; a registry does not),
+  docs site, playground.
 - Cross-platform native backends: x86-64 SysV (Linux/macOS), ARM64.
 - Self-hosting experiments: write a non-trivial tool in Jaco (JSON parser,
   calculator, static site generator) and fix the pain points it reveals.
@@ -560,6 +561,21 @@ and an enum table (member values when constant) for the native backend.
   backend does not lower them and rejects such programs. Its golden case only
   asserts tolerant properties (the epoch is past 2020, a 20ms sleep spends
   at least 15ms) so it cannot flake.
+- The project manifest is `jaco.toml` (TOML, Cargo-flavoured): `[package]`
+  holds name/version/main/sources/output/target and `[dependencies]` entries
+  are either `name = { path = "..." }` or `name = { git = "...", tag/branch }`.
+  `src/Toml.cpp` is a subset parser (comments, `[tables]`, basic and literal
+  strings, integers, booleans, arrays, inline tables - no arrays of tables,
+  dates or multiline strings). The legacy JSON `Project.japroj` is still read
+  when no jaco.toml exists, so existing projects keep working (`jaco build`
+  looks for jaco.toml, then Project.japroj, then jaco.json).
+- Mini package manager: a dependency puts its directory and `src/` on the
+  import search path (`import util` finds `../util/src/util.ja`), `jaco fetch`
+  clones git dependencies into `deps/<name>` (and checks out the tag/branch),
+  `jaco add` inserts an entry into `[dependencies]` textually (comments are
+  kept) and `jaco init` writes jaco.toml. A version-only dependency is a clear
+  error until there is a registry. `tests/project_test.py` covers a path
+  dependency build, init, add, a missing dependency and malformed TOML.
 - Multi-error reporting: `Compiler::compile` catches a `CompileError` per
   top-level item, restores the module state (function stack and its scopes,
   namespace/using stacks, class context, mutable fields) and keeps going, up

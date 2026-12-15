@@ -38,9 +38,11 @@ void print_usage() {
         "  jaco check <file.ja>              parse, resolve and compile only\n"
         "  jaco tokens <file.ja>             dump the token stream (colored)\n"
         "  jaco ast <file.ja>                dump the AST (colored)\n"
-        "  jaco build [Project.japroj] [--backend vm|llvm] [--run] [-- args...]\n"
+        "  jaco build [jaco.toml] [--backend vm|llvm] [--run] [-- args...]\n"
+        "  jaco fetch [jaco.toml]           fetch git dependencies into deps/\n"
+        "  jaco add <name> --path <dir> | --git <url> [--tag t] [--branch b]\n"
         "  jaco lsp                          run the language server (stdio)\n"
-        "  jaco init [directory]             create Project.japroj + src/Main.ja\n"
+        "  jaco init [directory]             create jaco.toml + src/Main.ja\n"
         "  jaco version\n"
         "\n"
         "flags: -o <path>  -O0..-O3  --backend vm|llvm  --emit-bytecode  --run  --json\n";
@@ -370,12 +372,14 @@ int command_build(const std::vector<std::string>& args) {
         }
     }
     if (manifest.empty()) {
-        if (std::filesystem::exists("Project.japroj")) {
+        if (std::filesystem::exists("jaco.toml")) {
+            manifest = "jaco.toml";
+        } else if (std::filesystem::exists("Project.japroj")) {
             manifest = "Project.japroj";
         } else if (std::filesystem::exists("jaco.json")) {
             manifest = "jaco.json";
         } else {
-            std::cerr << "jaco: no Project.japroj found (run `jaco init` first)\n";
+            std::cerr << "jaco: no jaco.toml found (run `jaco init` first)\n";
             return 1;
         }
     }
@@ -383,6 +387,9 @@ int command_build(const std::vector<std::string>& args) {
     std::vector<std::string> project_sources = config.sources;
     if (!executable_directory.empty()) {
         project_sources.push_back(executable_directory);
+    }
+    for (const std::string& source : dependency_sources(config, directory_of(manifest))) {
+        project_sources.push_back(source);
     }
     NodePtr program = load_program(config.main, project_sources);
     Chunk compiled = compile_with_warnings(program);
@@ -418,21 +425,22 @@ int command_build(const std::vector<std::string>& args) {
 int command_init(const std::vector<std::string>& args) {
     std::string directory = args.empty() ? "." : args[0];
     std::filesystem::create_directories(directory);
-    std::string manifest = join_path(directory, "Project.japroj");
+    std::string manifest = join_path(directory, "jaco.toml");
     std::string main_file = join_path(join_path(directory, "src"), "Main.ja");
     if (std::filesystem::exists(manifest)) {
         std::cerr << "jaco: " << manifest << " already exists\n";
         return 1;
     }
     write_text_file(manifest,
-                  "{\n"
-                  "  \"name\": \"HelloWorld\",\n"
-                  "  \"version\": \"0.1.0\",\n"
-                  "  \"main\": \"src/Main.ja\",\n"
-                  "  \"sources\": [\"src\"],\n"
-                  "  \"output\": \"build\",\n"
-                  "  \"target\": \"vm\"\n"
-                  "}\n");
+                  "[package]\n"
+                  "name = \"HelloWorld\"\n"
+                  "version = \"0.1.0\"\n"
+                  "main = \"src/Main.ja\"\n"
+                  "sources = [\"src\"]\n"
+                  "output = \"build\"\n"
+                  "target = \"vm\"\n"
+                  "\n"
+                  "[dependencies]\n");
     write_text_file(main_file,
                   "import std/io\n"
                   "\n"
@@ -443,6 +451,165 @@ int command_init(const std::vector<std::string>& args) {
     std::cout << "created " << manifest << "\n";
     std::cout << "created " << main_file << "\n";
     std::cout << "next: jaco build --run\n";
+    return 0;
+}
+
+std::string default_manifest() {
+    if (std::filesystem::exists("jaco.toml")) {
+        return "jaco.toml";
+    }
+    if (std::filesystem::exists("Project.japroj")) {
+        return "Project.japroj";
+    }
+    if (std::filesystem::exists("jaco.json")) {
+        return "jaco.json";
+    }
+    return "";
+}
+
+std::string shell_quote(const std::string& text) {
+    return "\"" + text + "\"";
+}
+
+// Fetches git dependencies into deps/<name> next to the manifest.
+int command_fetch(const std::vector<std::string>& args) {
+    std::string manifest = args.empty() ? default_manifest() : args[0];
+    if (manifest.empty()) {
+        std::cerr << "jaco: no jaco.toml found (run `jaco init` first)\n";
+        return 1;
+    }
+    ProjectConfig config = load_project(manifest);
+    std::string base = directory_of(manifest);
+    if (config.dependencies.empty()) {
+        std::cout << "no dependencies\n";
+        return 0;
+    }
+    std::string deps_directory = join_path(base, "deps");
+    int failures = 0;
+    for (const DependencyConfig& dependency : config.dependencies) {
+        if (!dependency.path.empty()) {
+            std::string path = dependency.path;
+            if (!std::filesystem::path(path).is_absolute()) {
+                path = join_path(base, path);
+            }
+            if (!std::filesystem::is_directory(path)) {
+                std::cerr << "jaco: dependency '" << dependency.name << "' is not at '"
+                          << path << "'\n";
+                failures++;
+            } else {
+                std::cout << dependency.name << ": path dependency at " << path << "\n";
+            }
+            continue;
+        }
+        if (dependency.git.empty()) {
+            std::cerr << "jaco: dependency '" << dependency.name
+                      << "' has no source; a version-only dependency needs a package registry, "
+                         "which does not exist yet (use --path or --git)\n";
+            failures++;
+            continue;
+        }
+        std::string target = join_path(deps_directory, dependency.name);
+        if (std::filesystem::is_directory(target)) {
+            std::cout << dependency.name << ": already fetched at " << target << "\n";
+            continue;
+        }
+        std::filesystem::create_directories(deps_directory);
+        std::string command = "git clone " + shell_quote(dependency.git) + " " + shell_quote(target);
+        if (!dependency.tag.empty()) {
+            command += " && git -C " + shell_quote(target) + " checkout " + shell_quote(dependency.tag);
+        } else if (!dependency.branch.empty()) {
+            command += " && git -C " + shell_quote(target) + " checkout " + shell_quote(dependency.branch);
+        }
+        std::cout << dependency.name << ": " << command << "\n";
+        if (std::system(command.c_str()) != 0) {
+            std::cerr << "jaco: fetching '" << dependency.name << "' failed\n";
+            failures++;
+        }
+    }
+    return failures == 0 ? 0 : 1;
+}
+
+// Adds an entry to [dependencies] in jaco.toml (creating the section).
+int command_add(const std::vector<std::string>& args) {
+    std::string name;
+    std::string path;
+    std::string git;
+    std::string tag;
+    std::string branch;
+    for (size_t index = 0; index < args.size(); index++) {
+        const std::string& argument = args[index];
+        if (argument == "--path" && index + 1 < args.size()) {
+            path = args[++index];
+        } else if (argument == "--git" && index + 1 < args.size()) {
+            git = args[++index];
+        } else if (argument == "--tag" && index + 1 < args.size()) {
+            tag = args[++index];
+        } else if (argument == "--branch" && index + 1 < args.size()) {
+            branch = args[++index];
+        } else if (name.empty()) {
+            name = argument;
+        }
+    }
+    if (name.empty() || (path.empty() && git.empty())) {
+        std::cerr << "usage: jaco add <name> --path <dir> | --git <url> [--tag t] [--branch b]\n";
+        return 1;
+    }
+    if (!std::filesystem::exists("jaco.toml")) {
+        std::cerr << "jaco: jaco add needs a jaco.toml manifest (run `jaco init` first)\n";
+        return 1;
+    }
+    std::string entry = name + " = { ";
+    if (!path.empty()) {
+        entry += "path = " + shell_quote(path);
+    } else {
+        entry += "git = " + shell_quote(git);
+        if (!tag.empty()) {
+            entry += ", tag = " + shell_quote(tag);
+        }
+        if (!branch.empty()) {
+            entry += ", branch = " + shell_quote(branch);
+        }
+    }
+    entry += " }";
+
+    std::string text = read_text_file("jaco.toml");
+    std::vector<std::string> lines;
+    std::istringstream stream(text);
+    std::string line;
+    while (std::getline(stream, line)) {
+        if (!line.empty() && line.back() == '\r') {
+            line.pop_back();
+        }
+        lines.push_back(line);
+    }
+    int section = -1;
+    for (size_t index = 0; index < lines.size(); index++) {
+        std::string trimmed = lines[index];
+        while (!trimmed.empty() && (trimmed.front() == ' ' || trimmed.front() == '\t')) {
+            trimmed.erase(trimmed.begin());
+        }
+        while (!trimmed.empty() && (trimmed.back() == ' ' || trimmed.back() == '\t')) {
+            trimmed.pop_back();
+        }
+        if (trimmed == "[dependencies]") {
+            section = static_cast<int>(index);
+            break;
+        }
+    }
+    if (section < 0) {
+        lines.push_back("");
+        lines.push_back("[dependencies]");
+        lines.push_back(entry);
+    } else {
+        lines.insert(lines.begin() + section + 1, entry);
+    }
+    std::string updated;
+    for (const std::string& current : lines) {
+        updated += current + "\n";
+    }
+    write_text_file("jaco.toml", updated);
+    std::cout << "added " << entry << " to jaco.toml\n";
+    std::cout << "next: jaco fetch\n";
     return 0;
 }
 
@@ -479,6 +646,8 @@ int run_cli_unchecked(int argument_count, char** argument_values) {
     if (command == "run") return command_run(rest);
     if (command == "runbc") return command_run_bytecode(rest);
     if (command == "build") return command_build(rest);
+    if (command == "fetch") return command_fetch(rest);
+    if (command == "add") return command_add(rest);
     if (command == "compile") return command_compile(rest);
     if (command == "disasm") return command_disassemble(rest);
     if (command == "check") return command_check(rest);

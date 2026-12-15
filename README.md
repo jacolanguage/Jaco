@@ -104,9 +104,11 @@ auto inferred = 5
 | `jaco runbc <file.jbc> [args...]` | run saved bytecode |
 | `jaco disasm <file.ja\|file.jbc>` | print a bytecode listing |
 | `jaco check <file.ja>` | parse, resolve and compile only |
-| `jaco build [Project.japroj] [--backend vm\|llvm] [--run] [-- args...]` | build a project |
+| `jaco build [jaco.toml] [--backend vm\|llvm] [--run] [-- args...]` | build a project |
+| `jaco fetch [jaco.toml]` | fetch git dependencies into `deps/` |
+| `jaco add <name> --path <dir>` / `--git <url> [--tag t]` | add a dependency |
 | `jaco lsp` | run the language server over stdio (used by editors) |
-| `jaco init [directory]` | create `Project.japroj` and `src/Main.ja` |
+| `jaco init [directory]` | create `jaco.toml` and `src/Main.ja` |
 | `jaco version` | print the version |
 
 Any command accepts `--json` (before a `--`): diagnostics become one JSON
@@ -115,21 +117,30 @@ object per line on stderr, e.g.
 
 ## Project files
 
-`Project.japroj` is a small JSON manifest, similar in spirit to Haxe's project
-files:
+`jaco.toml` is the project manifest, TOML like Cargo's. `jaco init` writes one:
 
-```json
-{
-  "name": "HelloApp",
-  "version": "0.1.0",
-  "main": "src/Main.ja",
-  "sources": ["src"],
-  "output": "build",
-  "target": "vm"
-}
+```toml
+[package]
+name = "HelloApp"
+version = "0.1.0"
+main = "src/Main.ja"
+sources = ["src"]
+output = "build"
+target = "vm"
+
+[dependencies]
+util = { path = "../util" }
+# shapes = { git = "https://github.com/you/shapes", tag = "v1.0" }
 ```
 
 `target` (or `--backend`) selects the backend: `vm` or `llvm`.
+
+Dependencies put their directory and `src/` on the import search path, so with
+the manifest above `import util` finds `../util/src/util.ja`. `jaco fetch`
+clones git dependencies into `deps/<name>` next to the manifest, and
+`jaco add <name> --path <dir>` (or `--git <url> [--tag t] [--branch b]`) edits
+the manifest for you. The old JSON `Project.japroj` is still read when there is
+no `jaco.toml`.
 
 ## Standard library
 

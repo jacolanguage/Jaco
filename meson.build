@@ -21,6 +21,7 @@ JacoRuntimeSources = files(
   'src/Ffi.cpp',
   'src/ExternSignature.cpp',
   'src/Project.cpp',
+  'src/Toml.cpp',
   'src/LlvmBackend.cpp',
   'src/Embed.cpp',
 )
@@ -96,6 +97,9 @@ if Python.found()
     timeout: 120)
   test('jaco-docs', Python,
     args: [files('tests/docs_test.py'), JacoExecutable],
+    timeout: 120)
+  test('jaco-project', Python,
+    args: [files('tests/project_test.py'), JacoExecutable],
     timeout: 120)
 endif
 

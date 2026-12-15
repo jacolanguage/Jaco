@@ -10,6 +10,7 @@
 
 #include "jaco/Lexer.hpp"
 #include "jaco/Parser.hpp"
+#include "jaco/Toml.hpp"
 
 namespace Jaco {
 
@@ -276,21 +277,66 @@ NodePtr load_module_from_source(const std::string& path, const std::string& sour
 ProjectConfig load_project(const std::string& path) {
     ProjectConfig config;
     std::string text = read_text_file(path);
-    JsonParser Parser(text);
-    JsonValue root = Parser.parse();
-    if (root.kind_value != JsonKind::Object) {
-        throw CompileError("project file must contain a JSON object");
-    }
-    config.name = json_string(root, "name", config.name);
-    config.version = json_string(root, "version", config.version);
-    config.main = json_string(root, "main", config.main);
-    config.output = json_string(root, "output", config.output);
-    config.target = json_string(root, "target", config.target);
-    auto sources = root.object_data.find("sources");
-    if (sources != root.object_data.end() && sources->second.kind_value == JsonKind::Array) {
-        for (const JsonValue& entry : sources->second.array_data) {
-            if (entry.kind_value == JsonKind::String) {
-                config.sources.push_back(entry.string_data);
+    bool is_toml = path.size() >= 5 && path.substr(path.size() - 5) == ".toml";
+    if (is_toml) {
+        TomlValue root = parse_toml(text);
+        const TomlValue* package = root.find("package");
+        const TomlValue& table = package && package->is_table() ? *package : root;
+        auto text_field = [&table](const std::string& key, const std::string& fallback) {
+            const TomlValue* found = table.find(key);
+            return found && found->is_string() ? found->as_string() : fallback;
+        };
+        config.name = text_field("name", config.name);
+        config.version = text_field("version", config.version);
+        config.main = text_field("main", config.main);
+        config.output = text_field("output", config.output);
+        config.target = text_field("target", config.target);
+        const TomlValue* sources = table.find("sources");
+        if (sources && sources->is_array()) {
+            for (const TomlValue& entry : sources->items()) {
+                if (entry.is_string()) {
+                    config.sources.push_back(entry.as_string());
+                }
+            }
+        }
+        const TomlValue* dependencies = root.find("dependencies");
+        if (dependencies && dependencies->is_table()) {
+            for (const auto& entry : dependencies->fields()) {
+                DependencyConfig dependency;
+                dependency.name = entry.first;
+                if (entry.second.is_string()) {
+                    dependency.version = entry.second.as_string();
+                } else if (entry.second.is_table()) {
+                    auto field = [&entry](const std::string& key) {
+                        const TomlValue* found = entry.second.find(key);
+                        return found && found->is_string() ? found->as_string() : std::string();
+                    };
+                    dependency.version = field("version");
+                    dependency.path = field("path");
+                    dependency.git = field("git");
+                    dependency.tag = field("tag");
+                    dependency.branch = field("branch");
+                }
+                config.dependencies.push_back(dependency);
+            }
+        }
+    } else {
+        JsonParser Parser(text);
+        JsonValue root = Parser.parse();
+        if (root.kind_value != JsonKind::Object) {
+            throw CompileError("project file must contain a JSON object");
+        }
+        config.name = json_string(root, "name", config.name);
+        config.version = json_string(root, "version", config.version);
+        config.main = json_string(root, "main", config.main);
+        config.output = json_string(root, "output", config.output);
+        config.target = json_string(root, "target", config.target);
+        auto sources = root.object_data.find("sources");
+        if (sources != root.object_data.end() && sources->second.kind_value == JsonKind::Array) {
+            for (const JsonValue& entry : sources->second.array_data) {
+                if (entry.kind_value == JsonKind::String) {
+                    config.sources.push_back(entry.string_data);
+                }
             }
         }
     }
@@ -298,6 +344,35 @@ ProjectConfig load_project(const std::string& path) {
         config.sources.push_back(directory_of(path));
     }
     return config;
+}
+
+std::vector<std::string> dependency_sources(const ProjectConfig& config,
+                                           const std::string& manifest_directory) {
+    std::vector<std::string> result;
+    for (const DependencyConfig& dependency : config.dependencies) {
+        std::string root;
+        if (!dependency.path.empty()) {
+            root = dependency.path;
+            if (!std::filesystem::path(root).is_absolute()) {
+                root = join_path(manifest_directory, root);
+            }
+        } else if (!dependency.git.empty()) {
+            root = join_path(join_path(manifest_directory, "deps"), dependency.name);
+            if (!std::filesystem::is_directory(root)) {
+                throw CompileError("dependency '" + dependency.name +
+                                   "' is not fetched yet; run `jaco fetch`");
+            }
+        } else {
+            throw CompileError("dependency '" + dependency.name +
+                               "' needs a path or git source (there is no package registry yet)");
+        }
+        if (!std::filesystem::is_directory(root)) {
+            throw CompileError("dependency '" + dependency.name + "' is not at '" + root + "'");
+        }
+        result.push_back(root);
+        result.push_back(join_path(root, "src"));
+    }
+    return result;
 }
 
 NodePtr load_program(const std::string& path, const std::vector<std::string>& source_directories) {
