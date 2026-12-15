@@ -49,7 +49,7 @@ std::string resolve_existing(const std::string& relative) {
     return "";
 }
 
-enum class SlotKind { None, Function, String, Float, Bool, Null };
+enum class SlotKind { None, Function, String, StringArray, Float, Bool, Null };
 
 struct SlotMeta {
     SlotKind kind_value = SlotKind::None;
@@ -194,20 +194,26 @@ bool NativeEmitter::emit(const Chunk& program_value, std::string& output_text, s
     out << ".text\n";
     out << ".globl main\n";
     out << "main:\n";
-    out << "    subq $40, %rsp\n";
+    // 72 bytes = 32 bytes of shadow space for calls plus five saved slots at
+    // 32..64(%rsp); 72 + 8 (the return address) keeps rsp 16-byte aligned.
+    out << "    subq $72, %rsp\n";
     out << "    movl %ecx, %ecx\n";
     int main_params = static_cast<int>(
         program_value.functions[static_cast<size_t>(main->second)]->params.size());
     if (main_params >= 2) {
         // materialize the VM's argv (an array of strings) from the OS argv
         out << "    movq %rcx, 32(%rsp)\n";
-        out << "    movq %rdx, 24(%rsp)\n";
+        out << "    movq %rdx, 40(%rsp)\n";
+        if (main_params >= 3) {
+            // %r8 is caller-saved: keep envp before the first malloc
+            out << "    movq %r8, 56(%rsp)\n";
+        }
         out << "    leaq 2(%rcx), %rax\n";
         out << "    shlq $3, %rax\n";
         out << "    movq %rax, %rcx\n";
         out << "    call malloc\n";
         out << "    movq 32(%rsp), %rcx\n";
-        out << "    movq 24(%rsp), %rdx\n";
+        out << "    movq 40(%rsp), %rdx\n";
         out << "    movq %rcx, 0(%rax)\n";
         out << "    movq %rcx, 8(%rax)\n";
         out << "    xorl %esi, %esi\n";
@@ -219,11 +225,49 @@ bool NativeEmitter::emit(const Chunk& program_value, std::string& output_text, s
         out << "    incq %rsi\n";
         out << "    jmp .Largv_copy\n";
         out << ".Largv_done:\n";
-        out << "    movq %rax, %rdx\n";
+        out << "    movq %rax, 48(%rsp)\n";
+        if (main_params >= 3) {
+            // the environment vector is a NULL-terminated array of strings
+            out << "    movq 56(%rsp), %r8\n";
+            out << "    xorl %esi, %esi\n";
+            out << ".Lenv_count:\n";
+            out << "    cmpq $0, (%r8,%rsi,8)\n";
+            out << "    je .Lenv_counted\n";
+            out << "    incq %rsi\n";
+            out << "    jmp .Lenv_count\n";
+            out << ".Lenv_counted:\n";
+            out << "    leaq 2(%rsi), %rax\n";
+            out << "    shlq $3, %rax\n";
+            out << "    movq %rax, %rcx\n";
+            out << "    call malloc\n";
+            out << "    movq 56(%rsp), %rdx\n";
+            out << "    xorl %esi, %esi\n";
+            out << ".Lenv_count2:\n";
+            out << "    cmpq $0, (%rdx,%rsi,8)\n";
+            out << "    je .Lenv_counted2\n";
+            out << "    incq %rsi\n";
+            out << "    jmp .Lenv_count2\n";
+            out << ".Lenv_counted2:\n";
+            out << "    movq %rsi, 0(%rax)\n";
+            out << "    movq %rsi, 8(%rax)\n";
+            out << "    xorl %edi, %edi\n";
+            out << ".Lenv_copy:\n";
+            out << "    cmpq %rsi, %rdi\n";
+            out << "    jge .Lenv_done\n";
+            out << "    movq (%rdx,%rdi,8), %r11\n";
+            out << "    movq %r11, 16(%rax,%rdi,8)\n";
+            out << "    incq %rdi\n";
+            out << "    jmp .Lenv_copy\n";
+            out << ".Lenv_done:\n";
+            out << "    movq %rax, 64(%rsp)\n";
+            out << "    movq 64(%rsp), %r8\n";
+        }
+        out << "    movq 48(%rsp), %rdx\n";
+        out << "    movq 32(%rsp), %rcx\n";
     }
     out << "    movq %rcx, %r10\n";
     out << "    call fn_" << main->second << "\n";
-    out << "    addq $40, %rsp\n";
+    out << "    addq $72, %rsp\n";
     out << "    ret\n\n";
     out << function_text.str();
     if (!data_text.str().empty()) {
@@ -255,10 +299,6 @@ bool NativeEmitter::compile_function(int proto_index, std::string& error_text) {
         error_text = "native backend: at most 4 parameters are supported (" + proto.name + ")";
         return false;
     }
-    if (proto.name == "main" && proto.params.size() >= 3) {
-        error_text = "native backend: main with an environment vector is not supported";
-        return false;
-    }
     const int locals_count = static_cast<int>(proto.locals.size());
 
     std::ostringstream body;
@@ -280,8 +320,12 @@ bool NativeEmitter::compile_function(int proto_index, std::string& error_text) {
         return ".L" + prefix + std::to_string(label_counter++);
     };
     if (proto.name == "main" && proto.params.size() >= 2 && slot_meta.size() >= 2) {
-        // the entry wrapper hands main a VM-style array of strings
-        slot_meta[1].kind_value = SlotKind::String;
+        // the entry wrapper hands main VM-style arrays of strings (the
+        // [count][capacity][elements] layout, not C strings)
+        slot_meta[1].kind_value = SlotKind::StringArray;
+        if (proto.params.size() >= 3) {
+            slot_meta[2].kind_value = SlotKind::StringArray;
+        }
     }
     auto fail = [&error_text, &proto](const std::string& message) {
         error_text = "native backend: " + message + " in function '" + proto.name + "'";
@@ -1349,7 +1393,8 @@ bool NativeEmitter::compile_function(int proto_index, std::string& error_text) {
                 body << done << ":\n";
                 emit("movq %rax, " + temp_address(eval_depth));
                 SlotMeta result;
-                if (meta[static_cast<size_t>(eval_depth)].kind_value == SlotKind::String) {
+                if (meta[static_cast<size_t>(eval_depth)].kind_value == SlotKind::String ||
+                    meta[static_cast<size_t>(eval_depth)].kind_value == SlotKind::StringArray) {
                     // indexing a string, or an array the backend knows holds strings
                     result.kind_value = SlotKind::String;
                 }

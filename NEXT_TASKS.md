@@ -275,6 +275,10 @@ loudly at compile time - never miscompile silently.
       Done since: `match` works as an expression (enum patterns included) and
       match expressions are checked for exhaustiveness
       (`tests/cases/match_expr.ja`, `tests/errors/match_not_exhaustive.ja`).
+      Non-void functions are now checked for a return on every path (and
+      reject a bare `return`), `tests/cases/returns.ja` plus
+      `tests/errors/missing_return.ja` / `bare_return.ja`. The native `main`
+      wrapper supports `envp` as a third parameter (`tests/diff/main_envp.ja`).
 
 ## Decision log
 
@@ -449,3 +453,16 @@ loudly at compile time - never miscompile silently.
   statement (`null` when it does not end with one), because the language has
   no general block-value semantics and `if` is a statement. Documented in
   `LANGUAGE.md`.
+- Phase 6: return checks are errors, not warnings. The all-paths analysis is
+  deliberately conservative: `if` needs both branches, `match` needs every arm
+  returning plus `_`, `switch` is walked backwards so clause fallthrough into
+  a returning clause counts (a `break` never counts as returning) and needs a
+  `default`, blocks stop at the first terminating statement. Loops are never
+  assumed to terminate, so a function ending in `while (true)` needs an
+  explicit `return` (or a `return` inside).
+- Native `main` now supports the third `envp` parameter: the entry wrapper
+  builds the same `[count][capacity][strings...]` array as `argv` from the
+  CRT's `%r8`, which is saved before the first `malloc` because it is
+  caller-saved. `main`'s `argv`/`envp` slots are `SlotKind::StringArray`
+  (not `String`): `.Length` reads the array count, indexing yields string
+  elements. Saved registers also moved out of the 32-byte call shadow space.

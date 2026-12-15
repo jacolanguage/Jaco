@@ -177,6 +177,12 @@ Parameters and return types are mandatory (constructors have no return type).
 Default parameter expressions may reference earlier parameters. A variadic
 parameter (`Type... name`) receives the remaining arguments as an array.
 
+A non-void function must return a value on every path: reaching the end of a
+function with a non-void return type, or a bare `return` inside one, is a
+compile error. The check understands `if`/`else`, block fallthrough, `switch`
+clauses (with fallthrough and a `default`) and `match` arms (with `_`); loops
+are never assumed to terminate.
+
 Missing arguments are `null` unless a default exists. Use `skiparg` to use the
 default for one position in the middle of a call:
 

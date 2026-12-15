@@ -1,0 +1,5 @@
+error: non-void function 'pick' can reach the end without returning a value
+  --> tests/errors/missing_return.ja:1
+  |
+1 | fn pick(bool flag) -> i32 {
+  |    ^

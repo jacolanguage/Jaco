@@ -611,6 +611,77 @@ void Compiler::compile_continue() {
     }
 }
 
+// true when control cannot reach the statement after `statement` (it always
+// returns, breaks or continues on every path). conservative by design: loops
+// are not assumed to terminate and a switch only counts when every clause ends
+// in a return and a default exists.
+bool Compiler::statement_returns(const NodePtr& statement) {
+    if (!statement) {
+        return false;
+    }
+    switch (statement->kind) {
+        case NodeKind::ReturnStmt:
+        case NodeKind::BreakStmt:
+        case NodeKind::ContinueStmt:
+            return true;
+        case NodeKind::Block:
+            for (const NodePtr& inner : statement->body) {
+                if (statement_returns(inner)) {
+                    return true;
+                }
+            }
+            return false;
+        case NodeKind::IfStmt:
+            if (statement->children.size() < 3 || !statement->children[2]) {
+                return false;
+            }
+            return statement_returns(statement->children[1]) &&
+                   statement_returns(statement->children[2]);
+        case NodeKind::MatchStmt: {
+            bool has_wildcard = false;
+            for (const NodePtr& arm : statement->body) {
+                NodePtr pattern = arm->children[0];
+                if (pattern->kind == NodeKind::Ident && pattern->name == "_") {
+                    has_wildcard = true;
+                }
+                if (!statement_returns(arm->children[1])) {
+                    return false;
+                }
+            }
+            return has_wildcard && !statement->body.empty();
+        }
+        case NodeKind::SwitchStmt: {
+            // walk clauses backwards: a clause that does not end in a return
+            // falls through into the next one (or exits on break)
+            bool has_default = false;
+            bool following_returns = false;
+            bool all_return = true;
+            for (auto it = statement->body.rbegin(); it != statement->body.rend(); ++it) {
+                const NodePtr& case_ = *it;
+                if (case_->children.empty() || !case_->children[0]) {
+                    has_default = true;
+                }
+                bool clause_returns = following_returns;
+                if (!case_->body.empty()) {
+                    const NodePtr& last = case_->body.back();
+                    if (last->kind == NodeKind::BreakStmt) {
+                        clause_returns = false;
+                    } else if (statement_returns(last)) {
+                        clause_returns = true;
+                    }
+                }
+                if (!clause_returns) {
+                    all_return = false;
+                }
+                following_returns = clause_returns;
+            }
+            return has_default && all_return;
+        }
+        default:
+            return false;
+    }
+}
+
 void Compiler::compile_item(const NodePtr& item) {
     if (!item) {
         return;
@@ -943,6 +1014,10 @@ void Compiler::compile_statement(const NodePtr& statement) {
             if (statement->children.empty()) {
                 if (current().is_constructor) {
                     emit(OpCode::GetLocal, 0, 0);
+                } else if (!current().return_type.name.empty() && current().return_type.name != "void") {
+                    throw CompileError("line " + std::to_string(statement->line) +
+                                       ": return without a value in function returning '" +
+                                       current().return_type.to_string() + "'");
                 } else {
                     emit(OpCode::Null);
                 }
@@ -1962,6 +2037,12 @@ int Compiler::compile_function(const NodePtr& fn, bool is_method, bool is_constr
         }
     } else {
         compile_statement(body);
+    }
+
+    bool returns_value = is_constructor || fn->type.name.empty() || fn->type.name == "void";
+    if (!returns_value && !statement_returns(body)) {
+        throw CompileError("line " + std::to_string(fn->line) + ": non-void function '" +
+                           proto_ptr->name + "' can reach the end without returning a value");
     }
 
     if (is_constructor) {

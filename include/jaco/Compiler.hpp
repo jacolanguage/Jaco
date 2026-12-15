@@ -110,6 +110,7 @@ private:
     LoopState& loop();
     void compile_break();
     void compile_continue();
+    bool statement_returns(const NodePtr& statement);
 
     std::vector<std::string> flatten_path(const NodePtr& Node) const;
 };

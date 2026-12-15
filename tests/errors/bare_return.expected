@@ -1,0 +1,5 @@
+error: return without a value in function returning 'i32'
+  --> tests/errors/bare_return.ja:2
+  |
+2 |     return
+  |     ^

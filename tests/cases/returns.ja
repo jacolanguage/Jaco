@@ -1,0 +1,55 @@
+import std/io
+
+fn sign(i64 x) -> string {
+    if (x < 0) {
+        return "negative"
+    } else if (x == 0) {
+        return "zero"
+    } else {
+        return "positive"
+    }
+}
+
+fn day_name(i64 day) -> string {
+    switch (day) {
+        case 0:
+        case 1:
+            return "weekend"
+        case 2:
+            day = day + 1
+        default:
+            return "day " + day
+    }
+}
+
+fn category(i64 x) -> string {
+    match (x) {
+        0 => { return "zero" }
+        1..9 => { return "small" }
+        _ => { return "large" }
+    }
+}
+
+fn countdown(i64 n) -> i64 {
+    while (n > 0) {
+        if (n == 3) { return n * 100 }
+        n--
+    }
+    return 0
+}
+
+fn early(i64 n) -> i64 {
+    {
+        if (n > 10) { return n }
+    }
+    return -n
+}
+
+fn main() -> i32 {
+    std::io::println(sign(-4), sign(0), sign(9))
+    std::io::println(day_name(0), day_name(1), day_name(2), day_name(5))
+    std::io::println(category(0), category(5), category(50))
+    std::io::println(countdown(10), countdown(2))
+    std::io::println(early(42), early(4))
+    return 0
+}
