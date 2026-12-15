@@ -1,1 +1,1 @@
-native backend: global 'Counter' is not supported
+global 'Counter' is not supported

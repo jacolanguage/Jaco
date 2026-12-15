@@ -24,11 +24,10 @@ decision under "Decision log" at the bottom.
 | `src/Vm.cpp` | stack VM, frames, calls, objects/classes, casts, arithmetic |
 | `src/Value.cpp` | tagged `Value`, conversion, printing, equality |
 | `src/Ffi.cpp` | `extern "C" from ...` library loading and call marshalling |
-| `src/AsmBackend.cpp` | x86-64 native backend for a subset |
-| `src/LlvmBackend.cpp` | LLVM backend slot (needs LLVM) |
+| `src/LlvmBackend.cpp` | native backend (LLVM IR -> object file), the only native backend |
 | `src/Builtins.cpp` | native core primitives (`__write`, `__os`, `__pow`, ...) |
 | `src/Project.cpp` | `Project.japroj`, import loader, module search |
-| `src/Main.cpp` | CLI (`run`, `compile`, `asm`, `build`, `init`, `tokens`, `ast`, ...) |
+| `src/Main.cpp` | CLI (`run`, `compile`, `build`, `init`, `tokens`, `ast`, ...) |
 | `std/` | standard library written in Jaco (`namespace std`) |
 | `tests/cases/` | golden tests (`.ja` + `.expected`), runner `tests/run_tests.py` |
 | `test_ports/` | raylib bindings and binaries (`raylib.dll`, `raylib.lib`, `raylibdll.lib`) |
@@ -39,8 +38,7 @@ decision under "Decision log" at the bottom.
 source .ja -> preprocess -> lex -> parse -> AST
 AST -> Compiler -> Chunk (functions of stack instructions, constants, locals)
 Chunk -> Vm::run          (reference backend)
-Chunk -> AsmBackend       (x86-64 subset)
-Chunk -> LlvmBackend     (optional LLVM)
+Chunk -> LlvmBackend      (only native backend; optional at build time)
 std/*.ja runs on top of a small native core (`__`-prefixed globals).
 ```
 
@@ -279,6 +277,9 @@ loudly at compile time - never miscompile silently.
       reject a bare `return`), `tests/cases/returns.ja` plus
       `tests/errors/missing_return.ja` / `bare_return.ja`. The native `main`
       wrapper supports `envp` as a third parameter (`tests/diff/main_envp.ja`).
+      The native backend is now LLVM only: `AsmBackend` is deleted, LLVM is
+      the default for `-o`, and all 37 differential programs pass on it
+      (`python tests/differential.py`).
 
 ## Decision log
 
@@ -466,3 +467,18 @@ loudly at compile time - never miscompile silently.
   caller-saved. `main`'s `argv`/`envp` slots are `SlotKind::StringArray`
   (not `String`): `.Length` reads the array count, indexing yields string
   elements. Saved registers also moved out of the 32-byte call shadow space.
+- The asm backend is gone (user decision carried out): `src/AsmBackend.cpp`,
+  its header, the `jaco asm` command, `--emit-asm` and `--backend asm` were
+  removed, and `-o app.exe` now defaults to LLVM. A build without the `llvm`
+  feature has no native backend and says so; the VM still runs everything.
+  `tests/differential.py` and `tests/fuzz_diff.py` now check LLVM.
+- LLVM closed the gaps the differential corpus exposed: `main`'s argv/envp
+  arrays (same `[count][capacity][pointers]` layout as the VM), `syscall`
+  (libc/CRT calls on every platform - no raw syscalls needed), `null`
+  printing and `null` equality (`null` only equals `null`), unsigned
+  printing (`%llu` when the slot is known unsigned), and a `StringArray`
+  kind so `.Length` and indexing of argv/envp work. Float arguments to user
+  functions are rejected loudly (the callee has no static kind for its
+  parameters), matching what asm did.
+- `JACO_DUMP_IR=1` writes the unoptimized LLVM IR next to the object file;
+  it is the quickest way to debug a native miscompile.

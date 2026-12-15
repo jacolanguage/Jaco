@@ -6,7 +6,6 @@
 #include <string>
 #include <vector>
 
-#include "jaco/AsmBackend.hpp"
 #include "jaco/BytecodeIO.hpp"
 #include "jaco/Compiler.hpp"
 #include "jaco/Diagnostics.hpp"
@@ -31,21 +30,19 @@ void print_usage() {
         "  jaco <file.ja> [args...]           run on the bytecode VM\n"
         "  jaco <file.ja> -o app.exe -O3      compile to a native executable\n"
         "  jaco <file.ja> -o app.jbc          save bytecode\n"
-        "  jaco <file.ja> --emit-asm          emit x86-64 assembly\n"
         "  jaco run <file.ja> [flags]         same as above\n"
         "  jaco runbc <file.jbc> [args...]    run saved bytecode\n"
         "  jaco compile <file.ja> [-o out.jbc] [--disasm] [-O2]\n"
         "  jaco disasm <file.ja|file.jbc>     print a bytecode listing\n"
         "  jaco check <file.ja>              parse, resolve and compile only\n"
-        "  jaco asm <file.ja> [-o out.asm]    emit native x86-64 assembly\n"
         "  jaco tokens <file.ja>             dump the token stream (colored)\n"
         "  jaco ast <file.ja>                dump the AST (colored)\n"
-        "  jaco build [Project.japroj] [--backend vm|asm|llvm] [--run] [-- args...]\n"
+        "  jaco build [Project.japroj] [--backend vm|llvm] [--run] [-- args...]\n"
         "  jaco lsp                          run the language server (stdio)\n"
         "  jaco init [directory]             create Project.japroj + src/Main.ja\n"
         "  jaco version\n"
         "\n"
-        "flags: -o <path>  -O0..-O3  --backend vm|asm|llvm  --emit-asm  --emit-bytecode  --run\n";
+        "flags: -o <path>  -O0..-O3  --backend vm|llvm  --emit-bytecode  --run\n";
 }
 
 std::vector<std::string> tail(const std::vector<std::string>& args, size_t start) {
@@ -119,7 +116,6 @@ int command_run(const std::vector<std::string>& args) {
     std::string backend;
     std::string error;
     int optimization = 0;
-    bool emit_asm = false;
     bool emit_bytecode = false;
     bool run_after = false;
     std::vector<std::string> program_args;
@@ -129,8 +125,6 @@ int command_run(const std::vector<std::string>& args) {
             output = args[++index];
         } else if (arg == "--backend" && index + 1 < args.size()) {
             backend = args[++index];
-        } else if (arg == "--emit-asm") {
-            emit_asm = true;
         } else if (arg == "--emit-bytecode") {
             emit_bytecode = true;
         } else if (arg == "--run") {
@@ -155,7 +149,7 @@ int command_run(const std::vector<std::string>& args) {
     }
     Chunk compiled = compile_file(path, optimization);
     std::string stem = file_stem(path);
-    bool wants_output = !output.empty() || emit_asm || emit_bytecode || !backend.empty();
+    bool wants_output = !output.empty() || emit_bytecode || !backend.empty();
     if (!wants_output) {
         std::vector<std::string> full_arguments = {path};
         full_arguments.insert(full_arguments.end(), program_args.begin(), program_args.end());
@@ -167,7 +161,7 @@ int command_run(const std::vector<std::string>& args) {
         if (emit_bytecode || (!output.empty() && output.size() >= 4 && output.substr(output.size() - 4) == ".jbc")) {
             chosen = "vm";
         } else {
-            chosen = "asm";
+            chosen = "llvm";
         }
     }
 
@@ -179,84 +173,6 @@ int command_run(const std::vector<std::string>& args) {
             std::vector<std::string> full_arguments = {path};
             full_arguments.insert(full_arguments.end(), program_args.begin(), program_args.end());
             return run_chunk(compiled, full_arguments);
-        }
-        return 0;
-    }
-
-    if (chosen == "asm") {
-        std::string asm_path;
-        if (output.empty()) {
-            asm_path = join_path("build", stem + ".asm");
-        } else if (output.size() >= 4 && output.substr(output.size() - 4) == ".asm") {
-            asm_path = output;
-        } else if (output.size() >= 4 && output.substr(output.size() - 4) == ".exe") {
-            asm_path = output.substr(0, output.size() - 4) + ".asm";
-        } else {
-            asm_path = output + ".asm";
-        }
-        if (!emit_native_assembly(compiled, asm_path, error)) {
-            std::cerr << "jaco: " << error << "\n";
-            return 1;
-        }
-        std::cout << "assembly: " << asm_path << "\n";
-        if (output.empty() || (output.size() >= 4 && output.substr(output.size() - 4) == ".asm")) {
-            return 0;
-        }
-        std::string exe_path = output;
-        std::string c_compiler = find_on_path("clang");
-        if (c_compiler.empty()) c_compiler = find_on_path("gcc");
-        if (c_compiler.empty()) c_compiler = find_on_path("cc");
-        if (c_compiler.empty()) {
-            std::cerr << "jaco: no C compiler found to assemble/link the native output\n";
-            return 1;
-        }
-        std::string compiler_name = std::filesystem::path(c_compiler).filename().string();
-        std::vector<std::string> link_libraries;
-        std::vector<std::string> runtime_libraries;
-        {
-            std::ifstream stream(asm_path);
-            std::string line;
-            auto trim_text = [](std::string text) {
-                size_t start = text.find_first_not_of(" \t\r\n");
-                size_t end = text.find_last_not_of(" \t\r\n");
-                if (start == std::string::npos) return std::string();
-                return text.substr(start, end - start + 1);
-            };
-            while (std::getline(stream, line)) {
-                if (line.rfind("# jaco-link:", 0) == 0) {
-                    link_libraries.push_back(trim_text(line.substr(12)));
-                } else if (line.rfind("# jaco-runtime:", 0) == 0) {
-                    runtime_libraries.push_back(trim_text(line.substr(15)));
-                }
-            }
-        }
-        std::string command = compiler_name + " \"" + asm_path + "\" -o \"" + exe_path + "\"";
-        for (const std::string& library : link_libraries) {
-            command += " \"" + library + "\"";
-        }
-        if (std::system(command.c_str()) != 0) {
-            std::cerr << "jaco: assembling/linking failed\n";
-            return 1;
-        }
-        std::filesystem::path exe_directory = std::filesystem::path(exe_path).parent_path();
-        if (exe_directory.empty()) {
-            exe_directory = ".";
-        }
-        for (const std::string& runtime_library : runtime_libraries) {
-            if (std::filesystem::exists(runtime_library)) {
-                std::filesystem::copy_file(
-                    runtime_library,
-                    exe_directory / std::filesystem::path(runtime_library).filename(),
-                    std::filesystem::copy_options::overwrite_existing);
-            }
-        }
-        std::cout << "executable: " << exe_path << "\n";
-        if (run_after) {
-            std::string run_command = "\"" + exe_path + "\"";
-            for (const std::string& program_arg : program_args) {
-                run_command += " \"" + program_arg + "\"";
-            }
-            return std::system(run_command.c_str());
         }
         return 0;
     }
@@ -309,7 +225,7 @@ int command_run(const std::vector<std::string>& args) {
         return 0;
     }
 
-    std::cerr << "jaco: unknown backend '" << chosen << "' (use vm, asm or llvm)\n";
+    std::cerr << "jaco: unknown backend '" << chosen << "' (use vm or llvm)\n";
     return 1;
 }
 
@@ -426,16 +342,6 @@ int command_build(const std::vector<std::string>& args) {
         }
         return 0;
     }
-    if (chosen_backend == "asm") {
-        std::string output = base + ".asm";
-        std::string error;
-        if (!emit_native_assembly(compiled, output, error)) {
-            std::cerr << "jaco: " << error << "\n";
-            return 1;
-        }
-        std::cout << "assembly: " << output << "\n";
-        return 0;
-    }
     if (chosen_backend == "llvm") {
         std::string output = base + ".o";
         std::string error;
@@ -446,30 +352,8 @@ int command_build(const std::vector<std::string>& args) {
         std::cout << "object: " << output << "\n";
         return 0;
     }
-    std::cerr << "jaco: unknown backend '" << chosen_backend << "' (use vm, asm or llvm)\n";
+    std::cerr << "jaco: unknown backend '" << chosen_backend << "' (use vm or llvm)\n";
     return 1;
-}
-
-int command_asm(const std::vector<std::string>& args) {
-    if (args.empty()) {
-        std::cerr << "jaco: asm needs a .ja file\n";
-        return 1;
-    }
-    std::string path = args[0];
-    std::string output = join_path("build", file_stem(path) + ".asm");
-    for (size_t index = 1; index < args.size(); index++) {
-        if (args[index] == "-o" && index + 1 < args.size()) {
-            output = args[++index];
-        }
-    }
-    Chunk compiled = compile_file(path);
-    std::string error;
-    if (!emit_native_assembly(compiled, output, error)) {
-        std::cerr << "jaco: " << error << "\n";
-        return 1;
-    }
-    std::cout << "assembly: " << output << "\n";
-    return 0;
 }
 
 int command_init(const std::vector<std::string>& args) {
@@ -526,7 +410,6 @@ int run_cli_unchecked(int argument_count, char** argument_values) {
     if (command == "compile") return command_compile(rest);
     if (command == "disasm") return command_disassemble(rest);
     if (command == "check") return command_check(rest);
-    if (command == "asm") return command_asm(rest);
     if (command == "lsp") return run_language_server();
     if (command == "tokens" && !rest.empty()) { dump_tokens(rest[0]); return 0; }
     if (command == "ast" && !rest.empty()) { dump_ast(rest[0]); return 0; }

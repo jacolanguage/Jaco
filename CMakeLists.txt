@@ -23,7 +23,6 @@ set(JACO_RUNTIME_SOURCES
     src/Ffi.cpp
     src/ExternSignature.cpp
     src/Project.cpp
-    src/AsmBackend.cpp
     src/LlvmBackend.cpp
     src/Embed.cpp
 )
@@ -84,7 +83,7 @@ if (Python3_Interpreter_FOUND)
 endif()
 
 find_program(CLANG_EXECUTABLE clang)
-if (Python3_Interpreter_FOUND AND CLANG_EXECUTABLE)
+if (Python3_Interpreter_FOUND AND CLANG_EXECUTABLE AND JACO_ENABLE_LLVM)
     add_test(NAME jaco-differential
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/differential.py $<TARGET_FILE:jaco>)
 endif()

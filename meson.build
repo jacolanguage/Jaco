@@ -21,7 +21,6 @@ JacoRuntimeSources = files(
   'src/Ffi.cpp',
   'src/ExternSignature.cpp',
   'src/Project.cpp',
-  'src/AsmBackend.cpp',
   'src/LlvmBackend.cpp',
   'src/Embed.cpp',
 )
@@ -92,7 +91,7 @@ if Python.found()
 endif
 
 Clang = find_program('clang', required: false)
-if Python.found() and Clang.found()
+if Python.found() and Clang.found() and LlvmConfigTool.found()
   test('jaco-differential', Python,
     args: [files('tests/differential.py'), JacoExecutable],
     timeout: 900)

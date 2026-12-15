@@ -13,7 +13,7 @@ a reference compiler and bytecode VM written in C++17.
 - closures, first-class functions, default and variadic parameters
 - four cast forms: `(i32)Value`, `static_cast<i32>(Value)`, `dynamic_cast<T>(Value)`, `bit_cast<T>(Value)`
 - member access through `.` or `->`; inside methods fields require `this->Field`
-- bytecode VM reference backend, serialized `.jbc`, native x86-64 assembly backend, LLVM backend slot
+- bytecode VM reference backend, serialized `.jbc`, LLVM native backend
 - embeddable VM C API (`include/jaco/Embed.hpp`)
 - the standard library is written in Jaco itself, under `std/`
 
@@ -24,7 +24,7 @@ New to the language? Start with [GETTING_STARTED.md](GETTING_STARTED.md), then
 
 - A C++17 compiler (clang++, g++, MSVC)
 - Meson + Ninja (primary build) or CMake (backup)
-- LLVM is optional and only needed for the LLVM backend
+- LLVM is optional; without it the compiler has no native backend (the VM still runs everything)
 - libffi is optional and enables full FFI calls (floats, structs, varargs)
 
 ## Build
@@ -51,8 +51,9 @@ cmake --build build-cmake
 The optional LLVM backend needs LLVM headers and libraries: configure with
 `-Dllvm=enabled` (Meson) or `-DJACO_ENABLE_LLVM=ON` (CMake) when `llvm-config`
 is on PATH. LLVM can be built from `vendor/llvm` with
-`-DLLVM_TARGETS_TO_BUILD=X86 -DBUILD_SHARED_LIBS=OFF` and tools/tests disabled;
-`--backend llvm` then compiles the native subset through LLVM IR.
+`-DLLVM_TARGETS_TO_BUILD=X86 -DBUILD_SHARED_LIBS=OFF` and tools/tests disabled.
+LLVM is the only native backend: with it, `-o app.exe` compiles the native
+subset through LLVM IR; without it, only the VM is available.
 
 Both produce `jaco` (`jaco.exe` on Windows). Run the tests with
 `meson test -C build` or `ctest --test-dir build-cmake`.
@@ -93,13 +94,12 @@ auto inferred = 5
 | --- | --- |
 | `jaco <file.ja> [args...]` | run a program (shorthand for `run`) |
 | `jaco run <file.ja> [args...]` | compile to bytecode and execute on the VM |
-| `jaco <file.ja> -o app.exe [--run]` | build a native x86-64 executable (supported subset) |
+| `jaco <file.ja> -o app.exe [--run]` | build a native executable through LLVM (supported subset) |
 | `jaco compile <file.ja> [-o out.jbc] [--disasm]` | save bytecode, optionally print a listing |
 | `jaco runbc <file.jbc> [args...]` | run saved bytecode |
 | `jaco disasm <file.ja\|file.jbc>` | print a bytecode listing |
 | `jaco check <file.ja>` | parse, resolve and compile only |
-| `jaco asm <file.ja> [-o out.asm]` | emit native x86-64 assembly |
-| `jaco build [Project.japroj] [--backend vm\|asm\|llvm] [--run] [-- args...]` | build a project |
+| `jaco build [Project.japroj] [--backend vm\|llvm] [--run] [-- args...]` | build a project |
 | `jaco lsp` | run the language server over stdio (used by editors) |
 | `jaco init [directory]` | create `Project.japroj` and `src/Main.ja` |
 | `jaco version` | print the version |
@@ -120,7 +120,7 @@ files:
 }
 ```
 
-`target` (or `--backend`) selects the backend: `vm`, `asm`, `llvm`.
+`target` (or `--backend`) selects the backend: `vm` or `llvm`.
 
 ## Standard library
 
@@ -186,8 +186,7 @@ source .ja
  bytecode (Chunk) ── save/load ── .jbc
    │
    ├── VM (Vm.cpp)                 reference backend
-   ├── x86-64 assembly backend     AsmBackend.cpp
-   └── LLVM backend               LlvmBackend.cpp
+   └── LLVM backend                LlvmBackend.cpp
 ```
 
 - `include/jaco/` – public headers
@@ -207,14 +206,15 @@ points between instructions.
 
 ## Status and roadmap
 
-The reference VM backend is complete and tested. The native x86-64 backend
-covers a numeric subset (integer arithmetic, control flow, direct calls and
-printing), producing one assembly file that assembles and links with clang.
-Its behavior is checked against the VM by `tests/differential.py` (run as part
-of the test suite when clang is available): every program in `tests/diff/` must
+The reference VM backend is complete and tested. The LLVM backend is the only
+native backend: it covers a numeric subset (integer arithmetic, control flow,
+direct calls, printing, arrays, externs and `main`'s argc/argv/envp), producing
+an object file that links with clang. It is compiled when LLVM is available
+(`-Dllvm=enabled` with Meson, `-DJACO_ENABLE_LLVM=ON` with CMake). Its behavior
+is checked against the VM by `tests/differential.py` (run as part of the test
+suite when clang and LLVM are available): every program in `tests/diff/` must
 produce the same stdout and exit code on both backends, and constructs the
 backend cannot support are rejected at compile time with an error instead of
 being miscompiled. `tests/fuzz_diff.py` does the same for generated programs.
-The LLVM backend is compiled when LLVM is available (`-Dllvm=enabled` with
-Meson, `-DJACO_ENABLE_LLVM=ON` with CMake). Type annotations are required and
-type names are validated; the full static type checker is the next milestone.
+Type annotations are required and type names are validated; the full static
+type checker is the next milestone.

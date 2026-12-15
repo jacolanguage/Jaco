@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cstdlib>
 #include <cstring>
 #include <map>
 #include <memory>
@@ -37,12 +38,16 @@ namespace {
 
 using namespace llvm;
 
-// Value shapes tracked for the stack slots. Like the asm backend everything
-// lives in i64 slots; floats are doubles stored as i64 bits.
-enum class Kind { Int, Float, String, Bool, Null };
+// Value shapes tracked for the stack slots. Everything lives in i64 slots;
+// floats are doubles stored as i64 bits. StringArray is a [count][capacity]
+// array of string pointers (main's argv / envp).
+enum class Kind { Int, Float, String, StringArray, Bool, Null };
 
 struct Meta {
     Kind kind = Kind::Int;
+    bool unsigned_value = false;
+    bool is_constant = false;
+    long long constant_value = 0;
 };
 
 long long bits_of(double value) {
@@ -188,18 +193,84 @@ bool Emitter::emit(const Chunk& program, const std::string& path, std::string& e
         }
     }
 
-    // C entry point: i32 main(i32 argc, i8** argv)
+    // C entry point: i32 main(i32 argc, i8** argv, i8** envp)
     Type* i64_type = Type::getInt64Ty(context);
+    Type* pointer_type = PointerType::get(context, 0);
     const FunctionProto& main_proto = *program.functions[static_cast<size_t>(main->second)];
     FunctionType* entry_type = FunctionType::get(
-        Type::getInt32Ty(context), {Type::getInt32Ty(context), PointerType::get(context, 0)}, false);
+        Type::getInt32Ty(context),
+        {Type::getInt32Ty(context), pointer_type, pointer_type}, false);
     Function* entry_function = Function::Create(
         entry_type, Function::ExternalLinkage, "main", module.get());
     BasicBlock* entry_block = BasicBlock::Create(context, "entry", entry_function);
     IRBuilder<> builder(context);
     builder.SetInsertPoint(entry_block);
+    if (!malloc_function) {
+        malloc_function = Function::Create(
+            FunctionType::get(pointer_type, {i64_type}, false),
+            Function::ExternalLinkage, "malloc", module.get());
+    }
     Value* argc = builder.CreateSExt(&*entry_function->arg_begin(), i64_type);
-    std::vector<Value*> call_args(main_proto.params.size(), argc);
+    Value* os_argv = &*(entry_function->arg_begin() + 1);
+    Value* os_envp = &*(entry_function->arg_begin() + 2);
+    // VM-style array: [count][capacity][element pointers...]
+    auto build_string_array = [&](Value* count, Value* source) -> Value* {
+        Value* memory = builder.CreateCall(
+            malloc_function,
+            {builder.CreateMul(
+                builder.CreateAdd(count, ConstantInt::get(i64_type, 2)),
+                ConstantInt::get(i64_type, 8))});
+        builder.CreateStore(count, builder.CreateGEP(i64_type, memory, ConstantInt::get(i64_type, 0)));
+        builder.CreateStore(count, builder.CreateGEP(i64_type, memory, ConstantInt::get(i64_type, 1)));
+        BasicBlock* loop = BasicBlock::Create(context, "copy_loop", entry_function);
+        BasicBlock* done = BasicBlock::Create(context, "copy_done", entry_function);
+        BasicBlock* before = builder.GetInsertBlock();
+        builder.CreateBr(loop);
+        builder.SetInsertPoint(loop);
+        PHINode* index = builder.CreatePHI(i64_type, 2);
+        index->addIncoming(ConstantInt::get(i64_type, 0), before);
+        Value* element = builder.CreateLoad(
+            i64_type, builder.CreateGEP(i64_type, source, index));
+        builder.CreateStore(element, builder.CreateGEP(
+            i64_type, memory, builder.CreateAdd(index, ConstantInt::get(i64_type, 2))));
+        Value* next = builder.CreateAdd(index, ConstantInt::get(i64_type, 1));
+        index->addIncoming(next, loop);
+        builder.CreateCondBr(builder.CreateICmpSGE(next, count), done, loop);
+        builder.SetInsertPoint(done);
+        return builder.CreatePtrToInt(memory, i64_type);
+    };
+    Value* env_count = nullptr;
+    if (main_proto.params.size() >= 3) {
+        // the environment block is a NULL-terminated array of strings
+        BasicBlock* count_loop = BasicBlock::Create(context, "env_count", entry_function);
+        BasicBlock* count_done = BasicBlock::Create(context, "env_counted", entry_function);
+        BasicBlock* before = builder.GetInsertBlock();
+        builder.CreateBr(count_loop);
+        builder.SetInsertPoint(count_loop);
+        PHINode* index = builder.CreatePHI(i64_type, 2);
+        index->addIncoming(ConstantInt::get(i64_type, 0), before);
+        Value* entry_value = builder.CreateLoad(
+            i64_type, builder.CreateGEP(i64_type, os_envp, index));
+        Value* next = builder.CreateAdd(index, ConstantInt::get(i64_type, 1));
+        index->addIncoming(next, count_loop);
+        builder.CreateCondBr(
+            builder.CreateICmpEQ(entry_value, ConstantInt::get(i64_type, 0)),
+            count_done, count_loop);
+        builder.SetInsertPoint(count_done);
+        env_count = index;
+    }
+    std::vector<Value*> call_args;
+    for (size_t parameter = 0; parameter < main_proto.params.size(); parameter++) {
+        if (parameter == 0) {
+            call_args.push_back(argc);
+        } else if (parameter == 1) {
+            call_args.push_back(build_string_array(argc, os_argv));
+        } else if (parameter == 2) {
+            call_args.push_back(build_string_array(env_count, os_envp));
+        } else {
+            call_args.push_back(ConstantInt::get(i64_type, 0));
+        }
+    }
     call_args.push_back(argc);
     Value* result = builder.CreateCall(
         module->getFunction("fn_" + std::to_string(main->second)), call_args);
@@ -210,6 +281,13 @@ bool Emitter::emit(const Chunk& program, const std::string& path, std::string& e
     if (verifyModule(*module, &verify_stream)) {
         error = "LLVM backend: generated invalid IR: " + verify_stream.str();
         return false;
+    }
+
+    // JACO_DUMP_IR=1 writes the unoptimized IR next to the object file
+    if (std::getenv("JACO_DUMP_IR")) {
+        std::error_code ir_error;
+        raw_fd_ostream ir_stream(path + ".ll", ir_error, sys::fs::OF_None);
+        module->print(ir_stream, nullptr);
     }
 
     std::string triple_text = sys::getDefaultTargetTriple();
@@ -272,9 +350,6 @@ bool Emitter::compile_function(int proto_index, std::string& error) {
     if (proto.params.size() > 100) {
         return fail("too many parameters");
     }
-    if (proto.name == "main" && proto.params.size() >= 2) {
-        return fail("main with an argument vector is not supported");
-    }
 
     Type* i64_type = Type::getInt64Ty(context);
     Type* double_type = Type::getDoubleTy(context);
@@ -317,7 +392,9 @@ bool Emitter::compile_function(int proto_index, std::string& error) {
     auto load = [&](int depth) { return builder.CreateLoad(i64_type, temp(depth)); };
     auto push = [&](Value* value, Kind kind) {
         builder.CreateStore(value, temp(eval_depth));
-        meta[static_cast<size_t>(eval_depth)].kind = kind;
+        Meta fresh;
+        fresh.kind = kind;
+        meta[static_cast<size_t>(eval_depth)] = fresh;
         eval_depth++;
     };
     auto pop_meta = [&]() {
@@ -326,7 +403,9 @@ bool Emitter::compile_function(int proto_index, std::string& error) {
     };
     auto replace_top = [&](Value* value, Kind kind) {
         builder.CreateStore(value, temp(eval_depth - 1));
-        meta[static_cast<size_t>(eval_depth - 1)].kind = kind;
+        Meta fresh;
+        fresh.kind = kind;
+        meta[static_cast<size_t>(eval_depth - 1)] = fresh;
     };
     auto to_double_value = [&](Value* raw, Kind kind) -> Value* {
         if (kind == Kind::Float) {
@@ -342,6 +421,15 @@ bool Emitter::compile_function(int proto_index, std::string& error) {
             builder.CreateStore(&*argument, local_slots[index]);
         }
         builder.CreateStore(&*argument, argc_slot);
+    }
+    if (proto.name == "main" && proto.params.size() >= 2) {
+        // the entry wrapper hands main VM-style arrays of strings
+        if (slot_meta.size() >= 2) {
+            slot_meta[1].kind = Kind::StringArray;
+        }
+        if (proto.params.size() >= 3 && slot_meta.size() >= 3) {
+            slot_meta[2].kind = Kind::StringArray;
+        }
     }
 
     if (!printf_function) {
@@ -433,6 +521,9 @@ bool Emitter::compile_function(int proto_index, std::string& error) {
                     }
                     push(ConstantInt::get(i64_type, static_cast<long long>(constant.int_value)),
                          Kind::Int);
+                    meta[static_cast<size_t>(eval_depth - 1)].is_constant = true;
+                    meta[static_cast<size_t>(eval_depth - 1)].constant_value =
+                        static_cast<long long>(constant.int_value);
                 } else if (constant.kind_value == ConstantKind::Float) {
                     push(ConstantInt::get(i64_type, bits_of(constant.float_value)), Kind::Float);
                 } else {
@@ -455,8 +546,10 @@ bool Emitter::compile_function(int proto_index, std::string& error) {
             case OpCode::GetLocal: {
                 if (inst.operand != 0) return fail("closures are not supported");
                 if (inst.operand2 < 0 || inst.operand2 >= locals_count) return fail("bad local slot");
+                Meta stored = slot_meta[static_cast<size_t>(inst.operand2)];
                 push(builder.CreateLoad(i64_type, local_slots[static_cast<size_t>(inst.operand2)]),
-                     slot_meta[static_cast<size_t>(inst.operand2)].kind);
+                     stored.kind);
+                meta[static_cast<size_t>(eval_depth - 1)].unsigned_value = stored.unsigned_value;
                 break;
             }
             case OpCode::SetLocal: {
@@ -465,11 +558,16 @@ bool Emitter::compile_function(int proto_index, std::string& error) {
                 builder.CreateStore(load(eval_depth - 1),
                                     local_slots[static_cast<size_t>(inst.operand2)]);
                 Kind incoming = meta[static_cast<size_t>(eval_depth - 1)].kind;
+                bool incoming_unsigned = meta[static_cast<size_t>(eval_depth - 1)].unsigned_value;
                 Meta& stored = slot_meta[static_cast<size_t>(inst.operand2)];
                 if (stored.kind == Kind::Int) {
                     stored.kind = incoming;
+                    stored.unsigned_value = incoming_unsigned;
                 } else if (stored.kind != incoming) {
                     stored.kind = Kind::Int;
+                    stored.unsigned_value = false;
+                } else if (stored.unsigned_value != incoming_unsigned) {
+                    stored.unsigned_value = false;
                 }
                 break;
             }
@@ -479,7 +577,7 @@ bool Emitter::compile_function(int proto_index, std::string& error) {
                     name == "__writeln" || name == "__write" || name == "__new_array" ||
                     name == "__alloc" || name == "__free" || name == "__cstr" ||
                     name == "__os" || name == "__pow" || name == "__sin" || name == "__cos" ||
-                    name == "__log" || name == "__exp" || name == "__tan" ||
+                    name == "__log" || name == "__exp" || name == "__tan" || name == "syscall" ||
                     name == "std.io.println" || name == "std.io.print") {
                     function_names[static_cast<size_t>(eval_depth)] = name;
                     meta[static_cast<size_t>(eval_depth)].kind = Kind::Int;
@@ -600,7 +698,15 @@ bool Emitter::compile_function(int proto_index, std::string& error) {
                 Value* a = load(eval_depth);
                 Value* b = load(eval_depth + 1);
                 Value* condition = nullptr;
-                if (left == Kind::String && right == Kind::String) {
+                if ((left == Kind::Null || right == Kind::Null) &&
+                    (inst.op == OpCode::Eq || inst.op == OpCode::Ne)) {
+                    // null only equals null, even though it is stored as 0
+                    bool equal = left == Kind::Null && right == Kind::Null;
+                    if (inst.op == OpCode::Ne) {
+                        equal = !equal;
+                    }
+                    condition = ConstantInt::get(builder.getInt1Ty(), equal ? 1 : 0);
+                } else if (left == Kind::String && right == Kind::String) {
                     Value* compared = builder.CreateCall(strcmp_function, {
                         builder.CreateIntToPtr(a, PointerType::get(context, 0)),
                         builder.CreateIntToPtr(b, PointerType::get(context, 0))});
@@ -708,8 +814,13 @@ bool Emitter::compile_function(int proto_index, std::string& error) {
                                 builder.CreateICmpNE(raw, ConstantInt::get(i64_type, 0)),
                                 builder.CreateGlobalString("true"),
                                 builder.CreateGlobalString("false")));
+                        } else if (argument == Kind::Null) {
+                            format = "%s" + suffix;
+                            call_args.push_back(builder.CreateGlobalString("null"));
                         } else {
-                            format = "%lld" + suffix;
+                            bool unsigned_value =
+                                meta[static_cast<size_t>(callee_index + 1 + index)].unsigned_value;
+                            format = (unsigned_value ? "%llu" : "%lld") + suffix;
                             call_args.push_back(raw);
                         }
                         call_args.insert(call_args.begin(), builder.CreateGlobalString(format));
@@ -836,6 +947,160 @@ bool Emitter::compile_function(int proto_index, std::string& error) {
                     eval_depth = callee_index + 1;
                     break;
                 }
+                if (name == "syscall") {
+                    if (arg_count < 1) {
+                        return fail("syscall needs a number");
+                    }
+                    Meta& number_meta = meta[static_cast<size_t>(callee_index + 1)];
+                    if (!number_meta.is_constant) {
+                        return fail("the syscall number must be a constant in the native backend");
+                    }
+                    long long number = number_meta.constant_value;
+                    int supplied = arg_count - 1;
+                    Type* i32_type = Type::getInt32Ty(context);
+                    Type* pointer_type = PointerType::get(context, 0);
+                    auto argument = [&](int index) -> Value* {
+                        return index < supplied
+                            ? static_cast<Value*>(load(callee_index + 2 + index))
+                            : static_cast<Value*>(ConstantInt::get(i64_type, 0));
+                    };
+                    auto to_pointer = [&](Value* value) {
+                        return builder.CreateIntToPtr(value, pointer_type);
+                    };
+                    auto to_i32 = [&](Value* value) {
+                        return builder.CreateTrunc(value, i32_type);
+                    };
+                    auto declare = [&](const std::string& symbol, Type* result,
+                                       std::vector<Type*> params) -> Function* {
+                        Function* existing = module->getFunction(symbol);
+                        if (existing) {
+                            return existing;
+                        }
+                        return Function::Create(FunctionType::get(result, params, false),
+                                                Function::ExternalLinkage, symbol, module.get());
+                    };
+                    Function* callee = nullptr;
+                    Value* call_result = nullptr;
+                    Kind result_kind = Kind::Int;
+#ifdef _WIN32
+                    switch (number) {
+                        case 0:
+                        case 1: {
+                            const char* symbol = number == 0 ? "_read" : "_write";
+                            callee = declare(symbol, i32_type, {i32_type, pointer_type, i32_type});
+                            call_result = builder.CreateCall(
+                                callee, {to_i32(argument(0)), to_pointer(argument(1)),
+                                         to_i32(argument(2))});
+                            break;
+                        }
+                        case 2: {
+                            callee = declare("_open", i32_type, {pointer_type, i32_type, i32_type});
+                            Value* flags = supplied >= 2 ? argument(1) : ConstantInt::get(i64_type, 0);
+                            Value* mode = supplied >= 3 ? argument(2) : ConstantInt::get(i64_type, 420);
+                            call_result = builder.CreateCall(
+                                callee, {to_pointer(argument(0)), to_i32(flags), to_i32(mode)});
+                            break;
+                        }
+                        case 3:
+                            callee = declare("_close", i32_type, {i32_type});
+                            call_result = builder.CreateCall(callee, {to_i32(argument(0))});
+                            break;
+                        case 4:
+                            callee = declare("_lseeki64", i64_type, {i32_type, i64_type, i32_type});
+                            call_result = builder.CreateCall(
+                                callee, {to_i32(argument(0)), argument(1), to_i32(argument(2))});
+                            break;
+                        case 5:
+                            callee = declare("_unlink", i32_type, {pointer_type});
+                            call_result = builder.CreateCall(callee, {to_pointer(argument(0))});
+                            break;
+                        case 6:
+                            callee = declare("_access", i32_type, {pointer_type, i32_type});
+                            call_result = builder.CreateCall(
+                                callee, {to_pointer(argument(0)), to_i32(argument(1))});
+                            break;
+                        case 7:
+                            callee = declare("_getcwd", pointer_type, {pointer_type, i32_type});
+                            call_result = builder.CreateCall(
+                                callee, {to_pointer(argument(0)), to_i32(argument(1))});
+                            break;
+                        case 8:
+                            callee = declare("exit", Type::getVoidTy(context), {i32_type});
+                            builder.CreateCall(callee, {to_i32(argument(0))});
+                            call_result = ConstantInt::get(i64_type, 0);
+                            result_kind = Kind::Null;
+                            break;
+                        default:
+                            return fail("unknown syscall number " + std::to_string(number));
+                    }
+#else
+                    switch (number) {
+                        case 0:
+                        case 1: {
+                            const char* symbol = number == 0 ? "read" : "write";
+                            callee = declare(symbol, i64_type, {i32_type, pointer_type, i64_type});
+                            call_result = builder.CreateCall(
+                                callee, {to_i32(argument(0)), to_pointer(argument(1)),
+                                         argument(2)});
+                            break;
+                        }
+                        case 2: {
+                            callee = declare("open", i32_type, {pointer_type, i32_type, i32_type});
+                            Value* flags = supplied >= 2 ? argument(1) : ConstantInt::get(i64_type, 0);
+                            Value* mode = supplied >= 3 ? argument(2) : ConstantInt::get(i64_type, 420);
+                            call_result = builder.CreateCall(
+                                callee, {to_pointer(argument(0)), to_i32(flags), to_i32(mode)});
+                            break;
+                        }
+                        case 3:
+                            callee = declare("close", i32_type, {i32_type});
+                            call_result = builder.CreateCall(callee, {to_i32(argument(0))});
+                            break;
+                        case 4:
+                            callee = declare("lseek", i64_type, {i32_type, i64_type, i32_type});
+                            call_result = builder.CreateCall(
+                                callee, {to_i32(argument(0)), argument(1), to_i32(argument(2))});
+                            break;
+                        case 5:
+                            callee = declare("unlink", i32_type, {pointer_type});
+                            call_result = builder.CreateCall(callee, {to_pointer(argument(0))});
+                            break;
+                        case 6:
+                            callee = declare("access", i32_type, {pointer_type, i32_type});
+                            call_result = builder.CreateCall(
+                                callee, {to_pointer(argument(0)), to_i32(argument(1))});
+                            break;
+                        case 7:
+                            callee = declare("getcwd", pointer_type, {pointer_type, i64_type});
+                            call_result = builder.CreateCall(
+                                callee, {to_pointer(argument(0)), argument(1)});
+                            break;
+                        case 8:
+                            callee = declare("exit", Type::getVoidTy(context), {i32_type});
+                            builder.CreateCall(callee, {to_i32(argument(0))});
+                            call_result = ConstantInt::get(i64_type, 0);
+                            result_kind = Kind::Null;
+                            break;
+                        default:
+                            return fail("unknown syscall number " + std::to_string(number));
+                    }
+#endif
+                    if (!callee) {
+                        return fail("cannot declare the syscall target");
+                    }
+                    Type* callee_result = callee->getReturnType();
+                    if (callee_result->isPointerTy()) {
+                        call_result = builder.CreatePtrToInt(call_result, i64_type);
+                    } else if (callee_result->isIntegerTy() && !callee_result->isIntegerTy(64)) {
+                        call_result = builder.CreateSExt(call_result, i64_type);
+                    }
+                    builder.CreateStore(call_result, temp(callee_index));
+                    Meta result_meta;
+                    result_meta.kind = result_kind;
+                    meta[static_cast<size_t>(callee_index)] = result_meta;
+                    eval_depth = callee_index + 1;
+                    break;
+                }
                 auto external = extern_signatures.find(name);
                 if (external != extern_signatures.end()) {
                     Function* declared = declare_extern(name);
@@ -910,6 +1175,13 @@ bool Emitter::compile_function(int proto_index, std::string& error) {
                 }
                 std::vector<Value*> call_args;
                 size_t parameter_count = program_chunk->functions[static_cast<size_t>(target->second)]->params.size();
+                for (size_t index = 0; index < parameter_count && index < static_cast<size_t>(arg_count); index++) {
+                    // parameters carry no static kind into the callee, so a
+                    // float would be treated as an integer there
+                    if (meta[static_cast<size_t>(callee_index + 1 + static_cast<int>(index))].kind == Kind::Float) {
+                        return fail("float arguments to user functions are not supported");
+                    }
+                }
                 for (size_t index = 0; index < parameter_count; index++) {
                     call_args.push_back(index < static_cast<size_t>(arg_count)
                         ? static_cast<Value*>(load(callee_index + 1 + static_cast<int>(index)))
@@ -981,7 +1253,12 @@ bool Emitter::compile_function(int proto_index, std::string& error) {
                 result->addIncoming(element, inside);
                 result->addIncoming(ConstantInt::get(i64_type, 0), outside);
                 builder.CreateStore(result, temp(eval_depth));
-                meta[static_cast<size_t>(eval_depth)] = Meta{};
+                Meta result_meta;
+                Kind container_kind = meta[static_cast<size_t>(eval_depth)].kind;
+                if (container_kind == Kind::String || container_kind == Kind::StringArray) {
+                    result_meta.kind = Kind::String;
+                }
+                meta[static_cast<size_t>(eval_depth)] = result_meta;
                 eval_depth++;
                 break;
             }
@@ -1065,6 +1342,7 @@ bool Emitter::compile_function(int proto_index, std::string& error) {
                     raw = builder.CreateNeg(bit);
                 } else if (base == "u1") {
                     raw = builder.CreateAnd(raw, ConstantInt::get(i64_type, 1));
+                    meta[static_cast<size_t>(eval_depth - 1)].unsigned_value = true;
                 } else if (base.size() > 1 && (base[0] == 'i' || base[0] == 'u') &&
                            std::isdigit(static_cast<unsigned char>(base[1]))) {
                     int bits = 64;
@@ -1081,6 +1359,7 @@ bool Emitter::compile_function(int proto_index, std::string& error) {
                                            : builder.CreateZExt(truncated, i64_type);
                     }
                     meta[static_cast<size_t>(eval_depth - 1)].kind = Kind::Int;
+                    meta[static_cast<size_t>(eval_depth - 1)].unsigned_value = !signed_value;
                 }
                 builder.CreateStore(raw, temp(eval_depth - 1));
                 break;
@@ -1138,3 +1417,4 @@ bool emit_llvm_object(const Chunk& program, const std::string& path, std::string
 }
 
 #endif
+

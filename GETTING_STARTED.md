@@ -51,18 +51,17 @@ jaco hello.ja                    # run on the bytecode VM
 jaco hello.ja -O3                # same, with IR constant folding
 jaco hello.ja -o hello.jbc        # save bytecode
 jaco runbc hello.jbc             # run saved bytecode
-jaco hello.ja -o hello.exe -O2    # native exe (asm subset backend + clang)
-jaco hello.ja --emit-asm         # just emit build/hello.asm
+jaco hello.ja -o hello.exe -O2    # native exe (LLVM backend + clang)
 jaco disasm hello.ja             # inspect bytecode
 jaco check hello.ja              # compile only
 ```
 
-The native executable path uses the assembly backend, which supports a
-numeric subset of the language (integers, control flow, direct calls, printing,
-arrays, externs). Programs that use classes, closures or the full stdlib run on
-the VM path (`jaco hello.ja`); hosts that want to run bytecode themselves can
-link the `jaco_runtime` library (`include/jaco/Embed.hpp`). The backend rejects
-unsupported constructs at compile time instead of miscompiling them.
+The native executable path uses the LLVM backend, which supports a numeric
+subset of the language (integers, control flow, direct calls, printing,
+arrays, externs). Programs that use classes, closures or the full stdlib run
+on the VM path (`jaco hello.ja`); hosts that want to run bytecode themselves
+can link the `jaco_runtime` library (`include/jaco/Embed.hpp`). The backend
+rejects unsupported constructs at compile time instead of miscompiling them.
 
 ## 4. Variables and types
 
