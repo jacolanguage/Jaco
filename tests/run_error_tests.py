@@ -69,15 +69,25 @@ def main():
                 continue
             expected = expected_path.read_text(encoding="utf-8")
             only_on = None
-            if expected.startswith("@platform "):
-                first, _, rest = expected.partition("\n")
-                only_on = first.split(None, 1)[1].strip()
-                expected = rest
+            extra_args = []
+            # leading directives: @platform <name>, @args <flags>
+            while True:
+                if expected.startswith("@platform "):
+                    first, _, rest = expected.partition("\n")
+                    only_on = first.split(None, 1)[1].strip()
+                    expected = rest
+                elif expected.startswith("@args "):
+                    first, _, rest = expected.partition("\n")
+                    extra_args = first.split(None, 1)[1].split()
+                    expected = rest
+                else:
+                    break
             if only_on and only_on != platform_name():
                 skipped += 1
                 continue
             relative = case.relative_to(ROOT).as_posix()
-            result = subprocess.run([jaco, "run", relative], cwd=ROOT, capture_output=True, text=True)
+            result = subprocess.run([jaco, "run", relative] + extra_args, cwd=ROOT,
+                                    capture_output=True, text=True)
             actual = normalize(result.stderr)
             if actual != normalize(expected):
                 print(f"FAIL {case.name}: stderr mismatch (exit {result.returncode})")

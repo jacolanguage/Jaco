@@ -43,7 +43,7 @@ void print_usage() {
         "  jaco init [directory]             create Project.japroj + src/Main.ja\n"
         "  jaco version\n"
         "\n"
-        "flags: -o <path>  -O0..-O3  --backend vm|llvm  --emit-bytecode  --run\n";
+        "flags: -o <path>  -O0..-O3  --backend vm|llvm  --emit-bytecode  --run  --json\n";
 }
 
 std::vector<std::string> tail(const std::vector<std::string>& args, size_t start) {
@@ -453,6 +453,19 @@ int run_cli_unchecked(int argument_count, char** argument_values) {
     std::vector<std::string> args;
     for (int index = 1; index < argument_count; index++) {
         args.push_back(argument_values[index]);
+    }
+    // --json switches diagnostics to one JSON object per line; it is a tool
+    // flag, not a program argument, so it is removed before the first "--".
+    for (size_t index = 0; index < args.size();) {
+        if (args[index] == "--") {
+            break;
+        }
+        if (args[index] == "--json") {
+            set_json_diagnostics(true);
+            args.erase(args.begin() + static_cast<std::ptrdiff_t>(index));
+            continue;
+        }
+        index++;
     }
     if (argument_count > 0 && argument_values[0]) {
         executable_directory = directory_of(argument_values[0]);

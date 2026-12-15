@@ -109,6 +109,10 @@ auto inferred = 5
 | `jaco init [directory]` | create `Project.japroj` and `src/Main.ja` |
 | `jaco version` | print the version |
 
+Any command accepts `--json` (before a `--`): diagnostics become one JSON
+object per line on stderr, e.g.
+`{"severity":"error","message":"undefined name 'x'","file":"app.ja","line":3}`.
+
 ## Project files
 
 `Project.japroj` is a small JSON manifest, similar in spirit to Haxe's project

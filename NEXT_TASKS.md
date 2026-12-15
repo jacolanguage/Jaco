@@ -511,3 +511,9 @@ after `import std/io`), with `std` searched last so nothing existing changes.
   built-in. It is a warning rather than an error because unknown members are
   documented lenient (`null`) behavior; the warning catches typos without
   breaking dynamic programs.
+- `--json` diagnostics: a tool flag stripped from the command line before the
+  first `--` (so program arguments after `--` are never touched). It switches
+  the shared reporter to one JSON object per line on stderr
+  (`severity`, `message`, `file`, `line`), for errors and warnings alike.
+  The error-test runner reads leading `@args` / `@platform` directives from an
+  `.expected` file, so the JSON case is tested with `@args --json`.

@@ -13,6 +13,7 @@
 
 #include "jaco/Ast.hpp"
 #include "jaco/Common.hpp"
+#include "jaco/Json.hpp"
 #include "jaco/Lexer.hpp"
 #include "jaco/Parser.hpp"
 #include "jaco/Value.hpp"
@@ -22,6 +23,7 @@ namespace Jaco {
 namespace {
 
 bool ColorsEnabled = false;
+bool JsonDiagnostics = false;
 
 const char* ansi_code(const std::string& style) {
     if (style == "red") return "31";
@@ -139,6 +141,14 @@ bool console_colors_enabled() {
     return ColorsEnabled;
 }
 
+void set_json_diagnostics(bool enabled) {
+    JsonDiagnostics = enabled;
+}
+
+bool json_diagnostics_enabled() {
+    return JsonDiagnostics;
+}
+
 std::string styled(const std::string& style, const std::string& text) {
     if (!ColorsEnabled) {
         return text;
@@ -162,6 +172,12 @@ void report_diagnostic(const std::string& source_path, const std::string& messag
                 display = trim(message.substr(digits + 1));
             }
         }
+    }
+    if (JsonDiagnostics) {
+        std::cerr << "{\"severity\":\"" << label << "\",\"message\":\"" << json_escape(display)
+                  << "\",\"file\":\"" << json_escape(source_path) << "\",\"line\":" << line_number
+                  << "}\n";
+        return;
     }
     std::cerr << styled(label_style, label) << styled("bold", ": ") << display << "\n";
     if (!source_path.empty()) {

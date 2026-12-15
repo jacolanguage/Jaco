@@ -6,6 +6,8 @@ namespace Jaco {
 
 void enable_console_colors();
 bool console_colors_enabled();
+void set_json_diagnostics(bool enabled);
+bool json_diagnostics_enabled();
 std::string styled(const std::string& style, const std::string& text);
 
 void report_error(const std::string& source_path, const std::string& message);

@@ -1,0 +1,2 @@
+@args --json
+{"severity":"error","message":"undefined name 'missing'","file":"tests/errors/json_output.ja","line":2}
