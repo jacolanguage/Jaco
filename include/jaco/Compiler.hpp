@@ -55,6 +55,7 @@ private:
     std::string class_context;
     std::vector<std::string> using_namespaces;
     std::map<std::string, TypeRef> global_types;
+    std::map<std::string, TypeRef> function_return_types;
     std::map<std::string, TypeRef> class_fields;
     std::map<std::string, std::vector<std::string>> class_field_order;
     std::map<std::string, std::string> class_qualified;

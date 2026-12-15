@@ -218,6 +218,9 @@ void Compiler::collect_globals(const std::vector<NodePtr>& items, const std::str
             case NodeKind::ClassDecl:
             case NodeKind::GlobalVar:
                 global_names.insert(prefix + item->name);
+                if (item->kind == NodeKind::FnDecl) {
+                    function_return_types[prefix + item->name] = item->type;
+                }
                 if (item->kind == NodeKind::StructDecl || item->kind == NodeKind::ClassDecl) {
                     type_names.insert(item->name);
                     class_qualified[item->name] = prefix + item->name;
@@ -525,6 +528,28 @@ std::optional<TypeRef> Compiler::expression_type(const NodePtr& expression) {
         case NodeKind::ObjectLit:
         case NodeKind::Cast:
             return expression->type;
+        case NodeKind::Call: {
+            if (expression->children.empty() ||
+                expression->children[0]->kind != NodeKind::Ident) {
+                return std::nullopt;
+            }
+            const std::string& callee = expression->children[0]->name;
+            ResolvedName resolved = resolve_name(callee);
+            if (resolved.kind_value != ResolvedKind::Global) {
+                return std::nullopt;
+            }
+            // a constructor call has the class type of its result
+            if (is_known_class(resolved.global_name)) {
+                TypeRef type;
+                type.name = resolved.global_name;
+                return type;
+            }
+            auto returned = function_return_types.find(resolved.global_name);
+            if (returned != function_return_types.end()) {
+                return returned->second;
+            }
+            return std::nullopt;
+        }
         case NodeKind::Index: {
             std::optional<TypeRef> container = expression_type(expression->children[0]);
             if (!container) {
@@ -1019,6 +1044,13 @@ void Compiler::compile_statement(const NodePtr& statement) {
             current().slot_types[slot] = statement->type;
             if (!statement->children.empty()) {
                 compile_expression(statement->children[0]);
+                if (statement->type.name == "auto") {
+                    // auto takes the type of the initializer when it is known
+                    std::optional<TypeRef> inferred = expression_type(statement->children[0]);
+                    if (inferred) {
+                        current().slot_types[slot] = *inferred;
+                    }
+                }
             } else {
                 emit(OpCode::Null);
             }

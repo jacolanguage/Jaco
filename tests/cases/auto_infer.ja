@@ -1,0 +1,24 @@
+class Counter {
+    i64 value;
+    fn bump() -> i64 { this->value = this->value + 1; return this->value }
+}
+
+fn double(i64 x) -> i64 { return x * 2 }
+
+fn main() -> i32 {
+    auto number = 5
+    auto ratio = 1.5
+    auto text = "hi"
+    auto counter = Counter()
+    counter.value = 3
+    __writeln(counter.bump())
+    auto scaled = double(4)
+    __writeln(scaled)
+    __writeln(number + scaled)
+    __writeln(ratio)
+    __writeln(text)
+    auto narrow = (i8)100
+    narrow = 200
+    __writeln(narrow)
+    return 0
+}

@@ -111,11 +111,11 @@ these before polishing features:
    users. Never let a backend silently miscompile - rejection is always
    acceptable, divergence is not.
 2. **A sound type story.** "Statically shaped, dynamically typed" only works
-   if it is principled: annotations are enforced at destinations today, but
-   nothing checks field/method existence, return types or visibility. Finish
-   the static checker (inference, generics, const-correctness, visibility) so
-   the annotations mean something, and keep the lenient runtime semantics for
-   the dynamic cases.
+   if it is principled: annotations are enforced at destinations, member
+   access is checked for known types (visibility, constness, existence) and
+   `auto` now infers from its initializer. Still open: generics checking and
+   deeper inference (members, indexing), and keeping the lenient runtime
+   semantics for the dynamic cases.
 3. **Diagnostics you can act on.** One error at a time with a plain message was
    the state; now warnings (unused variable, unreachable code, unknown member,
    shadowing) are reported, `--json` output exists and a compile reports every
@@ -566,3 +566,13 @@ and an enum table (member values when constant) for the native backend.
   language, so reusing `i` in a later loop warns - that is a true positive,
   and making `for` init its own scope would change where the variable is
   visible, so it is left alone.
+- `auto` inference: a `LetStmt` declared `auto` takes the type of its
+  initializer when `expression_type` knows it - literals through their
+  declared type, casts and object literals from the node, and calls: a
+  constructor call gets the class type and a function call gets its declared
+  return type (`function_return_types`, collected with the globals). The
+  initializer itself is still cast to the declared type (a no-op for auto), so
+  the emitted code for the declaration does not change; later assignments use
+  the inferred type, which is how `auto narrow = (i8)100; narrow = 200` now
+  wraps to -56 as documented. Unknown initializers leave the variable
+  dynamically typed.

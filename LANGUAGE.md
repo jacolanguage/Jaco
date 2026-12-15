@@ -105,9 +105,11 @@ string name = "jaco"
 i64[] values = [1, 2, 3]
 ```
 
-`auto` infers from the initializer. `const` marks a value constant by
-convention. The older `let name: Type = value` form is still accepted for
-compatibility, but the C-style form is the language's style.
+`auto` infers from the initializer when its type is known - literals, casts,
+object literals, constructor calls and calls to functions with a declared
+return type - and otherwise stays dynamically typed. `const` marks a value
+constant by convention. The older `let name: Type = value` form is still
+accepted for compatibility, but the C-style form is the language's style.
 
 Primitive types:
 
