@@ -1,0 +1,12 @@
+namespace std {
+namespace time {
+    // Wall-clock time. The VM provides __time_ms (milliseconds since the Unix
+    // epoch) and __sleep_ms; both are host calls, so the native backend
+    // rejects programs that use them.
+
+    fn millis() -> i64 { return __time_ms() }
+    fn seconds() -> i64 { return __time_ms() / 1000 }
+    fn sleep(i64 milliseconds) -> void { __sleep_ms(milliseconds) }
+    fn elapsed(i64 start_millis) -> i64 { return millis() - start_millis }
+}
+}

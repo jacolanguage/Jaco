@@ -158,7 +158,6 @@ The rest of the polish list:
   shadowing, unreachable code), `--json` diagnostics.
 - Tooling: `jaco fmt` formatter, deeper LSP, package manager, docs site,
   playground.
-- More stdlib: time module (map, set, json and testing exist now).
 - Cross-platform native backends: x86-64 SysV (Linux/macOS), ARM64.
 - Self-hosting experiments: write a non-trivial tool in Jaco (JSON parser,
   calculator, static site generator) and fix the pain points it reveals.
@@ -553,6 +552,12 @@ and an enum table (member values when constant) for the native backend.
   throw a runtime error with the message on failure - a test program stops at
   the first failure with a trace. Both are covered by the `set.ja` golden
   case.
+- `std/time.ja` wraps two new native-core primitives: `__time_ms` (system
+  clock, milliseconds since the Unix epoch) and `__sleep_ms` (thread sleep),
+  exposed as `time::millis`, `seconds`, `sleep` and `elapsed`. The native
+  backend does not lower them and rejects such programs. Its golden case only
+  asserts tolerant properties (the epoch is past 2020, a 20ms sleep spends
+  at least 15ms) so it cannot flake.
 - Multi-error reporting: `Compiler::compile` catches a `CompileError` per
   top-level item, restores the module state (function stack and its scopes,
   namespace/using stacks, class context, mutable fields) and keeps going, up

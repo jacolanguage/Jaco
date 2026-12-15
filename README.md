@@ -146,6 +146,7 @@ core (`__write`, `__input`, `__read_file`, `__os`, `__pow`, ... installed by the
 | `std/set` | `Set` class: `add`, `remove`, `has`, `clear`, `length`, `is_empty`, `all_items` |
 | `std/testing` | `testing::assert`, `assert_equal`, `assert_not_equal` (a failure throws with a message) |
 | `std/json` | `json::parse`, `json::stringify`, `json::pretty` (objects are `Map`, arrays `any[]`) |
+| `std/time` | `time::millis`, `time::seconds`, `time::sleep`, `time::elapsed` |
 | `std/fs` | `fs::read_file`, `fs::write_file`, `fs::exists` |
 | `std/os` | `os::name`, `os::is_windows`, `os::is_linux`, `os::is_macos` |
 

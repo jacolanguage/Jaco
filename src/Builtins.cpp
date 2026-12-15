@@ -1,5 +1,6 @@
 #include "jaco/Builtins.hpp"
 
+#include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
@@ -8,6 +9,7 @@
 #include <fstream>
 #include <iostream>
 #include <sstream>
+#include <thread>
 
 #ifdef _WIN32
 #include <direct.h>
@@ -78,6 +80,18 @@ void install_standard_library(Vm& machine) {
     });
     add("__type", [](Vm&, std::vector<Value>& args) {
         return string_value(kind_name(args.empty() ? ValueKind::Null : args[0].kind));
+    });
+    add("__time_ms", [](Vm&, std::vector<Value>&) {
+        auto since_epoch = std::chrono::system_clock::now().time_since_epoch();
+        auto millis = std::chrono::duration_cast<std::chrono::milliseconds>(since_epoch).count();
+        return int_number(static_cast<__int128>(millis));
+    });
+    add("__sleep_ms", [](Vm&, std::vector<Value>& args) {
+        long long millis = arg_int(args, 0);
+        if (millis > 0) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(millis));
+        }
+        return null_value();
     });
     add("syscall", [](Vm&, std::vector<Value>& args) -> Value {
         long long number = arg_int(args, 0);

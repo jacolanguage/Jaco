@@ -1,0 +1,12 @@
+import std/time
+
+fn main() -> i32 {
+    i64 now = std::time::seconds()
+    __writeln(now > 1600000000)
+    i64 start = std::time::millis()
+    std::time::sleep(20)
+    i64 spent = std::time::elapsed(start)
+    __writeln(spent >= 15)
+    __writeln(std::time::millis() >= start)
+    return 0
+}
