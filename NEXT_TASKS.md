@@ -469,7 +469,8 @@ and an enum table (member values when constant) for the native backend.
   read for object layouts instead of reverse-engineering `MakeClass`.
 - Docs examples are a test: `tests/docs_test.py` extracts every fenced `ja`
   block from `LANGUAGE.md`, `GETTING_STARTED.md` and `README.md`, runs it on
-  the VM and requires exit code 0. A block that is only a sketch is tagged
+  the VM and requires exit code 0; it also runs every `examples/*.ja` except
+  the windowed raylib demo. A block that is only a sketch is tagged
   `ja fragment` and skipped. The examples were rewritten where they did not
   run (undefined names, `...` placeholders, a struct method, wrong stdlib
   names), so the docs now show code a user can actually paste.

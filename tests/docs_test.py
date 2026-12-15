@@ -3,7 +3,8 @@
 Every fenced ```ja block in the checked markdown files is compiled and run
 with the VM and must exit successfully. A block tagged ```ja fragment is
 illustrative only (a syntax sketch, a fragment that needs context, or code
-that is meant to fail) and is skipped.
+that is meant to fail) and is skipped. Every examples/*.ja program is run the
+same way, except the ones that open a window.
 
     python tests/docs_test.py [jaco executable]
 """
@@ -15,6 +16,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 BUILD = ROOT / "build" / "docs"
 DOCUMENTS = ["LANGUAGE.md", "GETTING_STARTED.md", "README.md"]
+# these need a window or user input
+EXAMPLE_SKIPS = {"raylib_demo.ja"}
 TIMEOUT = 30
 
 
@@ -92,6 +95,23 @@ def main():
                 print(code)
                 print(normalize(result.stdout + result.stderr))
                 failures += 1
+    for path in sorted((ROOT / "examples").glob("*.ja")):
+        if path.name in EXAMPLE_SKIPS:
+            skipped += 1
+            continue
+        relative = path.relative_to(ROOT).as_posix()
+        try:
+            result = subprocess.run([jaco, "run", relative], cwd=ROOT,
+                                    capture_output=True, text=True, timeout=TIMEOUT)
+        except subprocess.TimeoutExpired:
+            print(f"FAIL {relative}: the example timed out")
+            failures += 1
+            continue
+        checked += 1
+        if result.returncode != 0:
+            print(f"FAIL {relative}: exit {result.returncode}")
+            print(normalize(result.stdout + result.stderr))
+            failures += 1
     print(f"\n{checked} example(s) run, {skipped} fragment(s) skipped, {failures} failure(s)")
     return 1 if failures else 0
 
