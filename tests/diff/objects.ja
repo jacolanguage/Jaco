@@ -39,8 +39,8 @@ fn main() -> i32 {
     Dog dog = Dog("Rex")
     __writeln(dog.speak())
     __writeln(dog.parent())
-    Counter first = Counter()
-    Counter second = Counter()
+    Counter()
+    Counter()
     __writeln(Counter::total())
     return 0
 }

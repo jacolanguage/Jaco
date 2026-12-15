@@ -1959,13 +1959,18 @@ void Compiler::compile_class(const NodePtr& Node, bool is_struct) {
     emit(OpCode::MakeClass, string_constant(qualified));
     emit(OpCode::DefineGlobal, string_constant(qualified));
 
+    ClassInfo class_info;
+    class_info.name = qualified;
+    class_info.is_struct = is_struct;
     if (!Node->text.empty()) {
-        emit(OpCode::GetGlobal, string_constant(qualified));
-        std::string parent = Node->text;
-        if (global_names.count(qualified_name(parent))) {
-            parent = qualified_name(parent);
+        class_info.parent = Node->text;
+        if (global_names.count(qualified_name(class_info.parent))) {
+            class_info.parent = qualified_name(class_info.parent);
         }
-        emit(OpCode::GetGlobal, string_constant(parent));
+    }
+    if (!class_info.parent.empty()) {
+        emit(OpCode::GetGlobal, string_constant(qualified));
+        emit(OpCode::GetGlobal, string_constant(class_info.parent));
         emit(OpCode::Inherit);
         emit(OpCode::Pop);
     }
@@ -2000,6 +2005,12 @@ void Compiler::compile_class(const NodePtr& Node, bool is_struct) {
             emit(OpCode::ClassField, string_constant(member->name));
         }
     }
+    for (const NodePtr& member : Node->children) {
+        if (member->kind == NodeKind::Field && member->text != "static") {
+            class_info.fields.push_back(member->name);
+        }
+    }
+    output.classes.push_back(class_info);
 
     std::vector<std::string> field_names;
     for (const NodePtr& member : Node->children) {
@@ -2176,20 +2187,35 @@ void Compiler::emit_extern_binding(const NodePtr& fn) {
 void Compiler::compile_enum(const NodePtr& Node) {
     std::string qualified = qualified_name(Node->name);
     __int128 next_value = 0;
+    bool next_known = true;
+    EnumInfo enum_info;
+    enum_info.name = qualified;
     for (const NodePtr& member : Node->children) {
+        EnumMemberInfo entry;
+        entry.name = member->name;
         if (!member->children.empty()) {
             compile_expression(member->children[0]);
             if (member->children[0]->kind == NodeKind::IntLit) {
                 next_value = member->children[0]->int_value + 1;
+                next_known = true;
+                entry.has_value = true;
+                entry.value = member->children[0]->int_value;
             } else {
                 next_value++;
+                next_known = false;
             }
         } else {
             emit(OpCode::Constant, int_constant(next_value));
+            if (next_known) {
+                entry.has_value = true;
+                entry.value = next_value;
+            }
             next_value++;
         }
+        enum_info.members.push_back(entry);
         emit(OpCode::DefineGlobal, string_constant(qualified + "." + member->name));
     }
+    output.enums.push_back(enum_info);
 }
 
 int Compiler::compile_function(const NodePtr& fn, bool is_method, bool is_constructor) {

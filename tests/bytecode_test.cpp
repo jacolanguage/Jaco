@@ -102,12 +102,34 @@ int main() {
     function->code = {push, local};
     chunk.functions.push_back(function);
 
+    ClassInfo shape;
+    shape.name = "Geometry.Shape";
+    shape.parent = "Geometry.Base";
+    shape.fields = {"width", "height"};
+    shape.is_struct = true;
+    chunk.classes.push_back(shape);
+
+    EnumInfo color;
+    color.name = "Color";
+    EnumMemberInfo red;
+    red.name = "Red";
+    red.has_value = true;
+    red.value = 0;
+    EnumMemberInfo blue;
+    blue.name = "Blue";
+    blue.has_value = true;
+    blue.value = wide_value;
+    EnumMemberInfo dynamic;
+    dynamic.name = "Dynamic";
+    color.members = {red, blue, dynamic};
+    chunk.enums.push_back(color);
+
     std::string bytes = chunk_to_bytes(chunk);
 
     // header: "JACOBC" plus the little-endian format version
     CHECK(bytes.size() > 8);
     CHECK(bytes.compare(0, 6, "JACOBC") == 0);
-    CHECK(static_cast<unsigned char>(bytes[6]) == 2);
+    CHECK(static_cast<unsigned char>(bytes[6]) == 3);
     CHECK(static_cast<unsigned char>(bytes[7]) == 0);
 
     // 128-bit constants are stored low half first, exactly two's complement
@@ -148,6 +170,31 @@ int main() {
             CHECK(actual.code[index].operand == expected.code[index].operand);
             CHECK(actual.code[index].operand2 == expected.code[index].operand2);
             CHECK(actual.code[index].line == expected.code[index].line);
+        }
+    }
+
+    // class and enum metadata round-trips too
+    CHECK(loaded.classes.size() == 1);
+    if (loaded.classes.size() == 1) {
+        CHECK(loaded.classes[0].name == shape.name);
+        CHECK(loaded.classes[0].parent == shape.parent);
+        CHECK(loaded.classes[0].fields == shape.fields);
+        CHECK(loaded.classes[0].is_struct == shape.is_struct);
+    }
+    CHECK(loaded.enums.size() == 1);
+    if (loaded.enums.size() == 1) {
+        const EnumInfo& actual = loaded.enums[0];
+        CHECK(actual.name == color.name);
+        CHECK(actual.members.size() == 3);
+        if (actual.members.size() == 3) {
+            CHECK(actual.members[0].name == "Red");
+            CHECK(actual.members[0].has_value);
+            CHECK(actual.members[0].value == 0);
+            CHECK(actual.members[1].name == "Blue");
+            CHECK(actual.members[1].has_value);
+            CHECK(actual.members[1].value == wide_value);
+            CHECK(actual.members[2].name == "Dynamic");
+            CHECK(!actual.members[2].has_value);
         }
     }
 

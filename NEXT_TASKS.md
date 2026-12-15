@@ -130,24 +130,20 @@ The rest of the polish list:
   concatenation and 128-bit integers are VM-only (rejected loudly), and
   native arithmetic is 64-bit two's complement while the VM is 128-bit exact.
   The proper fix is to give the native backend the language's object model,
-  in stages:
+  in stages (the class/enum metadata already ships in the `Chunk`):
 
-  1. Class metadata in the `Chunk`: the compiler already knows fields,
-     order and parents (`class_fields`, `class_field_order`,
-     `class_parents`); serialize a class table (and enum member values)
-     through `BytecodeIO` instead of reverse-engineering `MakeClass`.
-  2. Struct/object values: `NewInstance` allocates a layout-sized block,
+  1. Struct/object values: `NewInstance` allocates a layout-sized block,
      `SetField`/`GetField` become GEP + store/load, object literals and
      positional constructors work, and slot metadata records the class name
      (so `.Length` and `.field` are distinguishable). No GC - the native
      subset can leak and say so.
-  3. Struct-by-value extern calls: build LLVM struct types from the layout,
+  2. Struct-by-value extern calls: build LLVM struct types from the layout,
      pack objects into aggregates for arguments and unpack aggregate returns
      into fresh objects; LLVM implements the platform ABI (registers, sret).
-  4. Global initialization: compile the module init function and call it
+  3. Global initialization: compile the module init function and call it
      before `main`, so enum constants (`Color::Red`), library globals and
      global variables exist natively.
-  5. Then methods, closures, variadic functions, string concatenation and
+  4. Then methods, closures, variadic functions, string concatenation and
      128-bit integers for full parity.
 
   Until those stages exist, programs that need the dynamic runtime run on
@@ -193,6 +189,8 @@ collided with a function name). Class-member visibility is enforced: private
 fields, methods and static members are only reachable from inside their own
 class. The standard library is reachable without its prefix (`io::println`
 after `import std/io`), with `std` searched last so nothing existing changes.
+The bytecode now carries a class table (fields in order, parent, struct flag)
+and an enum table (member values when constant) for the native backend.
 
 ## Decision log
 
@@ -462,6 +460,13 @@ after `import std/io`), with `std` searched last so nothing existing changes.
   whenever the layout changes; `tests/bytecode_test.cpp` pins the header,
   the exact 128-bit/float bytes, the full round-trip (memory and file) and
   the version/magic/truncation errors.
+- Bytecode format version 3 adds the class and enum tables: per class its
+  qualified name, parent, `is_struct` and instance fields in declaration
+  order; per enum its members and their values when they are known at
+  compile time (a non-literal member makes the following auto values
+  unknown). The compiler fills them from what it already resolves, and
+  `jaco disasm` prints them. This is the metadata the native backend will
+  read for object layouts instead of reverse-engineering `MakeClass`.
 - Docs examples are a test: `tests/docs_test.py` extracts every fenced `ja`
   block from `LANGUAGE.md`, `GETTING_STARTED.md` and `README.md`, runs it on
   the VM and requires exit code 0. A block that is only a sketch is tagged

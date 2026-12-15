@@ -48,8 +48,32 @@ struct FunctionProto {
     int variadic_index = -1;
 };
 
+// Compile-time class metadata, serialized with the bytecode so a native
+// backend does not have to reverse-engineer the MakeClass/Method/ClassField
+// instructions. Fields are the class's own instance fields in declaration
+// order; inherited ones are reached through parent.
+struct ClassInfo {
+    std::string name;
+    std::string parent;
+    std::vector<std::string> fields;
+    bool is_struct = false;
+};
+
+struct EnumMemberInfo {
+    std::string name;
+    bool has_value = false;
+    __int128 value = 0;
+};
+
+struct EnumInfo {
+    std::string name;
+    std::vector<EnumMemberInfo> members;
+};
+
 struct Chunk {
     std::vector<std::shared_ptr<FunctionProto>> functions;
+    std::vector<ClassInfo> classes;
+    std::vector<EnumInfo> enums;
     int entry = -1;
 };
 

@@ -19,6 +19,10 @@ namespace Jaco {
 //            params: count(i32) + str*, locals: count(i32) + str*,
 //            constants: count(i32) + (kind u8, payload),
 //            code: count(i32) + (op i32, operand i32, operand2 i32, line i32)
+//   classes  count(i32) + (name str, parent str, is_struct u8,
+//                          fields count(i32) + str*)
+//   enums    count(i32) + (name str, members count(i32) +
+//                          (name str, has_value u8, value i128?))
 //
 // str      = i32 byte length + raw bytes
 // constant = kind 0: i128 as two u64 (low, high);
@@ -32,7 +36,7 @@ namespace Jaco {
 namespace {
 
 const char magic[6] = {'J', 'A', 'C', 'O', 'B', 'C'};
-constexpr uint16_t format_version = 2;
+constexpr uint16_t format_version = 3;
 
 // The old unversioned files were "JACOBC01": magic followed by the ASCII "01".
 constexpr uint16_t legacy_version = ('0' | ('1' << 8));
@@ -217,6 +221,28 @@ void write_chunk(std::ostream& stream, const Chunk& program) {
             write_int32(stream, inst.line);
         }
     }
+    write_int32(stream, static_cast<int32_t>(program.classes.size()));
+    for (const ClassInfo& klass : program.classes) {
+        write_string(stream, klass.name);
+        write_string(stream, klass.parent);
+        write_bool(stream, klass.is_struct);
+        write_int32(stream, static_cast<int32_t>(klass.fields.size()));
+        for (const std::string& field : klass.fields) {
+            write_string(stream, field);
+        }
+    }
+    write_int32(stream, static_cast<int32_t>(program.enums.size()));
+    for (const EnumInfo& item : program.enums) {
+        write_string(stream, item.name);
+        write_int32(stream, static_cast<int32_t>(item.members.size()));
+        for (const EnumMemberInfo& member : item.members) {
+            write_string(stream, member.name);
+            write_bool(stream, member.has_value);
+            if (member.has_value) {
+                write_wide(stream, member.value);
+            }
+        }
+    }
 }
 
 Chunk read_chunk(std::istream& stream) {
@@ -277,6 +303,34 @@ Chunk read_chunk(std::istream& stream) {
             function->code.push_back(inst);
         }
         program.functions.push_back(function);
+    }
+    int32_t class_count = read_count(stream, "class");
+    for (int32_t index = 0; index < class_count; index++) {
+        ClassInfo klass;
+        klass.name = read_string(stream);
+        klass.parent = read_string(stream);
+        klass.is_struct = read_bool(stream);
+        int32_t field_count = read_count(stream, "field");
+        for (int32_t field = 0; field < field_count; field++) {
+            klass.fields.push_back(read_string(stream));
+        }
+        program.classes.push_back(klass);
+    }
+    int32_t enum_count = read_count(stream, "enum");
+    for (int32_t index = 0; index < enum_count; index++) {
+        EnumInfo item;
+        item.name = read_string(stream);
+        int32_t member_count = read_count(stream, "enum member");
+        for (int32_t member = 0; member < member_count; member++) {
+            EnumMemberInfo entry;
+            entry.name = read_string(stream);
+            entry.has_value = read_bool(stream);
+            if (entry.has_value) {
+                entry.value = read_wide(stream);
+            }
+            item.members.push_back(entry);
+        }
+        program.enums.push_back(item);
     }
     return program;
 }
@@ -350,6 +404,29 @@ std::string disassemble_chunk(const Chunk& program) {
                 out << " depth=" << inst.operand << " slot=" << inst.operand2;
             } else if (inst.operand != 0) {
                 out << " " << inst.operand;
+            }
+            out << "\n";
+        }
+    }
+    for (const ClassInfo& klass : program.classes) {
+        out << "\nclass " << klass.name;
+        if (!klass.parent.empty()) {
+            out << " : " << klass.parent;
+        }
+        if (klass.is_struct) {
+            out << " (struct)";
+        }
+        out << "\n";
+        for (const std::string& field : klass.fields) {
+            out << "  field " << field << "\n";
+        }
+    }
+    for (const EnumInfo& item : program.enums) {
+        out << "\nenum " << item.name << "\n";
+        for (const EnumMemberInfo& member : item.members) {
+            out << "  " << member.name;
+            if (member.has_value) {
+                out << " = " << wide_to_string(member.value);
             }
             out << "\n";
         }
