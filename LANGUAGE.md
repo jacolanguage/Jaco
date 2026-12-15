@@ -179,6 +179,16 @@ division truncates. Division by zero yields `null` (lenient). Strings
 concatenate with `+`, arrays concatenate with `+`. `a..b` builds a range
 value, used by `for` loops and `match` patterns.
 
+`? :` is the ternary conditional: only the chosen arm is evaluated, and it
+associates to the right (`a ? b : c ? d : e` is `a ? b : (c ? d : e)`).
+
+```ja
+i64 left = 3
+i64 right = 7
+i64 bigger = left > right ? left : right      // 7
+string label = left == 1 ? "one" : "many"     // "many"
+```
+
 ## Control flow
 
 Parentheses around conditions are optional.
