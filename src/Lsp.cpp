@@ -147,20 +147,35 @@ bool starts_with(const std::string& text, const std::string& prefix) {
     return text.rfind(prefix, 0) == 0;
 }
 
-// A light index of one document used for completions.
+// A light index of one document used for completions and definitions.
+struct MemberInfo {
+    std::string name;
+    TypeRef type;
+    std::vector<std::string> params;
+    int line = 1;
+};
+
 struct ClassInfo {
     std::string name;
     std::string parent;
-    std::vector<std::pair<std::string, TypeRef>> fields;
-    std::vector<std::pair<std::string, std::vector<std::string>>> methods;
+    int line = 1;
+    std::vector<MemberInfo> fields;
+    std::vector<MemberInfo> methods;
+};
+
+struct LocalInfo {
+    std::string name;
+    TypeRef type;
+    int line = 1;
 };
 
 struct DocumentIndex {
     int cursor_line = 0;
     std::set<std::string> globals;
+    std::map<std::string, int> global_lines;
     std::map<std::string, std::vector<std::string>> functions;
     std::map<std::string, ClassInfo> classes;
-    std::vector<std::pair<std::string, TypeRef>> locals;
+    std::vector<LocalInfo> locals;
     std::vector<std::string> using_namespaces;
     std::string current_class;
 };
@@ -193,6 +208,7 @@ void index_node(const NodePtr& node, const std::string& prefix,
         case NodeKind::FnDecl:
         case NodeKind::Constructor: {
             index.globals.insert(prefix + node->name);
+            index.global_lines[prefix + node->name] = node->line;
             std::vector<std::string> parameter_names;
             for (const Param& param : node->params) {
                 if (!param.name.empty()) {
@@ -205,7 +221,7 @@ void index_node(const NodePtr& node, const std::string& prefix,
                     if (param.name.empty()) {
                         continue;
                     }
-                    index.locals.push_back({param.name, param.type});
+                    index.locals.push_back({param.name, param.type, node->line});
                 }
             }
             for (const NodePtr& child : node->children) {
@@ -223,21 +239,28 @@ void index_node(const NodePtr& node, const std::string& prefix,
             ClassInfo info;
             info.name = prefix + node->name;
             info.parent = node->text;
+            info.line = node->line;
             std::string context = class_context;
             if (index.cursor_line >= node->line && index.cursor_line <= subtree_max_line(node)) {
                 context = prefix + node->name;
             }
             for (const NodePtr& member : node->children) {
                 if (member->kind == NodeKind::Field && member->text != "static") {
-                    info.fields.push_back({member->name, member->type});
+                    MemberInfo field;
+                    field.name = member->name;
+                    field.type = member->type;
+                    field.line = member->line;
+                    info.fields.push_back(field);
                 } else if (member->kind == NodeKind::FnDecl) {
-                    std::vector<std::string> parameter_names;
+                    MemberInfo method;
+                    method.name = member->name;
+                    method.line = member->line;
                     for (const Param& param : member->params) {
                         if (!param.name.empty()) {
-                            parameter_names.push_back(param.name);
+                            method.params.push_back(param.name);
                         }
                     }
-                    info.methods.push_back({member->name, parameter_names});
+                    info.methods.push_back(method);
                 }
             }
             index.classes[prefix + node->name] = info;
@@ -252,22 +275,24 @@ void index_node(const NodePtr& node, const std::string& prefix,
         case NodeKind::EnumDecl:
             for (const NodePtr& member : node->children) {
                 index.globals.insert(prefix + node->name + "." + member->name);
+                index.global_lines[prefix + node->name + "." + member->name] = member->line;
             }
             return;
         case NodeKind::GlobalVar:
             index.globals.insert(prefix + node->name);
+            index.global_lines[prefix + node->name] = node->line;
             return;
         case NodeKind::TypedefDecl:
             return;
         case NodeKind::LetStmt:
             if (node->line <= index.cursor_line) {
-                index.locals.push_back({node->name, node->type});
+                index.locals.push_back({node->name, node->type, node->line});
             }
             break;
         case NodeKind::ForeachStmt:
             if (node->line <= index.cursor_line) {
                 for (const std::string& name : node->names) {
-                    index.locals.push_back({name, TypeRef()});
+                    index.locals.push_back({name, TypeRef(), node->line});
                 }
             }
             break;
@@ -346,8 +371,8 @@ std::string resolve_receiver(const DocumentIndex& index, const std::string& rece
         return index.current_class;
     }
     for (auto entry = index.locals.rbegin(); entry != index.locals.rend(); ++entry) {
-        if (entry->first == receiver && !entry->second.name.empty()) {
-            return entry->second.name;
+        if (entry->name == receiver && !entry->type.name.empty()) {
+            return entry->type.name;
         }
     }
     if (index.classes.count(receiver)) {
@@ -387,11 +412,11 @@ void add_members(const DocumentIndex& index, const std::string& class_name, Comp
         if (found == index.classes.end()) {
             break;
         }
-        for (const auto& field : found->second.fields) {
-            context.add_text(field.first, 5);
+        for (const MemberInfo& field : found->second.fields) {
+            context.add_text(field.name, 5);
         }
-        for (const auto& method : found->second.methods) {
-            context.add_function(method.first, method.second, 2);
+        for (const MemberInfo& method : found->second.methods) {
+            context.add_function(method.name, method.params, 2);
         }
         current = found->second.parent;
     }
@@ -479,7 +504,7 @@ JsonValue completions(const DocumentIndex& index, const std::string& line_prefix
     }
 
     for (auto entry = index.locals.rbegin(); entry != index.locals.rend(); ++entry) {
-        context.add_text(entry->first, 6);
+        context.add_text(entry->name, 6);
     }
     add_segments(index, "", context);
     for (auto entry = index.using_namespaces.rbegin(); entry != index.using_namespaces.rend(); ++entry) {
@@ -518,6 +543,125 @@ JsonValue completions(const DocumentIndex& index, const std::string& line_prefix
         context.add_text(keyword, 14);
     }
     return context.items;
+}
+
+// Go to definition: the word under the cursor, resolved through locals,
+// globals, class members and the using namespaces.
+JsonValue definition(const DocumentIndex& index, const std::string& uri,
+                     const std::vector<std::string>& lines, int line, int character) {
+    if (line < 0 || line >= static_cast<int>(lines.size())) {
+        return JsonValue();
+    }
+    const std::string& text = lines[static_cast<size_t>(line)];
+    size_t position = static_cast<size_t>(std::max(character, 0));
+    if (position > text.size()) {
+        position = text.size();
+    }
+    size_t start = position;
+    size_t end = position;
+    while (start > 0 && is_word_char(text[start - 1])) start--;
+    while (end < text.size() && is_word_char(text[end])) end++;
+    std::string word = text.substr(start, end - start);
+    if (word.empty()) {
+        return JsonValue();
+    }
+
+    // the dotted path before the word: a.b. or Ns::Sub::
+    std::vector<std::string> segments;
+    size_t cursor = start;
+    while (cursor > 0) {
+        size_t separator = cursor;
+        if (cursor >= 2 && text[cursor - 1] == ':' && text[cursor - 2] == ':') {
+            separator = cursor - 2;
+        } else if (text[cursor - 1] == '.') {
+            separator = cursor - 1;
+        } else {
+            break;
+        }
+        size_t begin = separator;
+        while (begin > 0 && is_word_char(text[begin - 1])) begin--;
+        if (begin == separator) {
+            break;
+        }
+        segments.insert(segments.begin(), text.substr(begin, separator - begin));
+        cursor = begin;
+    }
+    std::string receiver;
+    for (const std::string& segment : segments) {
+        receiver += (receiver.empty() ? "" : ".") + segment;
+    }
+
+    int target_line = 0;
+    if (receiver.empty()) {
+        for (auto entry = index.locals.rbegin(); entry != index.locals.rend(); ++entry) {
+            if (entry->name == word && entry->line <= index.cursor_line) {
+                target_line = entry->line;
+                break;
+            }
+        }
+        if (target_line == 0) {
+            std::string path = resolve_prefix(index, word);
+            if (path.empty()) {
+                path = word;
+            }
+            auto found = index.global_lines.find(path);
+            if (found != index.global_lines.end()) {
+                target_line = found->second;
+            }
+        }
+    } else {
+        std::string path = resolve_prefix(index, receiver);
+        if (!path.empty()) {
+            auto found = index.global_lines.find(path + "." + word);
+            if (found != index.global_lines.end()) {
+                target_line = found->second;
+            }
+        }
+        std::string current = resolve_receiver(index, receiver);
+        for (int depth = 0; depth < 32 && !current.empty() && target_line == 0; depth++) {
+            auto found = index.classes.find(current);
+            if (found == index.classes.end()) {
+                break;
+            }
+            for (const MemberInfo& field : found->second.fields) {
+                if (field.name == word) {
+                    target_line = field.line;
+                    break;
+                }
+            }
+            for (const MemberInfo& method : found->second.methods) {
+                if (method.name == word) {
+                    target_line = method.line;
+                    break;
+                }
+            }
+            current = found->second.parent;
+        }
+    }
+    if (target_line == 0) {
+        return JsonValue();
+    }
+
+    int target_index = target_line - 1;
+    std::string target_text = target_index >= 0 && target_index < static_cast<int>(lines.size())
+        ? lines[static_cast<size_t>(target_index)] : "";
+    size_t column = target_text.find(word);
+    if (column == std::string::npos) {
+        column = 0;
+    }
+    JsonValue start_position = JsonValue::object();
+    start_position.set("line", JsonValue::integer(target_index));
+    start_position.set("character", JsonValue::integer(static_cast<long long>(column)));
+    JsonValue end_position = JsonValue::object();
+    end_position.set("line", JsonValue::integer(target_index));
+    end_position.set("character", JsonValue::integer(static_cast<long long>(column + word.size())));
+    JsonValue range = JsonValue::object();
+    range.set("start", start_position);
+    range.set("end", end_position);
+    JsonValue location = JsonValue::object();
+    location.set("uri", JsonValue::string(uri));
+    location.set("range", range);
+    return location;
 }
 
 std::string balance_source(const std::string& text) {
@@ -675,6 +819,7 @@ int run_language_server() {
             triggers.push(JsonValue::string(">"));
             completion.set("triggerCharacters", triggers);
             capabilities.set("completionProvider", completion);
+            capabilities.set("definitionProvider", JsonValue::boolean(true));
             JsonValue server_info = JsonValue::object();
             server_info.set("name", JsonValue::string("jaco"));
             server_info.set("version", JsonValue::string("0.1.0"));
@@ -736,6 +881,18 @@ int run_language_server() {
                 prefix_text += prefix;
                 DocumentIndex index = build_index(uri, prefix_text, line);
                 send_response(id, completions(index, prefix, line));
+            }
+        } else if (method == "textDocument/definition") {
+            std::string uri = message.at("params").at("textDocument").at("uri").as_string();
+            int line = static_cast<int>(message.at("params").at("position").at("line").as_integer());
+            int character = static_cast<int>(message.at("params").at("position").at("character").as_integer());
+            auto found = documents.find(uri);
+            if (found == documents.end()) {
+                send_response(id, JsonValue());
+            } else {
+                std::vector<std::string> lines = split_lines(found->second);
+                DocumentIndex index = build_index(uri, found->second, line);
+                send_response(id, definition(index, uri, lines, line, character));
             }
         } else if (is_request) {
             send_error(id, -32601, "method not supported: " + method);

@@ -63,6 +63,13 @@ class Client:
             if message.get("id") == request_id:
                 return message
 
+    def definition(self, uri, line, character):
+        response = self.request(300 + line, "textDocument/definition", {
+            "textDocument": {"uri": uri},
+            "position": {"line": line, "character": character},
+        })
+        return response["result"]
+
     def items(self, uri, line, character):
         response = self.request(100 + line, "textDocument/completion", {
             "textDocument": {"uri": uri},
@@ -173,6 +180,35 @@ def main():
     io_members = client.complete(uri, 3, 7)
     if "println" not in io_members:
         print("FAIL using-namespace completion", io_members)
+        failures += 1
+
+    definition_document = (
+        "struct Point { i64 x; i64 y; }\n"
+        "fn helper(i64 value) -> i64 {\n"
+        "    return value\n"
+        "}\n"
+        "fn main() -> i32 {\n"
+        "    Point point = Point()\n"
+        "    point.x = helper(3)\n"
+        "    return 0\n"
+        "}\n"
+    )
+    client.diagnostics(uri, definition_document, 7)
+    local = client.definition(uri, 6, 6)
+    if local is None or local["range"]["start"]["line"] != 5:
+        print("FAIL local definition", local)
+        failures += 1
+    member = client.definition(uri, 6, 10)
+    if member is None or member["range"]["start"]["line"] != 0:
+        print("FAIL member definition", member)
+        failures += 1
+    function = client.definition(uri, 6, 15)
+    if function is None or function["range"]["start"]["line"] != 1:
+        print("FAIL function definition", function)
+        failures += 1
+    missing = client.definition(uri, 7, 4)
+    if missing is not None:
+        print("FAIL expected no definition", missing)
         failures += 1
 
     if client.shutdown() != 0:

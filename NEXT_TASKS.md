@@ -156,8 +156,8 @@ The rest of the polish list:
   `static` field/method semantics.
 - Diagnostics: error codes, multi-error reporting, warnings (unused variables,
   shadowing, unreachable code), `--json` diagnostics.
-- Tooling: `jaco fmt` formatter, deeper LSP, package manager, docs site,
-  playground.
+- Tooling: `jaco fmt` formatter, deeper LSP (go-to-definition exists),
+  package manager, docs site, playground.
 - Cross-platform native backends: x86-64 SysV (Linux/macOS), ARM64.
 - Self-hosting experiments: write a non-trivial tool in Jaco (JSON parser,
   calculator, static site generator) and fix the pain points it reveals.
@@ -525,6 +525,12 @@ and an enum table (member values when constant) for the native backend.
 - The language server publishes compiler warnings as severity-2 diagnostics
   (the error, when there is one, replaces them). `lsp_test.py` checks that an
   unused local produces exactly one warning diagnostic on the right line.
+- The LSP supports go-to-definition (`textDocument/definition`) for locals,
+  globals (functions, classes, enum members, variables), class members and
+  namespaced paths, resolving the receiver through local types and `using`
+  directives. The document index now records a declaration line for every
+  entry (it used to keep names only), and the range points at the name on the
+  declaration line. Keywords and unresolvable names return null.
 - Writing `std/json.ja` as the self-hosting exercise found two things.
   `dynamic_cast<T>` compared the raw type name against the runtime class name,
   which is qualified, so it never matched a namespaced class; the compiler now
