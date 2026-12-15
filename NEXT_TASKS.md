@@ -95,7 +95,46 @@ meson compile -C build package      # same, through Meson
 
 # Remaining work
 
-Phase 6 continuation - the polish list. Everything below is still open:
+## Priority 0 - the foundation
+
+These are the things that decide whether everything else stays fixable. Do
+these before polishing features:
+
+1. **One language, one semantics.** The VM and the native backend are two
+   implementations of one language and they already drifted (null printing,
+   unsigned printing, main arguments, struct returns). The VM is the semantic
+   reference. `tests/differential.py` and `tests/fuzz_diff.py` are the gate:
+   every language feature lands with corpus cases in the same commit (positive
+   cases, and a `.native_error` for anything the native backend rejects), and
+   every known VM/native divergence is listed here instead of discovered by
+   users. Never let a backend silently miscompile - rejection is always
+   acceptable, divergence is not.
+2. **A sound type story.** "Statically shaped, dynamically typed" only works
+   if it is principled: annotations are enforced at destinations today, but
+   nothing checks field/method existence, return types or visibility. Finish
+   the static checker (inference, generics, const-correctness, visibility) so
+   the annotations mean something, and keep the lenient runtime semantics for
+   the dynamic cases.
+3. **A stable bytecode format.** Saved `.jbc` files are the serialized form of
+   the whole compiler output and the format is raw host-endian with no version
+   beyond the magic. Any `Chunk` change silently breaks old files. Make it
+   explicitly little-endian, versioned and 128-bit exact (this also unblocks
+   adding the class table the native backend needs).
+4. **Diagnostics you can act on.** One error at a time with a plain message is
+   the current state. Error codes, multiple errors per compile, warnings
+   (unused, shadowing, unreachable) and `--json` output are what makes a
+   language pleasant to use and testable in CI.
+5. **The docs are the contract.** `LANGUAGE.md` must match behavior; every
+   example in it should be something a user can paste and run. Drift has
+   already happened twice (namespaced `io::`, package CLI). A docs example
+   check in the test suite would keep it honest.
+6. **Namespacing ergonomics.** `import std/io` not giving `io::` is a paper
+   cut every new user hits. Decide it once (implicit using for std, an alias
+   syntax, or keep it explicit) and document the decision.
+
+## Phase 6 continuation
+
+The rest of the polish list:
 
 - Native backend: full language support. It is a scalar-only backend today:
   classes/objects, structs, methods, closures, variadic functions, string
