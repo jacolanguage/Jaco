@@ -21,7 +21,7 @@ becomes the process exit code.
 
 Imports merge another file into the program:
 
-```ja
+```ja fragment
 import std/io
 import lib/util
 from std import { io, string, math }
@@ -130,9 +130,13 @@ flag), not an integer used for truthiness.
 Four forms:
 
 ```ja
+class Dog { }
+class Cat { }
+Dog device = Dog()
 i32 a = (i32)64                 // C-style
 i32 b = static_cast<i32>(64)
-Dog d = dynamic_cast<Dog>(animal)  // checks the runtime class chain
+Dog d = dynamic_cast<Dog>(device)  // checks the runtime class chain
+i64 bits = bit_cast<i64>(1.5)
 f64 f = bit_cast<f64>(bits)        // reinterprets the raw bits
 u8 e = 300 as u8                 // `as` behaves like a C-style cast
 ```
@@ -175,15 +179,17 @@ value, used by `for` loops and `match` patterns.
 Parentheses around conditions are optional.
 
 ```ja
-if x > 0 { ... } else if x == 0 { ... } else { ... }
+i64 x = 3
+i64[] items = [1, 2, 3]
+if x > 0 { x = 1 } else if x == 0 { x = 2 } else { x = 3 }
 while (x < 10) { x++ }
 do { x-- } while (x > 0)
-for (i64 i = 0; i < 10; i++) { ... }
-for i in 0..10 { ... }
-foreach (item in items) { ... }
-foreach (index, item in items) { ... }
-switch (x) { case 1: ... break; default: ... }
-match (x) { 1..5 => ..., 6 => ..., _ => ... }
+for (i64 i = 0; i < 10; i++) { x = x + i }
+for i in 0..10 { x = x + i }
+foreach (item in items) { x = x + item }
+foreach (index, item in items) { x = x + index + item }
+switch (x) { case 1: x = 1 break; default: x = 2 }
+match (x) { 1..5 => x = 1, 6 => x = 2, _ => x = 3 }
 ```
 
 - `switch` is C-style with fallthrough; `break` exits.
@@ -245,9 +251,22 @@ A bare field name (`count = 4`) is a compile error. Use `this->count`.
 Namespaces use `::`:
 
 ```ja
-std::io::println("hi")
-Geometry::Detail::double(4)
-Color::Red
+import std/io
+
+namespace Geometry {
+    namespace Detail {
+        fn double(i64 x) -> i64 { return x * 2 }
+    }
+}
+
+enum Color { Red }
+
+fn main() -> i32 {
+    std::io::println("hi")
+    Geometry::Detail::double(4)
+    Color::Red
+    return 0
+}
 ```
 
 ## Arrays and objects
@@ -272,7 +291,6 @@ Out-of-range indexing returns `null`.
 struct Point {
     i64 x;
     i64 y;
-    fn length_squared() -> i64 { return this->x * this->x + this->y * this->y }
 }
 
 class Animal {
@@ -284,6 +302,15 @@ class Animal {
 class Dog : Animal {
     fn speak() -> string { return this->name + " says woof" }
     fn parent() -> string { return super->speak() }
+}
+
+fn main() -> i32 {
+    Point point = Point { x: 1, y: 2 }
+    Dog dog = Dog("Rex")
+    __writeln(point.x)
+    __writeln(dog.speak())
+    __writeln(dog.parent())
+    return 0
 }
 ```
 
@@ -376,6 +403,9 @@ created. Explicit instantiation at call sites is not required.
 ## `switch` and `match`
 
 ```ja
+import std/io
+
+i64 value = 2
 switch (value) {
     case 1:
         std::io::println("one")
@@ -398,14 +428,21 @@ match (value) {
 `match` is also an expression, so an arm can produce a value:
 
 ```ja
-string label = match (value) {
-    0 => "zero"
-    1..10 => "small"
-    Color::Red => "red"
-    _ => {
-        i64 rest = value - 10
-        "other (" + to_string(rest) + ")"
+enum Color { Red }
+
+fn main() -> i32 {
+    i64 value = 12
+    string label = match (value) {
+        0 => "zero"
+        1..10 => "small"
+        Color::Red => "red"
+        _ => {
+            i64 rest = value - 10
+            "other (" + (string)rest + ")"
+        }
     }
+    __writeln(label)
+    return 0
 }
 ```
 
@@ -427,7 +464,7 @@ import std/io
 import std/string
 
 std::io::println("hello", 42)
-std::io::println(string::upper("jaco"))
+std::io::println(std::string::upper("jaco"))
 ```
 
 See the module table in `README.md`. The native core (`__`-prefixed names) is
@@ -465,7 +502,7 @@ native backend requires the syscall number to be a compile-time constant.
 Some failures stop the program with an error, the source line and a trace of
 the call stack instead of continuing:
 
-```ja
+```ja fragment
 error("boom")      // throw a runtime error with a message
 ```
 

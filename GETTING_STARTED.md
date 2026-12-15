@@ -85,10 +85,12 @@ Integer types: `i1 i2 i4 i8 i16 i32 i64 i128` and unsigned `u1 ... u128`.
 ## 5. Expressions and casts
 
 ```ja
+class Dog { }
+Dog device = Dog()
 i32 a = (i32)64
 i32 b = static_cast<i32>(64)
-f64 f = bit_cast<f64>(bits)
-Dog d = dynamic_cast<Dog>(animal)
+f64 f = bit_cast<f64>(bit_cast<i64>(1.5))
+Dog d = dynamic_cast<Dog>(device)
 u8 small = 300 as u8           // 44
 ```
 
@@ -98,14 +100,16 @@ Operators follow C precedence: `* / %`, `+ -`, `<< >>`, `< > <= >=`, `== !=`,
 ## 6. Control flow
 
 ```ja
-if x > 0 { ... } else if x == 0 { ... } else { ... }
+i64 x = 3
+i64[] items = [1, 2, 3]
+if x > 0 { x = 1 } else if x == 0 { x = 2 } else { x = 3 }
 while (x < 10) { x++ }
 do { x-- } while (x > 0)
-for (i64 i = 0; i < 10; i++) { ... }
-for item in items { ... }
-foreach (index, item in items) { ... }
-switch (x) { case 1: ... break; default: ... }
-match (x) { 1..5 => ..., 6 => ..., _ => ... }
+for (i64 i = 0; i < 10; i++) { x = x + i }
+for item in items { x = x + item }
+foreach (index, item in items) { x = x + index + item }
+switch (x) { case 1: x = 1 break; default: x = 2 }
+match (x) { 1..5 => x = 1, 6 => x = 2, _ => x = 3 }
 ```
 
 Parentheses around conditions are optional; semicolons are optional.
@@ -129,7 +133,6 @@ into an array.
 struct Point {
     i64 x;
     i64 y;
-    fn length_squared() -> i64 { return this->x * this->x + this->y * this->y }
 }
 
 class Animal {
@@ -154,7 +157,7 @@ compile errors.
 
 ## 9. Imports and projects
 
-```ja
+```ja fragment
 import std/io
 import lib/util
 
@@ -244,7 +247,7 @@ while (n < 5) { n++; }
 ```
 
 ```ja
-for (i32 i = 0; i < 10; i++) { ... }
+for (i32 i = 0; i < 10; i++) { __writeln(i) }
 i32 n = 0
 while n < 5 { n++ }
 ```
@@ -298,6 +301,9 @@ switch (x) { case 1: puts("one"); break; default: puts("other"); }
 ```
 
 ```ja
+import std/io
+
+i64 x = 1
 switch (x) { case 1: std::io::println("one") break default: std::io::println("other") }
 match (x) {
     1 => std::io::println("one")
@@ -314,7 +320,7 @@ namespace Math { int square(int x) { return x * x; } }
 ```
 
 ```ja
-#define square(x) ((x) * (x))
+#define SQUARE(x) ((x) * (x))
 
 namespace Math {
     fn square(i32 x) -> i32 { return x * x }

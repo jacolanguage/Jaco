@@ -66,6 +66,7 @@ ctest --test-dir build-cmake
 
 python tests\run_tests.py            # golden tests
 python tests\run_tests.py --update   # regenerate .expected after reviewing output
+python tests\docs_test.py           # run every ```ja example in the docs
 python tests\differential.py        # VM vs the LLVM native backend
 python tests\fuzz_diff.py           # fuzz the same comparison
 python tools\package.py             # package a Meson build into dist/
@@ -115,21 +116,11 @@ these before polishing features:
    the static checker (inference, generics, const-correctness, visibility) so
    the annotations mean something, and keep the lenient runtime semantics for
    the dynamic cases.
-3. **A sound type story.** "Statically shaped, dynamically typed" only works
-   if it is principled: annotations are enforced at destinations today, but
-   nothing checks field/method existence, return types or visibility. Finish
-   the static checker (inference, generics, const-correctness, visibility) so
-   the annotations mean something, and keep the lenient runtime semantics for
-   the dynamic cases.
-4. **Diagnostics you can act on.** One error at a time with a plain message is
+3. **Diagnostics you can act on.** One error at a time with a plain message is
    the current state. Error codes, multiple errors per compile, warnings
    (unused, shadowing, unreachable) and `--json` output are what makes a
    language pleasant to use and testable in CI.
-5. **The docs are the contract.** `LANGUAGE.md` must match behavior; every
-   example in it should be something a user can paste and run. Drift has
-   already happened twice (namespaced `io::`, package CLI). A docs example
-   check in the test suite would keep it honest.
-6. **Namespacing ergonomics.** `import std/io` not giving `io::` is a paper
+4. **Namespacing ergonomics.** `import std/io` not giving `io::` is a paper
    cut every new user hits. Decide it once (implicit using for std, an alias
    syntax, or keep it explicit) and document the decision.
 
@@ -196,7 +187,12 @@ backend removed (LLVM is the only native backend and the default), packaging
 (`jaco-lsp` executable plus `dist/` with libffi and `std/`), and dynamic-CRT
 linking so native executables are ~9 KB instead of ~120 KB. The `.jbc` format
 is now versioned, explicitly little-endian and 128-bit exact, pinned by
-`tests/bytecode_test.cpp`.
+`tests/bytecode_test.cpp`. The documentation examples are checked: every
+`ja` block in `LANGUAGE.md`, `GETTING_STARTED.md` and `README.md` is compiled
+and run by `tests/docs_test.py` (blocks tagged `ja fragment` are the only
+ones skipped), which already caught and fixed real drift (a struct method
+the language rejects, `string::upper` without its namespace, a macro that
+collided with a function name).
 
 ## Decision log
 
@@ -466,3 +462,9 @@ is now versioned, explicitly little-endian and 128-bit exact, pinned by
   whenever the layout changes; `tests/bytecode_test.cpp` pins the header,
   the exact 128-bit/float bytes, the full round-trip (memory and file) and
   the version/magic/truncation errors.
+- Docs examples are a test: `tests/docs_test.py` extracts every fenced `ja`
+  block from `LANGUAGE.md`, `GETTING_STARTED.md` and `README.md`, runs it on
+  the VM and requires exit code 0. A block that is only a sketch is tagged
+  `ja fragment` and skipped. The examples were rewritten where they did not
+  run (undefined names, `...` placeholders, a struct method, wrong stdlib
+  names), so the docs now show code a user can actually paste.
