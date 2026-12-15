@@ -10,6 +10,12 @@
 #include "jaco/Ffi.hpp"
 #include "jaco/Gc.hpp"
 
+#ifdef _WIN32
+extern "C" char** _environ;
+#else
+extern "C" char** environ;
+#endif
+
 namespace Jaco {
 
 Vm::Vm() {
@@ -72,6 +78,12 @@ Value& Vm::peek(int distance) {
     return stack[stack.size() - 1 - distance];
 }
 
+namespace {
+
+std::vector<std::string> environment_entries();
+
+}
+
 int Vm::run(const Chunk& program, const std::vector<std::string>& arguments) {
     if (program.entry < 0 || program.entry >= static_cast<int>(program.functions.size())) {
         return 1;
@@ -100,6 +112,13 @@ int Vm::run(const Chunk& program, const std::vector<std::string>& arguments) {
             args.push_back(array_value(argv));
         } else if (param_count == 1) {
             args.push_back(int_number(static_cast<long long>(arguments.size())));
+        }
+        if (param_count >= 3) {
+            std::vector<Value> envp;
+            for (const std::string& entry : environment_entries()) {
+                envp.push_back(string_value(entry));
+            }
+            args.push_back(array_value(envp));
         }
         Value result = invoke(main, args);
         return static_cast<int>(to_int(result));
@@ -373,6 +392,19 @@ Value Vm::binary_compare(OpCode op, const Value& left, const Value& right) {
 }
 
 namespace {
+
+std::vector<std::string> environment_entries() {
+    std::vector<std::string> result;
+#ifdef _WIN32
+    char** environment = _environ;
+#else
+    char** environment = environ;
+#endif
+    for (char** entry = environment; entry && *entry; entry++) {
+        result.push_back(*entry);
+    }
+    return result;
+}
 
 __int128 wide_of(const Value& value) {
     switch (value.kind) {

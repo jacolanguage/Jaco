@@ -13,9 +13,10 @@ fn main() -> i32 { return 0 }
 fn main(i32 argc, i8** argv) -> i32 { return 0 }
 ```
 
-`main` may take zero, one or two parameters. The second is the argument vector
-as an array of strings (index 0 is the program path). Its return value becomes
-the process exit code.
+`main` may take zero, one, two or three parameters: the argument count, the
+argument vector as an array of strings (index 0 is the program path) and the
+environment vector as an array of `NAME=value` strings. Its return value
+becomes the process exit code.
 
 Imports merge another file into the program:
 

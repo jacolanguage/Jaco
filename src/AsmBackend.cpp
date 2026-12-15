@@ -255,6 +255,10 @@ bool NativeEmitter::compile_function(int proto_index, std::string& error_text) {
         error_text = "native backend: at most 4 parameters are supported (" + proto.name + ")";
         return false;
     }
+    if (proto.name == "main" && proto.params.size() >= 3) {
+        error_text = "native backend: main with an environment vector is not supported";
+        return false;
+    }
     const int locals_count = static_cast<int>(proto.locals.size());
 
     std::ostringstream body;

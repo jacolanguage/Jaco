@@ -1,0 +1,7 @@
+fn main(i32 argc, i8** argv, i8** envp) -> i32 {
+    __writeln(argc)
+    __writeln(argv.Length)
+    __writeln(envp.Length > 0)
+    __writeln(envp[0] != null)
+    return 0
+}
