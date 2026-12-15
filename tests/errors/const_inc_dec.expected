@@ -1,0 +1,5 @@
+error: cannot modify field 'value' in a const function (mark the field mutable)
+  --> tests/errors/const_inc_dec.ja:4
+  |
+4 |         this->value++
+  |               ^

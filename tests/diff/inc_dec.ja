@@ -1,0 +1,10 @@
+fn main() -> i32 {
+    i64[] items = [10, 20]
+    __writeln(items[0]--)
+    __writeln(items[0])
+    __writeln(++items[1])
+    i64 plain = 3
+    __writeln(plain++)
+    __writeln(++plain)
+    return 0
+}

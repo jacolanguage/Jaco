@@ -660,6 +660,16 @@ bool Emitter::compile_function(int proto_index, std::string& error) {
                 push(value, kind);
                 break;
             }
+            case OpCode::Dup2: {
+                // a b -> a b a b
+                Value* first = load(eval_depth - 2);
+                Value* second = load(eval_depth - 1);
+                Kind first_kind = meta[static_cast<size_t>(eval_depth - 2)].kind;
+                Kind second_kind = meta[static_cast<size_t>(eval_depth - 1)].kind;
+                push(first, first_kind);
+                push(second, second_kind);
+                break;
+            }
             case OpCode::GetLocal: {
                 if (inst.operand != 0) return fail("closures are not supported");
                 if (inst.operand2 < 0 || inst.operand2 >= locals_count) return fail("bad local slot");

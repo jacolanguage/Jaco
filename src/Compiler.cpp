@@ -1914,58 +1914,131 @@ void Compiler::compile_assign(const NodePtr& Node) {
 
 void Compiler::compile_inc_dec(const NodePtr& Node) {
     NodePtr target = Node->children[0];
-    if (target->kind != NodeKind::Ident) {
-        throw CompileError("line " + std::to_string(Node->line) + ": ++/-- currently supports variables only");
-    }
-    ResolvedName resolved = resolve_name(target->name);
-    if (resolved.kind_value == ResolvedKind::Field ||
-        resolved.kind_value == ResolvedKind::Member) {
-        throw CompileError("line " + std::to_string(Node->line) + ": ++/-- currently supports variables only");
-    }
-    bool is_local = resolved.kind_value == ResolvedKind::Local;
-    if (resolved.kind_value == ResolvedKind::None) {
-        throw CompileError("line " + std::to_string(Node->line) + ": undefined variable '" +
-                           target->name + "'");
-    }
-    auto emit_get = [&]() {
+    bool is_increment = Node->text == "++";
+    bool is_prefix = Node->flag;
+    // Each target leaves the value on the stack: the new one for a prefix
+    // operation, the old one for a postfix operation.
+    if (target->kind == NodeKind::Ident) {
+        ResolvedName resolved = resolve_name(target->name);
+        if (resolved.kind_value == ResolvedKind::None) {
+            throw CompileError("line " + std::to_string(Node->line) +
+                               ": undefined variable '" + target->name + "'");
+        }
+        if (resolved.kind_value == ResolvedKind::Field ||
+            resolved.kind_value == ResolvedKind::Member) {
+            throw CompileError("line " + std::to_string(Node->line) +
+                               ": ++/-- needs this->field for a member");
+        }
         if (resolved.kind_value == ResolvedKind::Local) {
             emit(OpCode::GetLocal, resolved.depth, resolved.slot);
         } else {
             emit(OpCode::GetGlobal, string_constant(resolved.global_name));
         }
-    };
-    auto emit_set = [&]() {
+        if (!is_prefix) {
+            emit(OpCode::Dup);
+        }
+        emit(OpCode::Constant, int_constant(1));
+        emit(is_increment ? OpCode::Add : OpCode::Sub);
+        {
+            TypeRef* declared = variable_type(resolved);
+            if (declared) emit_numeric_cast(*declared);
+        }
+        if (is_prefix) {
+            emit(OpCode::Dup);
+        }
         if (resolved.kind_value == ResolvedKind::Local) {
             emit(OpCode::SetLocal, resolved.depth, resolved.slot);
         } else {
             emit(OpCode::SetGlobal, string_constant(resolved.global_name));
         }
-    };
-    bool is_increment = Node->text == "++";
-    if (Node->flag) {
-        emit_get();
-        emit(OpCode::Constant, int_constant(1));
-        emit(is_increment ? OpCode::Add : OpCode::Sub);
-        {
-            TypeRef* declared = variable_type(resolved);
-            if (declared) emit_numeric_cast(*declared);
-        }
-        emit(OpCode::Dup);
-        emit_set();
         emit(OpCode::Pop);
-    } else {
-        emit_get();
-        emit(OpCode::Dup);
-        emit(OpCode::Constant, int_constant(1));
-        emit(is_increment ? OpCode::Add : OpCode::Sub);
-        {
-            TypeRef* declared = variable_type(resolved);
-            if (declared) emit_numeric_cast(*declared);
-        }
-        emit_set();
-        emit(OpCode::Pop);
+        return;
     }
-    (void)is_local;
+
+    if (target->kind == NodeKind::Member) {
+        check_mutation(target, Node->line);
+        std::vector<std::string> path = flatten_path(target);
+        if (path.size() > 1) {
+            std::string resolved_path = resolve_global_path(join_names(path, "."));
+            if (!resolved_path.empty()) {
+                TypeRef* declared = nullptr;
+                auto found = global_types.find(resolved_path);
+                if (found != global_types.end()) {
+                    declared = &found->second;
+                }
+                emit(OpCode::GetGlobal, string_constant(resolved_path));
+                if (!is_prefix) {
+                    emit(OpCode::Dup);
+                }
+                emit(OpCode::Constant, int_constant(1));
+                emit(is_increment ? OpCode::Add : OpCode::Sub);
+                if (declared) emit_numeric_cast(*declared);
+                if (is_prefix) {
+                    emit(OpCode::Dup);
+                }
+                emit(OpCode::SetGlobal, string_constant(resolved_path));
+                emit(OpCode::Pop);
+                return;
+            }
+        }
+        compile_expression(target->children[0]);
+        std::optional<TypeRef> base_type = expression_type(target->children[0]);
+        TypeRef* declared = base_type ? field_type(base_type->name, target->name) : nullptr;
+        emit(OpCode::Dup);
+        emit(OpCode::GetField, string_constant(target->name));
+        if (is_prefix) {
+            emit(OpCode::Constant, int_constant(1));
+            emit(is_increment ? OpCode::Add : OpCode::Sub);
+            if (declared) emit_numeric_cast(*declared);
+            emit(OpCode::SetField, string_constant(target->name));
+            return;
+        }
+        // postfix: keep the old value in a hidden slot because SetField pops
+        // the object and the new value together
+        int saved = add_local(hidden_name("post"));
+        emit(OpCode::SetLocal, 0, saved);
+        emit(OpCode::Constant, int_constant(1));
+        emit(is_increment ? OpCode::Add : OpCode::Sub);
+        if (declared) emit_numeric_cast(*declared);
+        emit(OpCode::SetField, string_constant(target->name));
+        emit(OpCode::Pop);
+        emit(OpCode::GetLocal, 0, saved);
+        return;
+    }
+
+    if (target->kind == NodeKind::Index) {
+        std::optional<TypeRef> container = expression_type(target->children[0]);
+        std::optional<TypeRef> element;
+        if (container) {
+            element = element_type(*container);
+        }
+        compile_expression(target->children[0]);
+        compile_expression(target->children[1]);
+        emit(OpCode::Dup2);
+        emit(OpCode::GetIndex);
+        if (is_prefix) {
+            emit(OpCode::Constant, int_constant(1));
+            emit(is_increment ? OpCode::Add : OpCode::Sub);
+            if (element) {
+                emit_numeric_cast(*element);
+            }
+            emit(OpCode::SetIndex);
+            return;
+        }
+        int saved = add_local(hidden_name("post"));
+        emit(OpCode::SetLocal, 0, saved);
+        emit(OpCode::Constant, int_constant(1));
+        emit(is_increment ? OpCode::Add : OpCode::Sub);
+        if (element) {
+            emit_numeric_cast(*element);
+        }
+        emit(OpCode::SetIndex);
+        emit(OpCode::Pop);
+        emit(OpCode::GetLocal, 0, saved);
+        return;
+    }
+
+    throw CompileError("line " + std::to_string(Node->line) + ": invalid ++/-- target");
 }
 
 void Compiler::compile_member(const NodePtr& Node) {

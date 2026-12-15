@@ -621,10 +621,20 @@ and an enum table (member values when constant) for the native backend.
   the new native-core `__byte_at` (casting a string to an integer parses
   digits, it does not give bytes). Tests: `std_functional.ja`,
   `std_containers.ja`, `std_misc.ja`.
-- Writing those modules hit another gap: `this->field++` is rejected
-  ("++/-- currently supports variables only"), so the std modules use
-  `this->field = this->field + 1`. Member/index inc-dec is written down
-  instead of being half-done.
+- Writing those modules hit another gap: `this->field++` was rejected
+  ("++/-- currently supports variables only"). It is supported now (see the
+  inc/dec entry below); the std modules still use explicit assignment where
+  it reads more clearly.
+- `++`/`--` now accept member (`box.value++`, `Counter::created++`,
+  `this->field++`) and index (`items[i]++`) targets, prefix and postfix. Two
+  VM details shape the code: `SetLocal`/`SetGlobal` only peek the stack (the
+  value stays), while `SetField`/`SetIndex` pop their operands and push the
+  result. The postfix member/index form therefore keeps the old value in a
+  hidden local slot - the object and the new value must be adjacent for
+  `SetField`. Const methods still reject writes through `check_mutation`
+  (mutable fields are allowed) and the LLVM backend gained the `Dup2`
+  opcode. Tests: `inc_dec_targets` (member, static member, index, mutable
+  field in a const method, i8 wrap) and the native `inc_dec` diff case.
 - Registry plan (no hosting server needed at first): path and git
   dependencies work today. The next step is an *index* - a git repository of
   one TOML file per package (`name`, `description`, `repository`, `tags`) that

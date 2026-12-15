@@ -1,0 +1,30 @@
+class Box {
+    i64 value;
+    mutable i64 reads;
+    fn touch() const -> i64 { this->reads++; return this->reads }
+}
+
+class Counter {
+    static i64 created;
+}
+
+fn main() -> i32 {
+    Box box = Box()
+    box.value = 5
+    __writeln(box.value++)
+    __writeln(box.value)
+    __writeln(++box.value)
+    __writeln(box.touch())
+    Counter::created = 10
+    __writeln(Counter::created++)
+    __writeln(Counter::created)
+    i64[] items = [10, 20]
+    __writeln(items[0]--)
+    __writeln(items[0])
+    __writeln(++items[1])
+    __writeln(items[1])
+    i8[] bytes = [(i8)127]
+    bytes[0]++
+    __writeln(bytes[0])
+    return 0
+}
