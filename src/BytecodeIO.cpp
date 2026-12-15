@@ -1,6 +1,7 @@
 #include "jaco/BytecodeIO.hpp"
 
 #include <cstdint>
+#include <cstring>
 #include <fstream>
 #include <sstream>
 
@@ -9,60 +10,126 @@
 
 namespace Jaco {
 
+// The bytecode file layout is fixed and endian-independent:
+//
+//   header   magic[6] = "JACOBC", u16 version (little-endian)
+//   entry    i32 (function index, -1 when there is no entry)
+//   count    i32 number of functions
+//   function name(str), is_method(u8), is_constructor(u8), variadic(i32),
+//            params: count(i32) + str*, locals: count(i32) + str*,
+//            constants: count(i32) + (kind u8, payload),
+//            code: count(i32) + (op i32, operand i32, operand2 i32, line i32)
+//
+// str      = i32 byte length + raw bytes
+// constant = kind 0: i128 as two u64 (low, high);
+//            kind 1: f64 as its u64 bit pattern;
+//            kind 2: str
+//
+// Everything numeric is little-endian and fixed width, so a saved file reads
+// back exactly on any host. Bump format_version whenever the layout changes;
+// the reader rejects anything else instead of misreading it.
+
 namespace {
 
-const char magic[8] = {'J', 'A', 'C', 'O', 'B', 'C', '0', '1'};
+const char magic[6] = {'J', 'A', 'C', 'O', 'B', 'C'};
+constexpr uint16_t format_version = 2;
+
+// The old unversioned files were "JACOBC01": magic followed by the ASCII "01".
+constexpr uint16_t legacy_version = ('0' | ('1' << 8));
+
+// Counts and lengths come from the file, so a corrupt file must not be able to
+// request an absurd allocation.
+constexpr int32_t max_count = 1 << 28;
+
+void write_u8(std::ostream& stream, uint8_t Value) {
+    stream.put(static_cast<char>(Value));
+}
+
+uint8_t read_u8(std::istream& stream) {
+    char Value = 0;
+    stream.get(Value);
+    if (!stream) {
+        throw CompileError("truncated bytecode file");
+    }
+    return static_cast<uint8_t>(Value);
+}
+
+void write_u16(std::ostream& stream, uint16_t Value) {
+    for (int byte = 0; byte < 2; byte++) {
+        write_u8(stream, static_cast<uint8_t>(Value >> (byte * 8)));
+    }
+}
+
+uint16_t read_u16(std::istream& stream) {
+    uint16_t Value = 0;
+    for (int byte = 0; byte < 2; byte++) {
+        Value |= static_cast<uint16_t>(read_u8(stream)) << (byte * 8);
+    }
+    return Value;
+}
+
+void write_u32(std::ostream& stream, uint32_t Value) {
+    for (int byte = 0; byte < 4; byte++) {
+        write_u8(stream, static_cast<uint8_t>(Value >> (byte * 8)));
+    }
+}
+
+uint32_t read_u32(std::istream& stream) {
+    uint32_t Value = 0;
+    for (int byte = 0; byte < 4; byte++) {
+        Value |= static_cast<uint32_t>(read_u8(stream)) << (byte * 8);
+    }
+    return Value;
+}
+
+void write_u64(std::ostream& stream, uint64_t Value) {
+    for (int byte = 0; byte < 8; byte++) {
+        write_u8(stream, static_cast<uint8_t>(Value >> (byte * 8)));
+    }
+}
+
+uint64_t read_u64(std::istream& stream) {
+    uint64_t Value = 0;
+    for (int byte = 0; byte < 8; byte++) {
+        Value |= static_cast<uint64_t>(read_u8(stream)) << (byte * 8);
+    }
+    return Value;
+}
 
 void write_int32(std::ostream& stream, int32_t Value) {
-    stream.write(reinterpret_cast<const char*>(&Value), sizeof Value);
+    write_u32(stream, static_cast<uint32_t>(Value));
 }
 
 int32_t read_int32(std::istream& stream) {
-    int32_t Value = 0;
-    stream.read(reinterpret_cast<char*>(&Value), sizeof Value);
-    if (!stream) {
-        throw CompileError("truncated bytecode file");
-    }
-    return Value;
-}
-
-void write_int64(std::ostream& stream, int64_t Value) {
-    stream.write(reinterpret_cast<const char*>(&Value), sizeof Value);
-}
-
-int64_t read_int64(std::istream& stream) {
-    int64_t Value = 0;
-    stream.read(reinterpret_cast<char*>(&Value), sizeof Value);
-    if (!stream) {
-        throw CompileError("truncated bytecode file");
-    }
-    return Value;
+    return static_cast<int32_t>(read_u32(stream));
 }
 
 void write_double(std::ostream& stream, double Value) {
-    stream.write(reinterpret_cast<const char*>(&Value), sizeof Value);
+    uint64_t bits = 0;
+    std::memcpy(&bits, &Value, sizeof bits);
+    write_u64(stream, bits);
 }
 
 double read_double(std::istream& stream) {
+    uint64_t bits = read_u64(stream);
     double Value = 0;
-    stream.read(reinterpret_cast<char*>(&Value), sizeof Value);
-    if (!stream) {
-        throw CompileError("truncated bytecode file");
-    }
+    std::memcpy(&Value, &bits, sizeof Value);
     return Value;
 }
 
 void write_wide(std::ostream& stream, __int128 value) {
-    stream.write(reinterpret_cast<const char*>(&value), sizeof value);
+    // two's complement, exactly 128 bits: low half first, then the high half
+    uint64_t low = static_cast<uint64_t>(value);
+    uint64_t high = static_cast<uint64_t>(static_cast<unsigned __int128>(value) >> 64);
+    write_u64(stream, low);
+    write_u64(stream, high);
 }
 
 __int128 read_wide(std::istream& stream) {
-    __int128 value = 0;
-    stream.read(reinterpret_cast<char*>(&value), sizeof value);
-    if (!stream) {
-        throw CompileError("truncated bytecode file");
-    }
-    return value;
+    uint64_t low = read_u64(stream);
+    uint64_t high = read_u64(stream);
+    unsigned __int128 bits = (static_cast<unsigned __int128>(high) << 64) | low;
+    return static_cast<__int128>(bits);
 }
 
 void write_string(std::ostream& stream, const std::string& text) {
@@ -72,8 +139,18 @@ void write_string(std::ostream& stream, const std::string& text) {
 
 std::string read_string(std::istream& stream) {
     int32_t length = read_int32(stream);
-    if (length < 0) {
+    if (length < 0 || length > max_count) {
         throw CompileError("invalid string length in bytecode file");
+    }
+    // never allocate for bytes the file cannot contain
+    std::streampos here = stream.tellg();
+    if (here != std::streampos(-1)) {
+        stream.seekg(0, std::ios::end);
+        std::streampos end = stream.tellg();
+        stream.seekg(here);
+        if (end != std::streampos(-1) && length > (end - here)) {
+            throw CompileError("truncated bytecode file");
+        }
     }
     std::string text(static_cast<size_t>(length), '\0');
     stream.read(text.data(), length);
@@ -83,25 +160,29 @@ std::string read_string(std::istream& stream) {
     return text;
 }
 
+int32_t read_count(std::istream& stream, const char* what) {
+    int32_t count = read_int32(stream);
+    if (count < 0 || count > max_count) {
+        throw CompileError(std::string("invalid ") + what + " count in bytecode file");
+    }
+    return count;
+}
+
 void write_bool(std::ostream& stream, bool Value) {
-    stream.put(Value ? 1 : 0);
+    write_u8(stream, Value ? 1 : 0);
 }
 
 bool read_bool(std::istream& stream) {
-    char Value = 0;
-    stream.get(Value);
-    if (!stream) {
-        throw CompileError("truncated bytecode file");
-    }
-    return Value != 0;
+    return read_u8(stream) != 0;
 }
 
-}
+} // namespace
 
 namespace {
 
 void write_chunk(std::ostream& stream, const Chunk& program) {
     stream.write(magic, sizeof magic);
+    write_u16(stream, format_version);
     write_int32(stream, program.entry);
     write_int32(stream, static_cast<int32_t>(program.functions.size()));
     for (const auto& function : program.functions) {
@@ -119,7 +200,7 @@ void write_chunk(std::ostream& stream, const Chunk& program) {
         }
         write_int32(stream, static_cast<int32_t>(function->constants.size()));
         for (const Constant& item : function->constants) {
-            stream.put(static_cast<char>(item.kind_value));
+            write_u8(stream, static_cast<uint8_t>(item.kind_value));
             if (item.kind_value == ConstantKind::Int) {
                 write_wide(stream, item.int_value);
             } else if (item.kind_value == ConstantKind::Float) {
@@ -139,35 +220,43 @@ void write_chunk(std::ostream& stream, const Chunk& program) {
 }
 
 Chunk read_chunk(std::istream& stream) {
-    char header[8] = {};
+    char header[sizeof magic] = {};
     stream.read(header, sizeof header);
-    for (size_t index = 0; index < sizeof magic; index++) {
-        if (header[index] != magic[index]) {
-            throw CompileError("not a Jaco bytecode file");
+    if (!stream || std::memcmp(header, magic, sizeof magic) != 0) {
+        throw CompileError("not a Jaco bytecode file");
+    }
+    uint16_t version = read_u16(stream);
+    if (version != format_version) {
+        if (version == legacy_version) {
+            throw CompileError("bytecode file uses the old unversioned format; recompile it from source");
         }
+        throw CompileError("unsupported Jaco bytecode version " + std::to_string(version) +
+                           " (this build reads version " + std::to_string(format_version) + ")");
     }
     Chunk program;
     program.entry = read_int32(stream);
-    int32_t function_count = read_int32(stream);
+    int32_t function_count = read_count(stream, "function");
     for (int32_t index = 0; index < function_count; index++) {
         auto function = std::make_shared<FunctionProto>();
         function->name = read_string(stream);
         function->is_method = read_bool(stream);
         function->is_constructor = read_bool(stream);
         function->variadic_index = read_int32(stream);
-        int32_t param_count = read_int32(stream);
+        int32_t param_count = read_count(stream, "parameter");
         for (int32_t Param = 0; Param < param_count; Param++) {
             function->params.push_back(read_string(stream));
         }
-        int32_t local_count = read_int32(stream);
+        int32_t local_count = read_count(stream, "local");
         for (int32_t local = 0; local < local_count; local++) {
             function->locals.push_back(read_string(stream));
         }
-        int32_t constant_count = read_int32(stream);
+        int32_t constant_count = read_count(stream, "constant");
         for (int32_t constant_index = 0; constant_index < constant_count; constant_index++) {
             Constant item;
-            char kind = 0;
-            stream.get(kind);
+            uint8_t kind = read_u8(stream);
+            if (kind > static_cast<uint8_t>(ConstantKind::String)) {
+                throw CompileError("invalid constant kind in bytecode file");
+            }
             item.kind_value = static_cast<ConstantKind>(kind);
             if (item.kind_value == ConstantKind::Int) {
                 item.int_value = read_wide(stream);
@@ -178,7 +267,7 @@ Chunk read_chunk(std::istream& stream) {
             }
             function->constants.push_back(item);
         }
-        int32_t code_count = read_int32(stream);
+        int32_t code_count = read_count(stream, "code");
         for (int32_t code_index = 0; code_index < code_count; code_index++) {
             Instruction inst;
             inst.op = static_cast<OpCode>(read_int32(stream));
@@ -192,7 +281,7 @@ Chunk read_chunk(std::istream& stream) {
     return program;
 }
 
-}
+} // namespace
 
 void save_chunk(const Chunk& program, const std::string& path) {
     std::ofstream stream(path, std::ios::binary);
@@ -268,4 +357,4 @@ std::string disassemble_chunk(const Chunk& program) {
     return out.str();
 }
 
-}
+} // namespace Jaco

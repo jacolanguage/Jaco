@@ -124,3 +124,10 @@ EmbedTest = executable('embed_test', 'tests/embed_test.cpp',
   link_with: JacoRuntime)
 
 test('jaco-embed', EmbedTest)
+
+BytecodeTest = executable('bytecode_test', 'tests/bytecode_test.cpp',
+  include_directories: JacoIncludes,
+  link_args: FfiLinkArguments + JacoLinkArguments,
+  link_with: JacoRuntime)
+
+test('jaco-bytecode', BytecodeTest)

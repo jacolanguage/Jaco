@@ -95,3 +95,7 @@ endif()
 add_executable(embed_test tests/embed_test.cpp)
 target_link_libraries(embed_test PRIVATE jaco_runtime)
 add_test(NAME jaco-embed COMMAND embed_test)
+
+add_executable(bytecode_test tests/bytecode_test.cpp)
+target_link_libraries(bytecode_test PRIVATE jaco_runtime)
+add_test(NAME jaco-bytecode COMMAND bytecode_test)

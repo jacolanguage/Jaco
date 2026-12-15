@@ -115,11 +115,12 @@ these before polishing features:
    the static checker (inference, generics, const-correctness, visibility) so
    the annotations mean something, and keep the lenient runtime semantics for
    the dynamic cases.
-3. **A stable bytecode format.** Saved `.jbc` files are the serialized form of
-   the whole compiler output and the format is raw host-endian with no version
-   beyond the magic. Any `Chunk` change silently breaks old files. Make it
-   explicitly little-endian, versioned and 128-bit exact (this also unblocks
-   adding the class table the native backend needs).
+3. **A sound type story.** "Statically shaped, dynamically typed" only works
+   if it is principled: annotations are enforced at destinations today, but
+   nothing checks field/method existence, return types or visibility. Finish
+   the static checker (inference, generics, const-correctness, visibility) so
+   the annotations mean something, and keep the lenient runtime semantics for
+   the dynamic cases.
 4. **Diagnostics you can act on.** One error at a time with a plain message is
    the current state. Error codes, multiple errors per compile, warnings
    (unused, shadowing, unreachable) and `--json` output are what makes a
@@ -172,7 +173,6 @@ The rest of the polish list:
   shadowing, unreachable code), `--json` diagnostics.
 - Tooling: `jaco fmt` formatter, deeper LSP, package manager, docs site,
   playground.
-- Portable bytecode: explicit little-endian encoding, fixed 128-bit format.
 - More stdlib: map/set, JSON, time, testing module (`std/fs.ja` exists).
 - Cross-platform native backends: x86-64 SysV (Linux/macOS), ARM64.
 - Self-hosting experiments: write a non-trivial tool in Jaco (JSON parser,
@@ -194,7 +194,9 @@ then: `match` expressions with enum patterns and exhaustiveness checks,
 return checks for non-void functions, `main`'s third `envp` parameter, the asm
 backend removed (LLVM is the only native backend and the default), packaging
 (`jaco-lsp` executable plus `dist/` with libffi and `std/`), and dynamic-CRT
-linking so native executables are ~9 KB instead of ~120 KB.
+linking so native executables are ~9 KB instead of ~120 KB. The `.jbc` format
+is now versioned, explicitly little-endian and 128-bit exact, pinned by
+`tests/bytecode_test.cpp`.
 
 ## Decision log
 
@@ -442,3 +444,15 @@ linking so native executables are ~9 KB instead of ~120 KB.
   clang command and copies the runtime DLLs next to the executable (this is
   what makes `std/raylib` programs link and run natively again - the asm
   backend used to pass them through `# jaco-link:` comments).
+- Bytecode format version 2: the header is the 6-byte magic `JACOBC` plus a
+  little-endian `u16` version (the old files were `JACOBC01`, so they are
+  recognized and rejected with "recompile it from source"). Every numeric
+  field is fixed-width little-endian - `i32`, `u64`, `f64` as its `u64` bit
+  pattern, and a 128-bit integer as two `u64` halves (low, then high), which
+  is exact two's complement on any host. Counts are validated (non-negative,
+  capped) and string lengths are checked against the remaining bytes before
+  allocating, so a corrupt file is a clean `CompileError`, never a bad
+  allocation or a misread. Bump `format_version` in `src/BytecodeIO.cpp`
+  whenever the layout changes; `tests/bytecode_test.cpp` pins the header,
+  the exact 128-bit/float bytes, the full round-trip (memory and file) and
+  the version/magic/truncation errors.
