@@ -9,7 +9,8 @@ a reference compiler and bytecode VM written in C++17.
 - integer types from `i4`/`u4` up to `i128`/`u128`, with `bool` as the boolean type and `i1`/`u1` as 1-bit integers
 - structs, classes, single inheritance, constructors, methods, `super`
 - generics / templates (erased at runtime), namespaces, typedefs, `#define` macros
-- enums, `switch` with fallthrough, `match` with ranges and wildcards
+- enums, `switch` with fallthrough, `match` with ranges, wildcards and
+  match expressions
 - closures, first-class functions, default and variadic parameters
 - four cast forms: `(i32)Value`, `static_cast<i32>(Value)`, `dynamic_cast<T>(Value)`, `bit_cast<T>(Value)`
 - member access through `.` or `->`; inside methods fields require `this->Field`
@@ -74,7 +75,7 @@ A minimal program:
 import std/io
 
 fn main(i32 argc, i8** argv) -> i32 {
-    io::println("Hello, Jaco!")
+    std::io::println("Hello, Jaco!")
     return 0
 }
 ```

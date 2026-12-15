@@ -11,6 +11,7 @@ named `main`:
 ```ja
 fn main() -> i32 { return 0 }
 fn main(i32 argc, i8** argv) -> i32 { return 0 }
+fn main(i32 argc, i8** argv, i8** envp) -> i32 { return 0 }
 ```
 
 `main` may take zero, one, two or three parameters: the argument count, the
@@ -29,7 +30,15 @@ import std/*
 
 `from path import { a, b }` loads `path/a.ja` and `path/b.ja`;
 `import path/*` loads every `.ja` file in that directory. Imported names are
-still accessed through their namespace (`std::io::println`).
+still accessed through their namespace (`std::io::println`). A using directive
+drops the prefix for a whole file:
+
+```ja
+import std/io
+using namespace std;
+
+io::println("hi")      // same as std::io::println
+```
 
 ## External libraries (FFI)
 
@@ -60,6 +69,24 @@ floats, pointers, strings, structs passed by value, and variadic calls
 ```
 
 `#define` is handled by the preprocessor, not as a comment.
+
+## Literals
+
+```ja
+42
+0xFF
+1.5
+1.5f
+"text"
+true
+false
+null
+```
+
+Integers are decimal or `0x` hexadecimal. A floating literal ending in `f` is
+rounded to `f32`, otherwise it is `f64`. Strings support the escapes
+`\n \t \r \0 \\ \" \'` and `\xNN` (two hex digits); an unknown escape keeps the
+escaped character.
 
 ## Variables and types
 
@@ -112,7 +139,8 @@ u8 e = 300 as u8                 // `as` behaves like a C-style cast
 
 Numeric casts truncate and wrap to the target width and sign. Casting to
 `string` produces the value's text; casting to `char` produces a
-one-character string.
+one-character string. `sizeof(Type)` is a constant expression giving the
+type's size in bytes.
 
 ## Operators
 
@@ -139,7 +167,8 @@ assign   = += -= *= /= %= &= |= ^= <<= >>=
 
 Integers use integer semantics; mixing in a float promotes to float. Integer
 division truncates. Division by zero yields `null` (lenient). Strings
-concatenate with `+`, arrays concatenate with `+`.
+concatenate with `+`, arrays concatenate with `+`. `a..b` builds a range
+value, used by `for` loops and `match` patterns.
 
 ## Control flow
 
@@ -158,7 +187,7 @@ match (x) { 1..5 => ..., 6 => ..., _ => ... }
 ```
 
 - `switch` is C-style with fallthrough; `break` exits.
-- `match` has no fallthrough; arms accept literals, ranges and `_`.
+- `match` has no fallthrough; arms accept literals, ranges, enum members and `_`.
 - `break` / `continue` work in loops; `continue` in a `switch` targets the
   enclosing loop.
 
@@ -256,8 +285,12 @@ class Dog : Animal {
 
 - Fields are inherited; methods are looked up through the class chain.
 - `this` is the receiver; `super->method(...)` calls a parent method.
-- Constructors are called with `ClassName(args)`.
+- Constructors are called with `ClassName(args)`; `new Point(1, 2)` also works.
 - Without a constructor, positional arguments fill fields in declaration order.
+- `static` fields and methods belong to the class:
+  `static i32 created = 0;` with `Counter::created` and `static fn total() -> i32`.
+- A method declared `fn get() const -> i32` is a const method: it cannot
+  modify fields unless they are marked `mutable i32 reads;`.
 
 Visibility and constructor macros:
 
@@ -422,6 +455,21 @@ built on top. The VM implements the numbers in C++ for the host platform; the
 native backend emits real `syscall` instructions on Linux and calls the
 equivalent CRT functions on Windows (which has no stable syscall ABI). The
 native backend requires the syscall number to be a compile-time constant.
+
+## Runtime errors
+
+Some failures stop the program with an error, the source line and a trace of
+the call stack instead of continuing:
+
+```ja
+error("boom")      // throw a runtime error with a message
+```
+
+`error(...)`, a shared library that cannot be loaded, a missing FFI symbol,
+and passing `null` where a native pointer is required (`__cstr`, `__peek_*`,
+`__poke_*`) are hard errors. The CLI renders them clang-style (`error:
+message`, `--> file:line`, the source line, then the frame trace). Everything
+in the next section is lenient instead and keeps the program running.
 
 ## Lenient semantics
 

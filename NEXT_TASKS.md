@@ -18,16 +18,20 @@ decision under "Decision log" at the bottom.
 
 | Path | Responsibility |
 | --- | --- |
-| `src/Lexer.cpp` | preprocessor (`#define`, `#ifdef`, OS macros), tokens, `f` float suffix |
+| `src/Lexer.cpp` | preprocessor (`#define`, `#ifdef`, `#elif`, OS macros), tokens, `f` float suffix |
 | `src/Parser.cpp` | lenient C-like grammar -> AST, declarations, classes, match/switch, casts, `using namespace` |
-| `src/Compiler.cpp` | name resolution, scopes, slots, bytecode emission, classes/enums/closures |
+| `src/Compiler.cpp` | name resolution, scopes, slots, bytecode emission, classes/enums/closures, width casts, return checks |
 | `src/Vm.cpp` | stack VM, frames, calls, objects/classes, casts, arithmetic |
 | `src/Value.cpp` | tagged `Value`, conversion, printing, equality |
-| `src/Ffi.cpp` | `extern "C" from ...` library loading and call marshalling |
-| `src/LlvmBackend.cpp` | native backend (LLVM IR -> object file), the only native backend |
-| `src/Builtins.cpp` | native core primitives (`__write`, `__os`, `__pow`, ...) |
+| `src/Ffi.cpp` | `extern "C" from ...` library loading and call marshalling (libffi) |
+| `src/LlvmBackend.cpp` | native backend (LLVM IR -> object file); the only native backend |
+| `src/Builtins.cpp` | native core primitives (`__write`, `__os`, `__pow`, `error`, `syscall`, ...) |
+| `src/Gc.cpp` | mark-sweep cycle collector over the `shared_ptr` heap |
 | `src/Project.cpp` | `Project.japroj`, import loader, module search |
+| `src/Lsp.cpp` | language server (shared by `jaco lsp` and `jaco-lsp`) |
 | `src/Main.cpp` | CLI (`run`, `compile`, `build`, `init`, `tokens`, `ast`, ...) |
+| `src/LspMain.cpp` | the standalone `jaco-lsp` executable |
+| `tools/package.py` | `meson compile -C build package` -> `dist/` |
 | `std/` | standard library written in Jaco (`namespace std`) |
 | `tests/cases/` | golden tests (`.ja` + `.expected`), runner `tests/run_tests.py` |
 | `test_ports/` | raylib bindings and binaries (`raylib.dll`, `raylib.lib`, `raylibdll.lib`) |
@@ -37,8 +41,8 @@ decision under "Decision log" at the bottom.
 ```
 source .ja -> preprocess -> lex -> parse -> AST
 AST -> Compiler -> Chunk (functions of stack instructions, constants, locals)
-Chunk -> Vm::run          (reference backend)
-Chunk -> LlvmBackend      (only native backend; optional at build time)
+Chunk -> Vm::run          (reference backend, runs everything)
+Chunk -> LlvmBackend      (only native backend, optional at build time)
 std/*.ja runs on top of a small native core (`__`-prefixed globals).
 ```
 
@@ -62,8 +66,14 @@ ctest --test-dir build-cmake
 
 python tests\run_tests.py            # golden tests
 python tests\run_tests.py --update   # regenerate .expected after reviewing output
+python tests\differential.py        # VM vs the LLVM native backend
+python tests\fuzz_diff.py           # fuzz the same comparison
+python tools\package.py             # package a Meson build into dist/
+meson compile -C build package      # same, through Meson
 ```
 
+- The native backend needs an LLVM-enabled build (`-Dllvm=enabled` when
+  `llvm-config` is on PATH); a build without LLVM still runs everything on the VM.
 - A running Jaco game can lock `build\jaco.exe`; close it or use another build dir.
 - Style: `snake_case` functions/variables/parameters/members, `PascalCase`
   structs/classes/enums/namespaces, lowercase comments only where useful.
@@ -83,203 +93,46 @@ python tests\run_tests.py --update   # regenerate .expected after reviewing outp
 
 ---
 
-# Phase 1 - Strict bit sizes
+# Remaining work
 
-**Problem:** annotations are required and type names validated, but widths are
-only applied at some sites. `i8 x = 300` currently stores 300 unless the source
-writes `(i8)300`.
+Phase 6 continuation - the polish list. Everything below is still open:
 
-**Design:**
-- Track `TypeRef` per local slot (`FunctionState::slot_types`), per global
-  (`Compiler::global_types`) and per class field.
-- Insert `OpCode::Cast` (mode 0) after the value is produced, before it is
-  stored or returned, for: initialization, `=`, compound assignment, `++`/`--`,
-  parameter binding, `return`, field writes, `SetIndex` when the container type
-  is known (`T[]` / `Vector<T>.set`).
-- VM `cast_value` already masks with `mask_integer` and sets `int_bits` /
-  `int_signed`; do not duplicate the masking in the compiler, emit the cast.
-- `bool` is the boolean type (distinct `ValueKind::Bool`). `i1`/`u1` are 1-bit
-  integers: `i1` sign-extends (1 -> -1), `u1` is 0/1. Do not conflate them.
-- Apply the *declared* type of the destination, not the source expression type.
-
-**Tests (`tests/cases/widths.ja`):** `i8 127 + 1 -> -128`, `u8 255 + 1 -> 0`,
-`i16`, `u32`, `i64`, `i128` exactness, `u128` printing, field write wrapping,
-parameter wrapping, return wrapping, `Vector<i8>`-style element writes if
-feasible.
-
-**Acceptance:** all of the above pass, golden suite unchanged otherwise.
-
-# Phase 2 - Runtime errors and stack traces
-
-**Problem:** `Instruction::line` is always 1 (`Compiler::emit`), there is no
-stack trace, and most runtime problems silently return `null`.
-
-**Design:**
-- Give `Compiler` a `current_line` updated by `compile_statement` and
-  `compile_expression`; `emit()` stores it in `Instruction::line`.
-- Track call frames with `FunctionProto::name`; on a `RuntimeError` build a
-  trace of `name (file:line)` entries, innermost first, plus the VM stack depth.
-- Print using the existing clang-style renderer in `src/Diagnostics.cpp`:
-  `error: message`, `--> file:line`, the source line, caret, then the trace.
-- Keep the documented lenient semantics (`null` for missing fields/indexes,
-  division by zero) unless the user says otherwise, but FFI failures, invalid
-  native pointers, and explicit VM errors must be clean errors with traces.
-- Add an intrinsic `error(message)` that throws a Jaco runtime error.
-
-**Acceptance:** `tests/errors/` negative tests comparing stderr, e.g. calling a
-missing DLL symbol, `error("boom")`, deep call chain showing every frame.
-
-# Phase 3 - Garbage collection
-
-**Problem:** `std::shared_ptr` frees acyclic data but leaks cycles
-(object <-> closure <-> frame), and frames of finished calls can be kept alive.
-
-**Design options:**
-- Preferred: VM-owned heap arena of `GcObject`s + mark-sweep. Roots: value
-  stack, all live frames and their slots (frames themselves are GC objects),
-  globals, class/method tables, host handles from the C API. Collect at
-  allocation thresholds.
-- Alternative: keep `shared_ptr` but use `weak_ptr` for back-edges where the
-  cycle is known (closures -> captured frame is the main one). Fragile.
-- Keep the embedding API valid across collections: `JacoVmHandle` owns a VM and
-  every Value it returns must be rooted (handle table or GC-visible root list).
-
-**Acceptance:** stress test creating cyclic closures/objects in a loop stays at
-flat memory; all golden tests pass; the embed test passes; a long-running VM
-session does not grow without bound.
-
-# Phase 4 - Full FFI (libffi) and raylib headers
-
-**Current state:** `extern "C" from "lib" using "import.lib" { ... }` works on
-the VM for scalar int/pointer/string signatures, and natively for the same with
-the linker. `vendor/libffi` is vendored but not built.
-
-**libffi integration:**
-1. Build libffi (MSYS2 autotools or its MSVC build) and link it in Meson/CMake.
-2. In `src/Ffi.cpp`, replace the fixed `call_int`/`call_void` switch with
-   `ffi_prep_cif` + `ffi_call`, building `ffi_type` descriptors from `TypeRef`:
-   integers -> `ffi_type_[u]int8/16/32/64`, floats -> `ffi_type_float/double`,
-   pointers/strings -> `ffi_type_pointer`, structs -> `ffi_type_struct` from the
-   class field layout, `void` -> `ffi_type_void`.
-3. Marshal `Value`s into a byte buffer per `ffi_type` and copy results back.
-   Support varargs for `printf`-style externs if cheap; otherwise reject with a
-   clear error.
-
-**Raylib header translation (big task):**
-- Fetch from https://github.com/raysan5/raylib/tree/master/src: `raylib.h`,
-  `raymath.h`, `rlgl.h`, `rcamera.h`, `rgestures.h`, `reasings.h`,
-  `raudio.h`, plus `config.h` where needed.
-- Create `std/raylib/raylib.ja`, `raymath.ja`, `rlgl.ja`, `rcamera.ja`,
-  `rgestures.ja`, `reasings.ja`, `raudio.ja` and a `std/raylib/mod.ja` that
-  imports them all.
-- Order inside each file: `#define` constants, enums (exact numeric values),
-  data-only structs with **exact field order and types** (remember structs have
-  no methods), then `extern "C" from RAYLIB_LIBRARY using ...` declarations.
-- Colors: `Color { u8 r, g, b, a; }` is 4 bytes; many functions take it by value -
-  libffi handles it if the struct layout is right. `Vector2 { f32 x, y; }` is 8
-  bytes. `Camera2D` is 24 bytes.
-- Pointers (`LoadTexture` returns `Texture2D` by value, `GetMousePosition`
-  returns `Vector2`) need struct returns, which libffi supports.
-- Keep the existing integer-friendly `test_ports/raylib.ja` working meanwhile.
-- Acceptance: a demo using `Vector2`, `Color`, `Rectangle`, `LoadTexture` and
-  input runs on the VM and as a native exe.
-
-# Phase 5 - asm backend must match the VM subset exactly
-
-**Known bug:** `tests/proj/input_proba.ja` prints `0` and exits on the VM, but
-the native exe hangs. Reproduce:
-
-```powershell
-jaco tests\proj\input_probe.ja                 # vm: prints 0, exits
-jaco tests\proj\input_probe.ja -o probe.exe    # native
-.\probe.exe                                   # hangs
-```
-
-**Method:**
-1. Bisect: remove the `__writeln(IsKeyPressed(32))` from the loop; replace the
-   `while (!WindowShouldClose() && frames < 60)` with `while (frames < 60)`;
-   inspect emitted jumps in `probe.asm` (`jaco asm ... -o probe.asm`).
-2. Suspects: extern bool returns, `&&` lowering, `%r10` argc slot clobbering,
-   eval-depth bookkeeping in the print special case.
-3. Build a differential harness `tests/differential.py`: run a list of
-   programs on the VM and natively, compare stdout and exit code.
-4. Cover every supported opcode: ints, floats, comparisons, casts, arrays
-   (`MakeArray`/`GetIndex`/`SetIndex`/`__new_array`), extern calls, defaults,
-   switch/match, loops, nested calls, recursion.
-5. Fuzz small generated programs once the harness is stable.
-6. ABI checklist: Windows x64 register order, 32-byte shadow space, 5th+
-   arguments on the stack, 16-byte stack alignment before `call`, float args
-   in xmm0-3, float returns in xmm0, bool returns normalized with `movzbq`.
-
-**Rule:** the native backend may support a subset, but for every opcode it
-supports it must behave exactly like the VM. Unsupported opcodes must fail
-loudly at compile time - never miscompile silently.
-
-# Phase 6 - Toward "perfect"
-
-- Full static type checker: inference, generics, field/method existence,
-  return checks, const-correctness for `const` methods and `mutable` fields,
-  visibility enforcement (`private`/`public`).
-- `constexpr` with real compile-time evaluation, `volatile` (meaningful in the
-  native backend), `static` fields/methods semantics.
-- `match` as an expression and enum-variant patterns; exhaustive checks.
-- Error codes, multi-error reporting, warnings (unused variables, shadowing,
-  unreachable code), `--json` diagnostics.
-- Formatter (`jaco fmt`), LSP, package manager, docs site, playground.
+- Full static type checker: inference, generics checking, field/method
+  existence, const-correctness for `const` methods and `mutable` fields,
+  visibility enforcement (`private`/`public`). Return checks are done.
+- `constexpr` with real compile-time evaluation, meaningful `volatile`,
+  `static` field/method semantics.
+- Diagnostics: error codes, multi-error reporting, warnings (unused variables,
+  shadowing, unreachable code), `--json` diagnostics.
+- Tooling: `jaco fmt` formatter, deeper LSP, package manager, docs site,
+  playground.
 - Portable bytecode: explicit little-endian encoding, fixed 128-bit format.
-- More stdlib: map/set, JSON, time, filesystem, testing module.
+- More stdlib: map/set, JSON, time, testing module (`std/fs.ja` exists).
+- Native backend parity: classes/objects/methods, closures, variadic
+  functions, string concatenation and 128-bit integers are VM-only today
+  (rejected loudly); struct-by-value raylib calls; native arithmetic is 64-bit
+  two's complement while the VM is 128-bit exact.
 - Cross-platform native backends: x86-64 SysV (Linux/macOS), ARM64.
 - Self-hosting experiments: write a non-trivial tool in Jaco (JSON parser,
   calculator, static site generator) and fix the pain points it reveals.
 
-# Working autonomously
+## Working autonomously
 
-- Pick the first unchecked task, do it end to end, test it, update this file.
-- If blocked by a missing dependency (e.g. libffi build), do the next
+- Pick the first open task, do it end to end, test it, update this file.
+- If blocked by a missing dependency (e.g. an LLVM build), do the next
   independent task instead and leave a note.
-- Keep a "Progress" section at the bottom: done / in progress / blocked.
-- Commit after each completed phase item.
+- Commit after each completed item.
 
 ## Progress
 
-- [x] Phase 1 - strict bit sizes (casts now applied at init, assignment,
-      compound assignment, ++/--, parameter binding, returns, field writes,
-      class field defaults and `T[]` element writes; `tests/cases/widths.ja`)
-- [x] Phase 2 - runtime errors and stack traces
-      (`Instruction::line` is populated by the compiler; runtime errors
-      render clang-style with the source line and a frame trace; `error(msg)`
-      intrinsic; FFI and null-pointer failures are clean errors;
-      `tests/errors/` + `tests/run_error_tests.py`)
-- [x] Phase 3 - garbage collection (`src/Gc.cpp`: weak heap registry +
-      mark-sweep cycle collector rooted at the VM; `tests/cases/gc.ja`;
-      200k stress iterations peak at ~13 MB)
-- [x] Phase 4 - libffi + raylib headers
-      libffi integration is done (`src/Ffi.cpp` + `src/ExternSignature.cpp`,
-      enabled when libffi is found; MSYS2 libffi works on Windows). raylib.h,
-      raymath.h, rlgl.h and rcamera.h are translated by
-      `tools/translate_raylib.py` into `std/raylib/`; `rgestures.ja` is hand
-      written for the exported subset. `reasings.h` and `raudio.h` no longer
-      exist at the upstream paths, so they were not fetched.
-- [x] Phase 5 - asm parity and differential tests (`tests/differential.py`,
-      `tests/fuzz_diff.py`, corpus in `tests/diff/`; the `input_probe` hang and
-      the `&&`/`||` depth miscompile are fixed)
-- [ ] Phase 6 - polish list
-      Started: `jaco lsp` (diagnostics and completion over stdio,
-      `tests/lsp_test.py`), `editor/tree-sitter-jaco` and `editor/zed-jaco`
-      (Zed extension with highlighting and the LSP adapter), `#elif` in the
-      preprocessor. The native backend gained `std.io.println`, `.Length` and
-      `**`, and a release+LTO+strip build cuts the compiler
-      binary from ~2.1 MB to ~0.9 MB.
-      Done since: `match` works as an expression (enum patterns included) and
-      match expressions are checked for exhaustiveness
-      (`tests/cases/match_expr.ja`, `tests/errors/match_not_exhaustive.ja`).
-      Non-void functions are now checked for a return on every path (and
-      reject a bare `return`), `tests/cases/returns.ja` plus
-      `tests/errors/missing_return.ja` / `bare_return.ja`. The native `main`
-      wrapper supports `envp` as a third parameter (`tests/diff/main_envp.ja`).
-      The native backend is now LLVM only: `AsmBackend` is deleted, LLVM is
-      the default for `-o`, and all 37 differential programs pass on it
-      (`python tests/differential.py`).
+Done so far (details in the git history and the decision log below):
+Phases 1-5 - strict bit sizes, runtime errors with stack traces, garbage
+collection, libffi FFI with raylib headers, and native/VM parity work. Since
+then: `match` expressions with enum patterns and exhaustiveness checks,
+return checks for non-void functions, `main`'s third `envp` parameter, the asm
+backend removed (LLVM is the only native backend and the default), packaging
+(`jaco-lsp` executable plus `dist/` with libffi and `std/`), and dynamic-CRT
+linking so native executables are ~9 KB instead of ~120 KB.
 
 ## Decision log
 
@@ -482,6 +335,17 @@ loudly at compile time - never miscompile silently.
   parameters), matching what asm did.
 - `JACO_DUMP_IR=1` writes the unoptimized LLVM IR next to the object file;
   it is the quickest way to debug a native miscompile.
+- Packaging: `tools/package.py` (run as `meson compile -C build package`)
+  copies `jaco`, `jaco-lsp`, the libffi shared library and `std/` into `dist/`;
+  Meson builds are preferred when no build directory is given. `std/` has to
+  ship because imports are resolved next to the executable. The libffi file
+  keeps its SONAME name (`libffi-8.dll`, `libffi.so.8`): the executable's
+  import table records that exact name, so renaming it breaks loading (a
+  static libffi was tried and needs mingw runtime symbols that do not link
+  cleanly here).
+- `jaco-lsp` is a second executable (`src/LspMain.cpp`) sharing
+  `jaco_runtime`, so editors can launch the language server directly instead
+  of `jaco lsp`.
 - `-O0..-O3` now select the LLVM optimization pipeline (`-O` before this only
   drove the bytecode constant folder, so every native build used O2). Without
   a flag the native backend still uses O2. Measured on this machine: debug
