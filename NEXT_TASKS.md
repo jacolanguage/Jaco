@@ -120,9 +120,6 @@ these before polishing features:
    the current state. Error codes, multiple errors per compile, warnings
    (unused, shadowing, unreachable) and `--json` output are what makes a
    language pleasant to use and testable in CI.
-4. **Namespacing ergonomics.** `import std/io` not giving `io::` is a paper
-   cut every new user hits. Decide it once (implicit using for std, an alias
-   syntax, or keep it explicit) and document the decision.
 
 ## Phase 6 continuation
 
@@ -194,7 +191,8 @@ ones skipped), which already caught and fixed real drift (a struct method
 the language rejects, `string::upper` without its namespace, a macro that
 collided with a function name). Class-member visibility is enforced: private
 fields, methods and static members are only reachable from inside their own
-class.
+class. The standard library is reachable without its prefix (`io::println`
+after `import std/io`), with `std` searched last so nothing existing changes.
 
 ## Decision log
 
@@ -487,3 +485,12 @@ class.
   methods are exempt because they have no receiver. There is no const
   qualifier on variables or parameters yet, so "const" only constrains the
   method's own `this`.
+- Namespacing ergonomics, decided: keep explicit namespacing, but make `std`
+  an implicit last-resort namespace. `import std/io` now gives `io::println`
+  without a `using` directive. It is searched after locals, class members,
+  explicit `using` directives and the current namespace, so every name that
+  resolved before resolves to the same thing (a name that used to be an
+  error can now find a std name). An alias syntax (`import ... as ...`) was
+  rejected as unnecessary for now; `using namespace std;` still works and
+  takes priority. `tests/cases/implicit_std.ja` and `std_shadowing.ja` pin
+  the behavior and the precedence.

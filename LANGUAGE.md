@@ -30,7 +30,10 @@ import std/*
 
 `from path import { a, b }` loads `path/a.ja` and `path/b.ja`;
 `import path/*` loads every `.ja` file in that directory. Imported names are
-still accessed through their namespace (`std::io::println`). A using directive
+still accessed through their namespace (`std::io::println`). The standard
+library is also found without its `std` prefix - after `import std/io`,
+`io::println` works - but `std` is searched last, so a local, class member,
+`using` directive or same-named namespace always wins. A using directive
 drops the prefix for a whole file:
 
 ```ja

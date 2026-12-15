@@ -519,6 +519,10 @@ std::string Compiler::resolve_global_path(const std::string& name) {
             return candidate;
         }
     }
+    // same last-place std fallback as resolve_name
+    if (global_names.count("std." + name)) {
+        return "std." + name;
+    }
     return "";
 }
 
@@ -623,6 +627,15 @@ Compiler::ResolvedName Compiler::resolve_name(const std::string& name) {
             result.global_name = candidate;
             return result;
         }
+    }
+
+    // std is searched last: an imported standard library name is reachable
+    // without its prefix, but never shadows a local, a class member, an
+    // explicit using directive or the current namespace.
+    if (global_names.count("std." + name)) {
+        result.kind_value = ResolvedKind::Global;
+        result.global_name = "std." + name;
+        return result;
     }
     return result;
 }

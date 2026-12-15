@@ -1,0 +1,11 @@
+import std/io
+
+namespace io {
+    fn println(string text) -> void { __writeln("mine: " + text) }
+}
+
+fn main() -> i32 {
+    io::println("hi")
+    std::io::println("hi")
+    return 0
+}

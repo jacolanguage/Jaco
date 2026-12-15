@@ -1,0 +1,9 @@
+import std/io
+import std/string
+
+fn main() -> i32 {
+    io::println("no prefix needed")
+    io::println(string::upper("jaco"))
+    std::io::println("explicit still works")
+    return 0
+}
