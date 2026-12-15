@@ -428,7 +428,7 @@ int command_init(const std::vector<std::string>& args) {
                   "import std/io\n"
                   "\n"
                   "fn main(i32 argc, i8** argv) -> i32 {\n"
-                  "    io::println(\"Hello from Jaco!\")\n"
+                  "    std::io::println(\"Hello from Jaco!\")\n"
                   "    return 0\n"
                   "}\n");
     std::cout << "created " << manifest << "\n";

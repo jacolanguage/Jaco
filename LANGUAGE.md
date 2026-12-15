@@ -29,7 +29,7 @@ import std/*
 
 `from path import { a, b }` loads `path/a.ja` and `path/b.ja`;
 `import path/*` loads every `.ja` file in that directory. Imported names are
-still accessed through their namespace (`io::println`).
+still accessed through their namespace (`std::io::println`).
 
 ## External libraries (FFI)
 
@@ -212,7 +212,7 @@ A bare field name (`count = 4`) is a compile error. Use `this->count`.
 Namespaces use `::`:
 
 ```ja
-io::println("hi")
+std::io::println("hi")
 Geometry::Detail::double(4)
 Color::Red
 ```
@@ -341,20 +341,20 @@ created. Explicit instantiation at call sites is not required.
 ```ja
 switch (value) {
     case 1:
-        io::println("one")
+        std::io::println("one")
         break
     case 2:
     case 3:
-        io::println("two or three")
+        std::io::println("two or three")
         break
     default:
-        io::println("other")
+        std::io::println("other")
 }
 
 match (value) {
-    0 => io::println("zero")
-    1..10 => io::println("small")
-    _ => io::println("other")
+    0 => std::io::println("zero")
+    1..10 => std::io::println("small")
+    _ => std::io::println("other")
 }
 ```
 
@@ -389,8 +389,8 @@ string label = match (value) {
 import std/io
 import std/string
 
-io::println("hello", 42)
-io::println(string::upper("jaco"))
+std::io::println("hello", 42)
+std::io::println(string::upper("jaco"))
 ```
 
 See the module table in `README.md`. The native core (`__`-prefixed names) is
@@ -417,7 +417,7 @@ backends, with these numbers:
 Buffers are strings (their characters) or integer addresses from `__alloc`.
 `std/io` wraps it as `device_write`, `device_read`, `device_open`,
 `device_close`, `device_seek`, `device_remove`, `device_exists` plus
-`open_read`/`open_write`/`open_append`, and `io::input`/`io::read_line` are
+`open_read`/`open_write`/`open_append`, and `std::io::input`/`std::io::read_line` are
 built on top. The VM implements the numbers in C++ for the host platform; the
 native backend emits real `syscall` instructions on Linux and calls the
 equivalent CRT functions on Windows (which has no stable syscall ABI). The

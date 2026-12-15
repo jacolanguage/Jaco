@@ -30,7 +30,7 @@ if you want to run `jaco` from anywhere.
 import std/io
 
 fn main() -> i32 {
-    io::println("Hello, world!")
+    std::io::println("Hello, world!")
     return 0
 }
 ```
@@ -42,7 +42,9 @@ jaco run hello.ja
 ```
 
 `fn main` is the entry point. Its `i32` return value is the process exit code.
-`import std/io` pulls in `std/io.ja`; `::` is the namespace separator.
+`import std/io` pulls in `std/io.ja`; `::` is the namespace separator, so
+`std::io::println` reaches into `namespace std { namespace io { ... } }`.
+Add `using namespace std;` if you prefer the shorter `std::io::println`.
 
 ## 3. Running and compiling
 
@@ -156,7 +158,7 @@ compile errors.
 import std/io
 import lib/util
 
-io::println(util::triple(14))
+std::io::println(util::triple(14))
 ```
 
 `import lib/util` loads `lib/util.ja` relative to your file or a source
@@ -202,7 +204,7 @@ int main() { std::cout << "Hello\n"; return 0; }
 import std/io
 
 fn main() -> i32 {
-    io::println("Hello")
+    std::io::println("Hello")
     return 0
 }
 ```
@@ -296,11 +298,11 @@ switch (x) { case 1: puts("one"); break; default: puts("other"); }
 ```
 
 ```ja
-switch (x) { case 1: io::println("one") break default: io::println("other") }
+switch (x) { case 1: std::io::println("one") break default: std::io::println("other") }
 match (x) {
-    1 => io::println("one")
-    2..10 => io::println("some")
-    _ => io::println("other")
+    1 => std::io::println("one")
+    2..10 => std::io::println("some")
+    _ => std::io::println("other")
 }
 ```
 
