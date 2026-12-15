@@ -2332,12 +2332,14 @@ int Compiler::compile_function(const NodePtr& fn, bool is_method, bool is_constr
         add_local(parameter_name);
         current().slot_types[static_cast<int>(proto_ptr->locals.size()) - 1] = parameter.type;
         proto_ptr->params.push_back(parameter_name);
+        proto_ptr->param_types.push_back(parameter.type.to_string());
         if (parameter.is_variadic) {
             proto_ptr->variadic_index = static_cast<int>(proto_ptr->params.size() - 1);
         }
     }
     check_type(fn->type, fn->line);
     current().return_type = fn->type;
+    proto_ptr->return_type = fn->type.to_string();
 
     NodePtr body = fn->children[0];
 

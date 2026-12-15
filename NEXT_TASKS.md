@@ -250,10 +250,12 @@ and an enum table (member values when constant) for the native backend.
 - Phase 5: known native-subset limits, documented rather than silently
   miscompiled: arithmetic is 64-bit two's complement while the VM is 128-bit
   exact (overflow past i64, and `u64` values above i64 during arithmetic,
-  differ); array elements and parameters carry no static kind, so printing a
-  non-integer value read from an array or a float / string parameter is
-  assumed integer; division by zero and out-of-range indexes produce `0`
-  natively where the VM produces `null`; shift counts >= 64 wrap at 64 bits.
+  differ); parameters now carry their declared type (see the function
+  metadata entry below) but array elements still carry no static kind, so
+  printing a non-integer value read from an array is assumed integer;
+  division by zero and out-of-range indexes produce `0` natively where the
+  VM produces `null` (an out-of-range string index gives `""` instead of
+  `null`); shift counts >= 64 wrap at 64 bits.
 - FFI `bool` returns are now real `Bool` values in the VM (they were raw
   integers), matching the declared type and the native backend.
 - Phase 2: `Instruction::line` is the line of the innermost statement or
@@ -478,6 +480,20 @@ and an enum table (member values when constant) for the native backend.
   unknown). The compiler fills them from what it already resolves, and
   `jaco disasm` prints them. This is the metadata the native backend will
   read for object layouts instead of reverse-engineering `MakeClass`.
+- Bytecode format version 4 adds function metadata: `FunctionProto` now has
+  `param_types` (parallel to `params`) and `return_type`. The native backend
+  seeds a parameter slot's value shape from its declared type (string/char ->
+  String, floats -> Float, bool -> Bool, arrays/pointers stay Int) and gives a
+  call result its callee's return shape. This fixed three silent
+  miscompiles: string parameters were treated as arrays (`.Length` and
+  indexing read the char buffer as `[count][capacity][...]`), returned strings
+  printed as pointers, and `GetIndex` on any string used the array layout.
+  String indexing now loads the byte and builds a one-character string, and
+  `SetIndex` into a string is ignored like the VM (strings are immutable)
+  instead of writing through the pointer. Float arguments to user functions
+  are no longer rejected: the caller converts an int argument to float (and
+  back) exactly as the VM's parameter binding would. `examples/brainfuck.ja`
+  (a Brainfuck interpreter) runs on both backends and exposed the bugs.
 - Docs examples are a test: `tests/docs_test.py` extracts every fenced `ja`
   block from `LANGUAGE.md`, `GETTING_STARTED.md` and `README.md`, runs it on
   the VM and requires exit code 0; it also runs every `examples/*.ja` except

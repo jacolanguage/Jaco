@@ -1,0 +1,57 @@
+// A Brainfuck interpreter in Jaco. It runs on the bytecode VM and also
+// compiles natively (-o brainfuck.exe --backend llvm), because it only uses
+// the scalar subset: arrays, string indexing, loops, functions and printing.
+
+fn match_jumps(string program) -> i64[] {
+    i64[] jumps = __new_array(program.Length)
+    i64[] stack = __new_array(program.Length)
+    i64 stack_size = 0
+    for (i64 index = 0; index < program.Length; index++) {
+        string instruction = program[index]
+        if (instruction == "[") {
+            stack[stack_size] = index
+            stack_size++
+        } else if (instruction == "]") {
+            stack_size--
+            i64 open = stack[stack_size]
+            jumps[open] = index
+            jumps[index] = open
+        }
+    }
+    return jumps
+}
+
+fn run(string program, i64 tape_size) -> void {
+    i64[] jumps = match_jumps(program)
+    i64[] tape = __new_array(tape_size)
+    for (i64 index = 0; index < tape_size; index++) {
+        tape[index] = 0
+    }
+    i64 pointer = 0
+    i64 pc = 0
+    while (pc < program.Length) {
+        string instruction = program[pc]
+        if (instruction == ">") {
+            pointer++
+        } else if (instruction == "<") {
+            pointer--
+        } else if (instruction == "+") {
+            tape[pointer] = tape[pointer] + 1
+        } else if (instruction == "-") {
+            tape[pointer] = tape[pointer] - 1
+        } else if (instruction == ".") {
+            __write((char)tape[pointer])
+        } else if (instruction == "[") {
+            if (tape[pointer] == 0) { pc = jumps[pc] }
+        } else if (instruction == "]") {
+            if (tape[pointer] != 0) { pc = jumps[pc] }
+        }
+        pc++
+    }
+}
+
+fn main() -> i32 {
+    // the classic "Hello World!\n"
+    run("++++++++[>++++[>++>+++>+++>+<<<<-]>+>+>->>+[<]<-]>>.>---.+++++++..+++.>>.<-.<.+++.------.--------.>>+.>++.", 30000)
+    return 0
+}

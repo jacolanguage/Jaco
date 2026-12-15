@@ -72,6 +72,8 @@ int main() {
     auto function = std::make_shared<FunctionProto>();
     function->name = "main";
     function->params = {"first", "second"};
+    function->param_types = {"i64", "string"};
+    function->return_type = "i64";
     function->locals = {"counter"};
     function->is_method = true;
     function->is_constructor = false;
@@ -129,7 +131,7 @@ int main() {
     // header: "JACOBC" plus the little-endian format version
     CHECK(bytes.size() > 8);
     CHECK(bytes.compare(0, 6, "JACOBC") == 0);
-    CHECK(static_cast<unsigned char>(bytes[6]) == 3);
+    CHECK(static_cast<unsigned char>(bytes[6]) == 4);
     CHECK(static_cast<unsigned char>(bytes[7]) == 0);
 
     // 128-bit constants are stored low half first, exactly two's complement
@@ -156,6 +158,8 @@ int main() {
         const FunctionProto& expected = *function;
         CHECK(actual.name == expected.name);
         CHECK(actual.params == expected.params);
+        CHECK(actual.param_types == expected.param_types);
+        CHECK(actual.return_type == expected.return_type);
         CHECK(actual.locals == expected.locals);
         CHECK(actual.is_method == expected.is_method);
         CHECK(actual.is_constructor == expected.is_constructor);

@@ -1,0 +1,13 @@
+fn letter(string text, i64 index) -> string { return text[index] }
+fn length(string text) -> i64 { return text.Length }
+fn first(string text) -> string { return text[0] }
+
+fn main() -> i32 {
+    __writeln(letter("alpha", 1))
+    __writeln(letter("alpha", -1))
+    __writeln(length("alpha"))
+    __writeln(first("jaco"))
+    string word = "jaco"
+    __writeln(word[2])
+    return 0
+}

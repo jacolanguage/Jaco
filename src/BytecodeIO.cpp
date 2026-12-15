@@ -16,7 +16,8 @@ namespace Jaco {
 //   entry    i32 (function index, -1 when there is no entry)
 //   count    i32 number of functions
 //   function name(str), is_method(u8), is_constructor(u8), variadic(i32),
-//            params: count(i32) + str*, locals: count(i32) + str*,
+//            params: count(i32) + str*, param types: count(i32) + str*,
+//            return type(str), locals: count(i32) + str*,
 //            constants: count(i32) + (kind u8, payload),
 //            code: count(i32) + (op i32, operand i32, operand2 i32, line i32)
 //   classes  count(i32) + (name str, parent str, is_struct u8,
@@ -36,7 +37,7 @@ namespace Jaco {
 namespace {
 
 const char magic[6] = {'J', 'A', 'C', 'O', 'B', 'C'};
-constexpr uint16_t format_version = 3;
+constexpr uint16_t format_version = 4;
 
 // The old unversioned files were "JACOBC01": magic followed by the ASCII "01".
 constexpr uint16_t legacy_version = ('0' | ('1' << 8));
@@ -198,6 +199,11 @@ void write_chunk(std::ostream& stream, const Chunk& program) {
         for (const std::string& Param : function->params) {
             write_string(stream, Param);
         }
+        write_int32(stream, static_cast<int32_t>(function->param_types.size()));
+        for (const std::string& type : function->param_types) {
+            write_string(stream, type);
+        }
+        write_string(stream, function->return_type);
         write_int32(stream, static_cast<int32_t>(function->locals.size()));
         for (const std::string& local : function->locals) {
             write_string(stream, local);
@@ -272,6 +278,11 @@ Chunk read_chunk(std::istream& stream) {
         for (int32_t Param = 0; Param < param_count; Param++) {
             function->params.push_back(read_string(stream));
         }
+        int32_t param_type_count = read_count(stream, "parameter type");
+        for (int32_t type = 0; type < param_type_count; type++) {
+            function->param_types.push_back(read_string(stream));
+        }
+        function->return_type = read_string(stream);
         int32_t local_count = read_count(stream, "local");
         for (int32_t local = 0; local < local_count; local++) {
             function->locals.push_back(read_string(stream));

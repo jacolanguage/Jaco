@@ -40,6 +40,8 @@ struct Constant {
 struct FunctionProto {
     std::string name;
     std::vector<std::string> params;
+    std::vector<std::string> param_types;   // parallel to params
+    std::string return_type;
     std::vector<std::string> locals;
     std::vector<Instruction> code;
     std::vector<Constant> constants;

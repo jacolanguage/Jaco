@@ -57,6 +57,27 @@ long long bits_of(double value) {
     return bits;
 }
 
+// The value shape a declared Jaco type has in an i64 slot.
+Kind kind_of_declared_type(const std::string& type) {
+    std::string base = type.substr(0, type.find_first_of("<*["));
+    if (type.find('*') != std::string::npos || type.find('[') != std::string::npos) {
+        return Kind::Int;   // arrays and pointers are integer-sized slots
+    }
+    if (base == "string" || base == "char") {
+        return Kind::String;
+    }
+    if (base == "f32" || base == "f64" || base == "f16") {
+        return Kind::Float;
+    }
+    if (base == "bool") {
+        return Kind::Bool;
+    }
+    if (base == "void") {
+        return Kind::Null;
+    }
+    return Kind::Int;
+}
+
 std::string constant_text(const FunctionProto& proto, int index) {
     if (index < 0 || index >= static_cast<int>(proto.constants.size())) {
         return "";
@@ -469,6 +490,11 @@ bool Emitter::compile_function(int proto_index, std::string& error) {
     int eval_depth = 0;
     std::vector<Meta> meta(512);
     std::vector<Meta> slot_meta(static_cast<size_t>(locals_count));
+    // parameters carry their declared type, so string and float parameters
+    // are not mistaken for integers (array and pointer shapes stay Int)
+    for (size_t index = 0; index < proto.param_types.size() && index < slot_meta.size(); index++) {
+        slot_meta[index].kind = kind_of_declared_type(proto.param_types[index]);
+    }
     std::map<size_t, std::string> function_names;
 
     std::vector<AllocaInst*> temp_slots;
@@ -1275,18 +1301,30 @@ bool Emitter::compile_function(int proto_index, std::string& error) {
                     return fail("unknown function '" + name + "'");
                 }
                 std::vector<Value*> call_args;
-                size_t parameter_count = program_chunk->functions[static_cast<size_t>(target->second)]->params.size();
-                for (size_t index = 0; index < parameter_count && index < static_cast<size_t>(arg_count); index++) {
-                    // parameters carry no static kind into the callee, so a
-                    // float would be treated as an integer there
-                    if (meta[static_cast<size_t>(callee_index + 1 + static_cast<int>(index))].kind == Kind::Float) {
-                        return fail("float arguments to user functions are not supported");
-                    }
-                }
+                const FunctionProto& callee_proto =
+                    *program_chunk->functions[static_cast<size_t>(target->second)];
+                size_t parameter_count = callee_proto.params.size();
                 for (size_t index = 0; index < parameter_count; index++) {
-                    call_args.push_back(index < static_cast<size_t>(arg_count)
-                        ? static_cast<Value*>(load(callee_index + 1 + static_cast<int>(index)))
-                        : static_cast<Value*>(ConstantInt::get(i64_type, 0)));
+                    if (index >= static_cast<size_t>(arg_count)) {
+                        call_args.push_back(ConstantInt::get(i64_type, 0));
+                        continue;
+                    }
+                    int slot = callee_index + 1 + static_cast<int>(index);
+                    Value* raw = load(slot);
+                    // match what the VM's parameter binding does: a float
+                    // destination converts an integer and vice versa
+                    Kind wanted = index < callee_proto.param_types.size()
+                        ? kind_of_declared_type(callee_proto.param_types[index])
+                        : Kind::Int;
+                    Kind argument = meta[static_cast<size_t>(slot)].kind;
+                    if (wanted == Kind::Float && argument != Kind::Float) {
+                        raw = builder.CreateBitCast(
+                            builder.CreateSIToFP(raw, double_type), i64_type);
+                    } else if (wanted != Kind::Float && argument == Kind::Float) {
+                        raw = builder.CreateFPToSI(
+                            builder.CreateBitCast(raw, double_type), i64_type);
+                    }
+                    call_args.push_back(raw);
                 }
                 call_args.push_back(ConstantInt::get(i64_type, arg_count));
                 queue.push_back(target->second);
@@ -1296,7 +1334,7 @@ bool Emitter::compile_function(int proto_index, std::string& error) {
                 }
                 Value* called = builder.CreateCall(callee, call_args);
                 builder.CreateStore(called, temp(callee_index));
-                meta[static_cast<size_t>(callee_index)].kind = Kind::Int;
+                meta[static_cast<size_t>(callee_index)].kind = kind_of_declared_type(callee_proto.return_type);
                 eval_depth = callee_index + 1;
                 break;
             }
@@ -1367,6 +1405,40 @@ bool Emitter::compile_function(int proto_index, std::string& error) {
             }
             case OpCode::GetIndex: {
                 eval_depth -= 2;
+                Kind source_kind = meta[static_cast<size_t>(eval_depth)].kind;
+                if (source_kind == Kind::String) {
+                    // a string indexes as a one-character string; out of
+                    // range gives "" (the VM gives null)
+                    Type* i8_type = Type::getInt8Ty(context);
+                    Value* pointer = builder.CreateIntToPtr(
+                        load(eval_depth), PointerType::get(context, 0));
+                    Value* index_value = load(eval_depth + 1);
+                    Value* zero = ConstantInt::get(i64_type, 0);
+                    Value* length = builder.CreateCall(strlen_function, {pointer});
+                    Value* adjusted = builder.CreateAdd(
+                        index_value,
+                        builder.CreateSelect(builder.CreateICmpSLT(index_value, zero),
+                                             length, zero));
+                    Value* in_range = builder.CreateAnd(
+                        builder.CreateICmpSGE(adjusted, zero),
+                        builder.CreateICmpSLT(adjusted, length));
+                    Value* safe = builder.CreateSelect(in_range, adjusted, zero);
+                    Value* byte = builder.CreateLoad(
+                        i8_type, builder.CreateGEP(i8_type, pointer, safe));
+                    Value* memory = builder.CreateCall(
+                        malloc_function, {ConstantInt::get(i64_type, 2)});
+                    builder.CreateStore(
+                        builder.CreateSelect(in_range, byte, ConstantInt::get(i8_type, 0)),
+                        memory);
+                    builder.CreateStore(ConstantInt::get(i8_type, 0),
+                                        builder.CreateGEP(i8_type, memory,
+                                                          ConstantInt::get(i64_type, 1)));
+                    builder.CreateStore(builder.CreatePtrToInt(memory, i64_type),
+                                        temp(eval_depth));
+                    meta[static_cast<size_t>(eval_depth)].kind = Kind::String;
+                    eval_depth++;
+                    break;
+                }
                 Value* array = builder.CreateIntToPtr(load(eval_depth), PointerType::get(context, 0));
                 Value* index_value = load(eval_depth + 1);
                 Value* count = builder.CreateLoad(
@@ -1407,6 +1479,13 @@ bool Emitter::compile_function(int proto_index, std::string& error) {
             }
             case OpCode::SetIndex: {
                 eval_depth -= 3;
+                if (meta[static_cast<size_t>(eval_depth)].kind == Kind::String) {
+                    // the VM ignores writes into strings (they are immutable)
+                    builder.CreateStore(load(eval_depth + 2), temp(eval_depth));
+                    meta[static_cast<size_t>(eval_depth)] = Meta{};
+                    eval_depth++;
+                    break;
+                }
                 Value* array = builder.CreateIntToPtr(load(eval_depth), PointerType::get(context, 0));
                 Value* index_value = load(eval_depth + 1);
                 Value* new_value = load(eval_depth + 2);
