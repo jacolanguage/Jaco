@@ -1196,6 +1196,16 @@ bool Emitter::compile_function(int proto_index, std::string& error) {
                 if (external != extern_signatures.end()) {
                     Function* declared = declare_extern(name);
                     if (!declared) {
+                        for (const ExternType& parameter : external->second.params) {
+                            if (parameter.kind == ExternType::Kind::Struct) {
+                                return fail("struct-by-value arguments to external functions are not supported yet ('" +
+                                            name + "')");
+                            }
+                        }
+                        if (external->second.result.kind == ExternType::Kind::Struct) {
+                            return fail("struct returns from external functions are not supported yet ('" +
+                                        name + "')");
+                        }
                         return fail("cannot declare external function '" + name + "'");
                     }
                     std::vector<Value*> call_args;
