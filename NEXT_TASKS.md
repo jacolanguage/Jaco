@@ -97,6 +97,33 @@ meson compile -C build package      # same, through Meson
 
 Phase 6 continuation - the polish list. Everything below is still open:
 
+- Native backend: full language support. It is a scalar-only backend today:
+  classes/objects, structs, methods, closures, variadic functions, string
+  concatenation and 128-bit integers are VM-only (rejected loudly), and
+  native arithmetic is 64-bit two's complement while the VM is 128-bit exact.
+  The proper fix is to give the native backend the language's object model,
+  in stages:
+
+  1. Class metadata in the `Chunk`: the compiler already knows fields,
+     order and parents (`class_fields`, `class_field_order`,
+     `class_parents`); serialize a class table (and enum member values)
+     through `BytecodeIO` instead of reverse-engineering `MakeClass`.
+  2. Struct/object values: `NewInstance` allocates a layout-sized block,
+     `SetField`/`GetField` become GEP + store/load, object literals and
+     positional constructors work, and slot metadata records the class name
+     (so `.Length` and `.field` are distinguishable). No GC - the native
+     subset can leak and say so.
+  3. Struct-by-value extern calls: build LLVM struct types from the layout,
+     pack objects into aggregates for arguments and unpack aggregate returns
+     into fresh objects; LLVM implements the platform ABI (registers, sret).
+  4. Global initialization: compile the module init function and call it
+     before `main`, so enum constants (`Color::Red`), library globals and
+     global variables exist natively.
+  5. Then methods, closures, variadic functions, string concatenation and
+     128-bit integers for full parity.
+
+  Until those stages exist, programs that need the dynamic runtime run on
+  the VM.
 - Full static type checker: inference, generics checking, field/method
   existence, const-correctness for `const` methods and `mutable` fields,
   visibility enforcement (`private`/`public`). Return checks are done.
@@ -108,34 +135,6 @@ Phase 6 continuation - the polish list. Everything below is still open:
   playground.
 - Portable bytecode: explicit little-endian encoding, fixed 128-bit format.
 - More stdlib: map/set, JSON, time, testing module (`std/fs.ja` exists).
-- Native backend parity: classes/objects/methods, closures, variadic
-  functions, string concatenation and 128-bit integers are VM-only today
-  (rejected loudly); struct-by-value raylib calls; native arithmetic is 64-bit
-  two's complement while the VM is 128-bit exact.
-
-  The proper path for struct-by-value externs (so `examples/raylib_demo.ja`
-  builds natively) is to give the native backend an object model, in stages:
-
-  1. Class metadata in the `Chunk`: the compiler already knows fields,
-     order and parents (`class_fields`, `class_field_order`,
-     `class_parents`); serialize a class table (and enum member values)
-     through `BytecodeIO` instead of reverse-engineering `MakeClass`.
-  2. Struct values: `NewInstance` allocates a layout-sized block,
-     `SetField`/`GetField` become GEP + store/load, object literals and
-     positional constructors work, and slot metadata records the class name
-     (so `.Length` and `.field` are distinguishable). No GC - the native
-     subset can leak and say so.
-  3. Struct-by-value extern calls: build LLVM struct types from the layout,
-     pack objects into aggregates for arguments and unpack aggregate returns
-     into fresh objects; LLVM implements the platform ABI (registers, sret).
-  4. Global initialization: compile the module init function and call it
-     before `main`, so enum constants (`Color::Red`, `KeyboardKey::KEY_*`),
-     raylib color globals and global variables exist natively.
-  5. Then methods, closures, variadic functions, string concatenation and
-     128-bit integers for full parity.
-
-  Stages 0-3 are the key path for raylib; until they exist those programs run
-  on the VM.
 - Cross-platform native backends: x86-64 SysV (Linux/macOS), ARM64.
 - Self-hosting experiments: write a non-trivial tool in Jaco (JSON parser,
   calculator, static site generator) and fix the pain points it reveals.
