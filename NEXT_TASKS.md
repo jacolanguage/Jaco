@@ -486,6 +486,13 @@ loudly at compile time - never miscompile silently.
   drove the bytecode constant folder, so every native build used O2). Without
   a flag the native backend still uses O2. Measured on this machine: debug
   compiler 13.4 MB, release+LTO 1.35 MB, stripped 0.77 MB.
+- Native executables are no longer huge: on MSVC-based Windows toolchains the
+  link uses the dynamic CRT (`/NODEFAULTLIB:libcmt`, `/DEFAULTLIB:msvcrt`,
+  `/DEFAULTLIB:legacy_stdio_definitions`) when `clang -dumpmachine` reports a
+  `*-msvc` target. The static CRT was ~110 KB of every exe. Measured: empty
+  main 118.8 KB -> 8.7 KB, snake + raylib 123.9 KB -> 12.8 KB. Nothing is
+  compressed or packed; the exe imports the CRT that ships with Windows, and
+  the object is still optimized normally.
 - Native externs now keep two things the asm removal had dropped: the real C
   symbol name (a Jaco global may be namespaced, e.g. `raylib.InitWindow` is
   the symbol `InitWindow`) and the link/runtime libraries from

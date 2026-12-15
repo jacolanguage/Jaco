@@ -1,3 +1,4 @@
+#include <cstdio>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -70,6 +71,28 @@ Chunk compile_file(const std::string& path, int optimization = 0, const std::vec
 int run_chunk(const Chunk& compiled, const std::vector<std::string>& arguments) {
     Vm machine;
     return machine.run(compiled, arguments);
+}
+
+std::string capture_command(const std::string& command) {
+    std::string result;
+#ifdef _WIN32
+    FILE* pipe = _popen(command.c_str(), "r");
+#else
+    FILE* pipe = popen(command.c_str(), "r");
+#endif
+    if (!pipe) {
+        return result;
+    }
+    char buffer[256];
+    while (std::fgets(buffer, sizeof buffer, pipe)) {
+        result += buffer;
+    }
+#ifdef _WIN32
+    _pclose(pipe);
+#else
+    pclose(pipe);
+#endif
+    return result;
 }
 
 std::string find_on_path(const std::string& program) {
@@ -214,7 +237,14 @@ int command_run(const std::vector<std::string>& args) {
         for (const std::string& library : link_info.link_libraries) {
             command += " \"" + library + "\"";
         }
-#ifndef _WIN32
+#ifdef _WIN32
+        // an MSVC-based toolchain links the static CRT by default, which is
+        // most of a small executable's size; prefer the system's dynamic CRT
+        if (capture_command("\"" + c_compiler + "\" -dumpmachine").find("-msvc") != std::string::npos) {
+            command += " -Xlinker /NODEFAULTLIB:libcmt -Xlinker /DEFAULTLIB:msvcrt"
+                       " -Xlinker /DEFAULTLIB:legacy_stdio_definitions";
+        }
+#else
         // math functions (pow, sin, ...) live in libm on Unix systems
         command += " -lm";
 #endif
