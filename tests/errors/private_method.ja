@@ -1,0 +1,9 @@
+class Vault {
+private:
+    fn open() -> i32 { return 1 }
+}
+
+fn main() -> i32 {
+    Vault vault = Vault()
+    return vault.open()
+}

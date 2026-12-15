@@ -1,0 +1,5 @@
+error: 'secret' is private in class 'Vault'
+  --> tests/errors/private_field.ja:11
+   |
+11 |     return vault.secret
+   |                  ^

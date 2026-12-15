@@ -342,7 +342,10 @@ public:
 
 - `private:` / `public:` set the visibility of everything that follows.
 - `private fn clamp() ...` and `public i32 score;` apply visibility to a single declaration.
-- Visibility is parsed and recorded on each member; access enforcement arrives with the type checker.
+- A private field or method can only be used inside its own class: reading, writing,
+  `Class::member` and `super->member` from anywhere else (including a subclass) is
+  a compile error. The check needs a known static type, so an untyped receiver is
+  not checked. Constructors are not checked yet.
 - `constructor(T1, T2) set_all {}` assigns the parameters to the class fields in declaration order. Parameters may be written as types only (`string, i128`).
 - `constructor(...) zero_all {}` sets every field to `null`.
 - Structs are data-only: methods, constructors and inheritance are rejected. Use a class for behavior.

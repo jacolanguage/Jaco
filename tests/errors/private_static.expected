@@ -1,0 +1,5 @@
+error: 'created' is private in class 'Counter'
+  --> tests/errors/private_static.ja:11
+   |
+11 |     return Counter::created
+   |                     ^

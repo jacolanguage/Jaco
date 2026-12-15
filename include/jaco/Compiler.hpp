@@ -49,12 +49,14 @@ private:
     std::set<std::string> type_names;
     std::set<std::string> mutable_fields;
     std::string current_class;
+    std::string class_context;
     std::vector<std::string> using_namespaces;
     std::map<std::string, TypeRef> global_types;
     std::map<std::string, TypeRef> class_fields;
     std::map<std::string, std::vector<std::string>> class_field_order;
     std::map<std::string, std::string> class_qualified;
     std::map<std::string, std::string> class_parents;
+    std::map<std::string, std::set<std::string>> private_members;
     std::map<std::string, std::vector<std::string>> enum_members;
     std::map<std::string, TypeRef> typedef_aliases;    int hidden_counter = 0;
     int optimization_level = 0;
@@ -93,6 +95,10 @@ private:
     void emit_numeric_cast(const TypeRef& type);
     TypeRef* variable_type(const ResolvedName& resolved);
     TypeRef* field_type(const std::string& class_name, const std::string& field_name);
+    std::string normalize_class(const std::string& name);
+    std::string private_owner(const std::string& class_name, const std::string& member_name);
+    void check_member_visibility(const std::string& class_name, const std::string& member_name, int line);
+    void check_static_member_visibility(const std::string& resolved_path, int line);
     std::optional<TypeRef> expression_type(const NodePtr& expression);
     std::optional<TypeRef> element_type(const TypeRef& container);
     void compile_assign(const NodePtr& Node);

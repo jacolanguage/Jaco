@@ -1,0 +1,17 @@
+class Base {
+private:
+    i32 hidden;
+
+public:
+    constructor() { this->hidden = 1 }
+}
+
+class Child : Base {
+public:
+    fn peek() -> i32 { return this->hidden }
+}
+
+fn main() -> i32 {
+    Child child = Child()
+    return child.peek()
+}

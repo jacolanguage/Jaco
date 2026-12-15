@@ -1,0 +1,15 @@
+class Vault {
+private:
+    i32 secret;
+    fn open() -> i32 { return this->secret }
+
+public:
+    constructor(i32 given) { this->secret = given }
+    fn read() -> i32 { return this->open() + this->secret }
+}
+
+fn main() -> i32 {
+    Vault vault = Vault(4)
+    __writeln(vault.read())
+    return 0
+}

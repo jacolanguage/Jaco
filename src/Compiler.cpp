@@ -192,6 +192,10 @@ void Compiler::collect_globals(const std::vector<NodePtr>& items, const std::str
                         class_parents[item->name] = item->text;
                     }
                     for (const NodePtr& member : item->children) {
+                        if (member->visibility == "private" &&
+                            (member->kind == NodeKind::Field || member->kind == NodeKind::FnDecl)) {
+                            private_members[prefix + item->name].insert(member->name);
+                        }
                         if (member->kind != NodeKind::Field) {
                             continue;
                         }
@@ -313,6 +317,59 @@ TypeRef* Compiler::field_type(const std::string& class_name, const std::string& 
         current_name = parent->second;
     }
     return nullptr;
+}
+
+std::string Compiler::normalize_class(const std::string& name) {
+    auto found = class_qualified.find(name);
+    return found == class_qualified.end() ? name : found->second;
+}
+
+std::string Compiler::private_owner(const std::string& class_name, const std::string& member_name) {
+    std::string current_name = normalize_class(class_name);
+    for (int depth = 0; depth < 32 && !current_name.empty(); depth++) {
+        auto found = private_members.find(current_name);
+        if (found != private_members.end() && found->second.count(member_name)) {
+            return current_name;
+        }
+        auto parent = class_parents.find(current_name);
+        if (parent == class_parents.end()) {
+            break;
+        }
+        current_name = normalize_class(parent->second);
+    }
+    return "";
+}
+
+void Compiler::check_member_visibility(const std::string& class_name, const std::string& member_name,
+                                       int line) {
+    if (class_name.empty()) {
+        return;
+    }
+    std::string owner = private_owner(class_name, member_name);
+    if (owner.empty() || normalize_class(class_context) == owner) {
+        return;
+    }
+    throw CompileError("line " + std::to_string(line) + ": '" + member_name +
+                       "' is private in class '" + owner + "'");
+}
+
+void Compiler::check_static_member_visibility(const std::string& resolved_path, int line) {
+    // "Ns::Class::member" resolves to "Ns.Class.member"; the class is the
+    // longest known class prefix of that path.
+    std::string owner_class;
+    std::string member_name;
+    for (const auto& entry : class_qualified) {
+        const std::string& qualified = entry.second;
+        if (qualified.size() > owner_class.size() && resolved_path.size() > qualified.size() + 1 &&
+            resolved_path.compare(0, qualified.size(), qualified) == 0 &&
+            resolved_path[qualified.size()] == '.') {
+            owner_class = qualified;
+            member_name = resolved_path.substr(qualified.size() + 1);
+        }
+    }
+    if (!owner_class.empty()) {
+        check_member_visibility(owner_class, member_name, line);
+    }
 }
 
 std::optional<TypeRef> Compiler::element_type(const TypeRef& container) {
@@ -1562,6 +1619,7 @@ void Compiler::compile_assign(const NodePtr& Node) {
             std::string joined = join_names(path, ".");
             std::string resolved_path = resolve_global_path(joined);
             if (!resolved_path.empty()) {
+                check_static_member_visibility(resolved_path, Node->line);
                 TypeRef* declared = nullptr;
                 auto found = global_types.find(resolved_path);
                 if (found != global_types.end()) {
@@ -1587,6 +1645,9 @@ void Compiler::compile_assign(const NodePtr& Node) {
         }
         compile_expression(target->children[0]);
         std::optional<TypeRef> base_type = expression_type(target->children[0]);
+        if (base_type) {
+            check_member_visibility(base_type->name, target->name, Node->line);
+        }
         TypeRef* declared = nullptr;
         if (base_type) {
             declared = field_type(base_type->name, target->name);
@@ -1705,6 +1766,12 @@ void Compiler::compile_member(const NodePtr& Node) {
         } else {
             emit(OpCode::GetGlobal, string_constant("this"));
         }
+        std::string parent;
+        auto found = class_parents.find(normalize_class(class_context));
+        if (found != class_parents.end()) {
+            parent = found->second;
+        }
+        check_member_visibility(parent, Node->name, Node->line);
         emit(OpCode::SuperGet, string_constant(Node->name));
         return;
     }
@@ -1713,6 +1780,7 @@ void Compiler::compile_member(const NodePtr& Node) {
         std::string joined = join_names(path, ".");
         std::string resolved_path = resolve_global_path(joined);
         if (!resolved_path.empty()) {
+            check_static_member_visibility(resolved_path, Node->line);
             emit(OpCode::GetGlobal, string_constant(resolved_path));
             return;
         }
@@ -1725,6 +1793,10 @@ void Compiler::compile_member(const NodePtr& Node) {
         }
     }
     compile_expression(base);
+    std::optional<TypeRef> base_type = expression_type(base);
+    if (base_type) {
+        check_member_visibility(base_type->name, Node->name, Node->line);
+    }
     emit(OpCode::GetField, string_constant(Node->name));
 }
 
@@ -1748,6 +1820,8 @@ std::vector<std::string> Compiler::flatten_path(const NodePtr& Node) const {
 
 void Compiler::compile_class(const NodePtr& Node, bool is_struct) {
     std::string qualified = qualified_name(Node->name);
+    std::string saved_context = class_context;
+    class_context = qualified;
     emit(OpCode::MakeClass, string_constant(qualified));
     emit(OpCode::DefineGlobal, string_constant(qualified));
 
@@ -1860,6 +1934,7 @@ void Compiler::compile_class(const NodePtr& Node, bool is_struct) {
         }
     }
     current_class = saved_class;
+    class_context = saved_context;
 }
 
 std::string Compiler::extern_type_code(const TypeRef& type) {

@@ -1,0 +1,5 @@
+error: 'open' is private in class 'Vault'
+  --> tests/errors/private_method.ja:8
+  |
+8 |     return vault.open()
+  |                  ^

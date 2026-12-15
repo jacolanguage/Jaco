@@ -192,7 +192,9 @@ is now versioned, explicitly little-endian and 128-bit exact, pinned by
 and run by `tests/docs_test.py` (blocks tagged `ja fragment` are the only
 ones skipped), which already caught and fixed real drift (a struct method
 the language rejects, `string::upper` without its namespace, a macro that
-collided with a function name).
+collided with a function name). Class-member visibility is enforced: private
+fields, methods and static members are only reachable from inside their own
+class.
 
 ## Decision log
 
@@ -468,3 +470,12 @@ collided with a function name).
   `ja fragment` and skipped. The examples were rewritten where they did not
   run (undefined names, `...` placeholders, a struct method, wrong stdlib
   names), so the docs now show code a user can actually paste.
+- Visibility enforcement (the first slice of the type checker): `private`
+  fields, methods and static members are recorded per qualified class and
+  checked on reads, writes, `Class::member` paths and `super->member`. The
+  rule is C++-like: only the declaring class itself may access a private
+  member, never a subclass. A separate `class_context` (not `current_class`)
+  is used because field initializers are compiled before `current_class` is
+  set but are still class code. The check needs a known static type, so a
+  receiver of unknown type (`auto`, a call result) is still unchecked, and
+  constructors are not enforced yet - both recorded for the full checker.

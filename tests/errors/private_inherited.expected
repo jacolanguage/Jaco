@@ -1,0 +1,5 @@
+error: 'hidden' is private in class 'Base'
+  --> tests/errors/private_inherited.ja:11
+   |
+11 |     fn peek() -> i32 { return this->hidden }
+   |                                     ^

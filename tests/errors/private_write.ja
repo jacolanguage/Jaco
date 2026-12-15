@@ -1,0 +1,13 @@
+class Vault {
+private:
+    i32 secret;
+
+public:
+    constructor() { this->secret = 7 }
+}
+
+fn main() -> i32 {
+    Vault vault = Vault()
+    vault.secret = 9
+    return 0
+}

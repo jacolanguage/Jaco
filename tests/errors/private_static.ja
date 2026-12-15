@@ -1,0 +1,12 @@
+class Counter {
+private:
+    static i32 created = 0;
+
+public:
+    constructor() { Counter::created = Counter::created + 1 }
+}
+
+fn main() -> i32 {
+    Counter counter = Counter()
+    return Counter::created
+}
