@@ -149,6 +149,20 @@ The rest of the polish list:
 
   Until those stages exist, programs that need the dynamic runtime run on
   the VM.
+- Threading (cross-platform): the OS part is already solved by C++ -
+  `std::thread`, `std::mutex` and `std::atomic` map to `CreateThread` /
+  `CRITICAL_SECTION` on Windows and pthreads elsewhere, so the VM needs no
+  platform-specific code. The work is in the runtime: (1) the heap registry /
+  GC and the global map are process-wide and unsynchronized today (the
+  documented single-threaded limitation), so they need a mutex first - a
+  stop-the-world scheme can come later; (2) native-core primitives
+  `__thread_spawn(fn)` and `__thread_join(handle)` where each thread owns its
+  own `Vm` and frame stack and shares only the immutable `Chunk` and values
+  passed explicitly; (3) `std/thread.ja` with `Thread` and a `Channel<T>`
+  (mutex + condition variable) for message passing; (4) later `Mutex` and
+  `Atomic` classes for shared memory. Start with isolated workers plus
+  channels (no data races); shared-memory threads are the risky second step.
+  The native backend rejects thread primitives like it rejects `__time_ms`.
 - `constexpr` with real compile-time evaluation, meaningful `volatile`,
   `static` field/method semantics.
 - `++`/`--` on field and index targets (only plain variables work today).

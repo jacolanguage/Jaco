@@ -192,6 +192,41 @@ target = "vm"
 `jaco fetch` downloads git dependencies into `deps/`, and `jaco add` edits
 this file. `target` (or `--backend`) picks the backend: `vm` or `llvm`.
 
+### Using the standard library
+
+Functions are values, so the library's higher-order helpers take lambdas or
+named functions:
+
+```ja
+import std/functional
+import std/io
+
+fn main() -> i32 {
+    i64[] numbers = [1, 2, 3, 4, 5]
+    any[] odds = std::functional::filter(numbers, lambda (any n) -> bool => n % 2 == 1)
+    any[] doubled = std::functional::map(odds, lambda (any n) -> any => n * 2)
+    std::functional::each(doubled, lambda (any n) -> void => std::io::println(n))
+    return 0
+}
+```
+
+JSON parses into ordinary dynamic values - `Map` for objects, arrays for
+arrays, plus strings, integers, floats, booleans and `null`:
+
+```ja
+import std/json
+import std/map
+
+fn main() -> i32 {
+    Map user = std::json::parse("{\"name\": \"jaco\", \"tags\": [\"fast\", \"small\"]}")
+    __writeln(user.get("name"))
+    __writeln(std::json::pretty(user))
+    return 0
+}
+```
+
+`README.md` lists every module and what it contains.
+
 ## 10. C / C++ to Jaco
 
 ### Hello world
