@@ -1,0 +1,13 @@
+i64 counter = 5
+
+fn bump() -> i64 {
+    counter = counter + 1
+    return counter
+}
+
+fn main() -> i32 {
+    __writeln(counter)
+    __writeln(bump())
+    __writeln(counter)
+    return 0
+}

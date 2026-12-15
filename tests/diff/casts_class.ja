@@ -1,0 +1,12 @@
+class Animal { }
+
+class Dog : Animal { }
+
+fn main() -> i32 {
+    Animal animal = Dog()
+    Dog dog = dynamic_cast<Dog>(animal)
+    __writeln(dog != null)
+    Dog bad = dynamic_cast<Dog>(Animal())
+    __writeln(bad == null)
+    return 0
+}

@@ -1,0 +1,18 @@
+fn identity<T>(T value) -> T { return value }
+
+struct Box<T> { T value; }
+
+class Holder<T> {
+    T content;
+    constructor(T given) { this->content = given }
+}
+
+fn main() -> i32 {
+    __writeln(identity(42))
+    __writeln(identity("text"))
+    auto box = Box(9)
+    __writeln(box.value)
+    auto holder = Holder(11)
+    __writeln(holder.content)
+    return 0
+}

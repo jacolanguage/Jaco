@@ -444,6 +444,16 @@ is now versioned, explicitly little-endian and 128-bit exact, pinned by
   clang command and copies the runtime DLLs next to the executable (this is
   what makes `std/raylib` programs link and run natively again - the asm
   backend used to pass them through `# jaco-link:` comments).
+- Native parity round: `foreach` and `for i in a..b` now run natively
+  (`OpCode::Length` and `OpCode::MakeRange` are lowered; a range counts down
+  when the start is larger, matching the VM). `bit_cast` reinterprets the
+  register pattern instead of converting, and `(char)n` builds the
+  one-character string. Casting a non-string runtime value to `string` is
+  rejected loudly (it used to be a silent miscompile); the VM still does it.
+  The differential corpus grew to 52 programs covering foreach, ranges,
+  match expressions, namespaces, compound assignment, enums, classes,
+  structs, closures, variadics, generics, globals, skiparg and the cast
+  forms; every rejected program has a `.native_error`.
 - Bytecode format version 2: the header is the 6-byte magic `JACOBC` plus a
   little-endian `u16` version (the old files were `JACOBC01`, so they are
   recognized and rejected with "recompile it from source"). Every numeric

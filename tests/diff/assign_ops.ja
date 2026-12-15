@@ -1,0 +1,36 @@
+fn main() -> i32 {
+    i64 value = 10
+    value += 5
+    __writeln(value)
+    value -= 3
+    __writeln(value)
+    value *= 2
+    __writeln(value)
+    value /= 4
+    __writeln(value)
+    value %= 4
+    __writeln(value)
+    value = 1
+    value <<= 4
+    __writeln(value)
+    value >>= 2
+    __writeln(value)
+    value |= 8
+    __writeln(value)
+    value &= 12
+    __writeln(value)
+    value ^= 5
+    __writeln(value)
+    // pre/post increment and decrement
+    __writeln(value++)
+    __writeln(value)
+    __writeln(++value)
+    __writeln(value--)
+    __writeln(value)
+    __writeln(--value)
+    // compound assignment wraps to the declared width
+    i8 small = 120
+    small += 20
+    __writeln(small)
+    return 0
+}

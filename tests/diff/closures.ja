@@ -1,0 +1,19 @@
+fn make_adder(i64 amount) -> any {
+    return lambda (i64 value) -> i64 => value + amount
+}
+
+fn main() -> i32 {
+    any add_three = make_adder(3)
+    __writeln(add_three(10))
+    i64 captured = 1
+    any bump = lambda () -> i64 => {
+        captured = captured + 1
+        return captured
+    }
+    __writeln(bump())
+    __writeln(bump())
+    __writeln(captured)
+    any square = fn (i64 x) -> i64 => { return x * x }
+    __writeln(square(7))
+    return 0
+}

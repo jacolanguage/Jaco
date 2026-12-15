@@ -1323,6 +1323,48 @@ bool Emitter::compile_function(int proto_index, std::string& error) {
                 eval_depth = base + 1;
                 break;
             }
+            case OpCode::MakeRange: {
+                // [low..high] inclusive, counting down when low > high (the
+                // VM's range is reversible), stored as the MakeArray block
+                eval_depth -= 2;
+                Value* low = load(eval_depth);
+                Value* high = load(eval_depth + 1);
+                Value* one = ConstantInt::get(i64_type, 1);
+                Value* two = ConstantInt::get(i64_type, 2);
+                Value* ascending = builder.CreateICmpSGE(high, low);
+                Value* distance = builder.CreateSelect(
+                    ascending, builder.CreateSub(high, low), builder.CreateSub(low, high));
+                Value* count = builder.CreateAdd(distance, one);
+                Value* step = builder.CreateSelect(ascending, one, ConstantInt::get(i64_type, -1));
+                Value* memory = builder.CreateCall(
+                    malloc_function,
+                    {builder.CreateMul(builder.CreateAdd(count, two),
+                                       ConstantInt::get(i64_type, 8))});
+                builder.CreateStore(count,
+                                    builder.CreateGEP(i64_type, memory, ConstantInt::get(i64_type, 0)));
+                builder.CreateStore(count,
+                                    builder.CreateGEP(i64_type, memory, ConstantInt::get(i64_type, 1)));
+                Value* counter = builder.CreateAlloca(i64_type);
+                builder.CreateStore(ConstantInt::get(i64_type, 0), counter);
+                BasicBlock* range_check = BasicBlock::Create(context, "range_check", function);
+                BasicBlock* range_body = BasicBlock::Create(context, "range_body", function);
+                BasicBlock* range_done = BasicBlock::Create(context, "range_done", function);
+                builder.CreateBr(range_check);
+                builder.SetInsertPoint(range_check);
+                Value* index = builder.CreateLoad(i64_type, counter);
+                builder.CreateCondBr(builder.CreateICmpSLT(index, count), range_body, range_done);
+                builder.SetInsertPoint(range_body);
+                builder.CreateStore(
+                    builder.CreateAdd(low, builder.CreateMul(index, step)),
+                    builder.CreateGEP(i64_type, memory, builder.CreateAdd(index, two)));
+                builder.CreateStore(builder.CreateAdd(index, one), counter);
+                builder.CreateBr(range_check);
+                builder.SetInsertPoint(range_done);
+                builder.CreateStore(builder.CreatePtrToInt(memory, i64_type), temp(eval_depth));
+                meta[static_cast<size_t>(eval_depth)] = Meta{};
+                eval_depth++;
+                break;
+            }
             case OpCode::GetIndex: {
                 eval_depth -= 2;
                 Value* array = builder.CreateIntToPtr(load(eval_depth), PointerType::get(context, 0));
@@ -1410,6 +1452,24 @@ bool Emitter::compile_function(int proto_index, std::string& error) {
                 meta[static_cast<size_t>(eval_depth - 1)] = Meta{};
                 break;
             }
+            case OpCode::Length: {
+                // foreach uses this opcode; the value shapes match GetField's
+                // .Length (a string, or an array's [count][capacity][...] block)
+                if (meta[static_cast<size_t>(eval_depth - 1)].kind == Kind::String) {
+                    Value* pointer = builder.CreateIntToPtr(
+                        load(eval_depth - 1), PointerType::get(context, 0));
+                    builder.CreateStore(builder.CreateCall(strlen_function, {pointer}),
+                                        temp(eval_depth - 1));
+                } else {
+                    Value* array = builder.CreateIntToPtr(load(eval_depth - 1),
+                                                         PointerType::get(context, 0));
+                    Value* count = builder.CreateLoad(
+                        i64_type, builder.CreateGEP(i64_type, array, ConstantInt::get(i64_type, 0)));
+                    builder.CreateStore(count, temp(eval_depth - 1));
+                }
+                meta[static_cast<size_t>(eval_depth - 1)] = Meta{};
+                break;
+            }
             case OpCode::Cast: {
                 std::string type = proto.constants[static_cast<size_t>(inst.operand)].string_value;
                 std::string base = type.substr(0, type.find_first_of("<*["));
@@ -1418,6 +1478,43 @@ bool Emitter::compile_function(int proto_index, std::string& error) {
                 }
                 Value* raw = load(eval_depth - 1);
                 Kind operand = meta[static_cast<size_t>(eval_depth - 1)].kind;
+                if (inst.operand2 == 2) {
+                    // bit_cast reinterprets the 64-bit register pattern; the
+                    // VM keeps only the low 64 bits of the source
+                    if (base == "f32" || base == "f64" || base == "f16") {
+                        Value* as_double = builder.CreateBitCast(raw, double_type);
+                        if (base == "f32" || base == "f16") {
+                            as_double = builder.CreateFPExt(
+                                builder.CreateFPTrunc(as_double, Type::getFloatTy(context)),
+                                double_type);
+                        }
+                        builder.CreateStore(builder.CreateBitCast(as_double, i64_type),
+                                            temp(eval_depth - 1));
+                        meta[static_cast<size_t>(eval_depth - 1)].kind = Kind::Float;
+                        break;
+                    }
+                    int bits = 64;
+                    bool signed_value = true;
+                    if (base.size() > 1 && (base[0] == 'i' || base[0] == 'u') &&
+                        std::isdigit(static_cast<unsigned char>(base[1]))) {
+                        try {
+                            bits = std::stoi(base.substr(1));
+                        } catch (...) {
+                            bits = 64;
+                        }
+                        signed_value = base[0] == 'i';
+                    }
+                    if (bits < 64) {
+                        Type* narrow = Type::getIntNTy(context, static_cast<unsigned>(bits));
+                        Value* truncated = builder.CreateTrunc(raw, narrow);
+                        raw = signed_value ? builder.CreateSExt(truncated, i64_type)
+                                           : builder.CreateZExt(truncated, i64_type);
+                    }
+                    meta[static_cast<size_t>(eval_depth - 1)].kind = Kind::Int;
+                    meta[static_cast<size_t>(eval_depth - 1)].unsigned_value = !signed_value;
+                    builder.CreateStore(raw, temp(eval_depth - 1));
+                    break;
+                }
                 if (base == "f32" || base == "f64" || base == "f16") {
                     Value* as_double = to_double_value(raw, operand);
                     if (base == "f32" || base == "f16") {
@@ -1461,6 +1558,19 @@ bool Emitter::compile_function(int proto_index, std::string& error) {
                     }
                     meta[static_cast<size_t>(eval_depth - 1)].kind = Kind::Int;
                     meta[static_cast<size_t>(eval_depth - 1)].unsigned_value = !signed_value;
+                } else if (base == "char") {
+                    // the VM's char cast is a one-character string
+                    Type* i8_type = Type::getInt8Ty(context);
+                    Value* memory = builder.CreateCall(
+                        malloc_function, {ConstantInt::get(i64_type, 2)});
+                    builder.CreateStore(builder.CreateTrunc(raw, i8_type), memory);
+                    builder.CreateStore(ConstantInt::get(i8_type, 0),
+                                        builder.CreateGEP(i8_type, memory,
+                                                          ConstantInt::get(i64_type, 1)));
+                    raw = builder.CreatePtrToInt(memory, i64_type);
+                    meta[static_cast<size_t>(eval_depth - 1)].kind = Kind::String;
+                } else if (base == "string" && operand != Kind::String) {
+                    return fail("casting a runtime value to string is not supported");
                 }
                 builder.CreateStore(raw, temp(eval_depth - 1));
                 break;

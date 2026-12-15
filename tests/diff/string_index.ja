@@ -1,0 +1,15 @@
+fn main() -> i32 {
+    string text = "jaco"
+    __writeln(text[0])
+    __writeln(text[-1])
+    __writeln(text.Length)
+    i64[] left = [1, 2]
+    i64[] right = [3, 4]
+    i64[] both = left + right
+    __writeln(both.Length)
+    __writeln(both[3])
+    __writeln(both[-4])
+    string joined = "ja" + "co"
+    __writeln(joined)
+    return 0
+}

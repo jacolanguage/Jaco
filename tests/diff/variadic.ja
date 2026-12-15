@@ -1,0 +1,9 @@
+fn count(any... values) -> any { return values.Length }
+fn first_after(i64 base, any... values) -> i64 { return base + values[0] }
+
+fn main() -> i32 {
+    __writeln(count(1, 2, 3))
+    __writeln(count())
+    __writeln(first_after(10, 4))
+    return 0
+}

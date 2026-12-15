@@ -1,0 +1,24 @@
+enum Color { Red, Green = 5, Blue }
+
+fn name(Color color) -> string {
+    switch (color) {
+        case Color::Red: return "red"
+        case Color::Green: return "green"
+        case Color::Blue: return "blue"
+    }
+    return "other"
+}
+
+fn main() -> i32 {
+    __writeln(Color::Red)
+    __writeln(Color::Green)
+    __writeln(Color::Blue)
+    __writeln(name(Color::Blue))
+    Color picked = match (Color::Green) {
+        Color::Red => Color::Blue
+        Color::Green => Color::Red
+        Color::Blue => Color::Green
+    }
+    __writeln(picked)
+    return 0
+}

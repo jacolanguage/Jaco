@@ -1,0 +1,10 @@
+fn main() -> i32 {
+    f64 one_and_half = 1.5
+    i64 bits = bit_cast<i64>(one_and_half)
+    __writeln(bits)
+    __writeln(bit_cast<f64>(bits))
+    __writeln((char)65)
+    __writeln(sizeof(i64))
+    __writeln(sizeof(i128))
+    return 0
+}

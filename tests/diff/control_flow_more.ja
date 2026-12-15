@@ -1,0 +1,21 @@
+fn main() -> i32 {
+    i64[] items = [10, 20, 30]
+    foreach (item in items) {
+        __writeln(item)
+    }
+    foreach (index, item in items) {
+        __writeln(index)
+        __writeln(item)
+    }
+    i64 sum = 6
+    i64 matched = match (sum) {
+        0 => 100
+        1..8 => 200
+        _ => 300
+    }
+    __writeln(matched)
+    i64 n = 0
+    do { n = n + 2 } while (n < 7)
+    __writeln(n)
+    return 0
+}

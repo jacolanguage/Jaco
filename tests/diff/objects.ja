@@ -1,0 +1,46 @@
+struct Point {
+    i64 x;
+    i64 y;
+}
+
+class Shape {
+    i64 width;
+    i64 height;
+    fn area() -> i64 { return this->width * this->height }
+}
+
+class Animal {
+    string name;
+    constructor(string given) { this->name = given }
+    fn speak() -> string { return "..." }
+}
+
+class Dog : Animal {
+    fn speak() -> string { return this->name + " says woof" }
+    fn parent() -> string { return super->speak() }
+}
+
+class Counter {
+    static i32 created = 0;
+    i64 count;
+    constructor() { Counter::created = Counter::created + 1 }
+    static fn total() -> i32 { return Counter::created }
+}
+
+fn main() -> i32 {
+    Point point = Point { x: 3, y: 4 }
+    __writeln(point.x * point.x + point.y * point.y)
+    Point other { .x = 1, .y = 2 }
+    __writeln(other.x + other.y)
+    Shape shape = Shape()
+    shape.width = 6
+    shape.height = 7
+    __writeln(shape.area())
+    Dog dog = Dog("Rex")
+    __writeln(dog.speak())
+    __writeln(dog.parent())
+    Counter first = Counter()
+    Counter second = Counter()
+    __writeln(Counter::total())
+    return 0
+}

@@ -1,0 +1,15 @@
+fn main() -> i32 {
+    i64 sum = 0
+    for i in 0..5 {
+        sum = sum + i
+    }
+    __writeln(sum)
+    for i in 3..1 {
+        sum = sum + 100
+    }
+    __writeln(sum)
+    i64[] numbers = 1..4
+    __writeln(numbers.Length)
+    __writeln(numbers[2])
+    return 0
+}

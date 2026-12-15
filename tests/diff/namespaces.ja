@@ -1,0 +1,16 @@
+namespace Geometry {
+    fn area(i64 w, i64 h) -> i64 { return w * h }
+    namespace Detail {
+        fn double(i64 x) -> i64 { return x * 2 }
+    }
+}
+
+using namespace Geometry;
+
+fn main() -> i32 {
+    __writeln(Geometry::area(2, 3))
+    __writeln(Geometry::Detail::double(4))
+    __writeln(area(4, 5))
+    __writeln(Detail::double(7))
+    return 0
+}
