@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <filesystem>
 #include <functional>
 #include <map>
 #include <sstream>
@@ -9,6 +10,28 @@
 namespace Jaco {
 
 namespace {
+
+// A library path in an extern declaration is resolved next to the .ja file
+// that declares it (walking up the directory tree), so std/raylib can keep its
+// DLL and import library beside raylib.ja and still work from any directory.
+std::string resolve_declared_library(const std::string& name, const std::string& source_file) {
+    if (name.empty() || source_file.empty() || std::filesystem::path(name).is_absolute()) {
+        return name;
+    }
+    std::error_code probe_error;
+    std::filesystem::path current = std::filesystem::absolute(source_file, probe_error).parent_path();
+    while (!current.empty()) {
+        std::filesystem::path candidate = current / name;
+        if (std::filesystem::exists(candidate, probe_error)) {
+            return candidate.string();
+        }
+        if (!current.has_parent_path() || current.parent_path() == current) {
+            break;
+        }
+        current = current.parent_path();
+    }
+    return name;
+}
 
 std::string join_names(const std::vector<std::string>& parts, const std::string& separator) {
     std::string result;
@@ -1920,8 +1943,10 @@ std::string Compiler::extern_type_code(const TypeRef& type) {
 }
 
 void Compiler::emit_extern_binding(const NodePtr& fn) {
+    std::string library = resolve_declared_library(fn->text, fn->source_file);
+    std::string import_library = resolve_declared_library(fn->import_library, fn->source_file);
     emit(OpCode::GetGlobal, string_constant("__bind_extern"));
-    emit(OpCode::Constant, string_constant(fn->text));
+    emit(OpCode::Constant, string_constant(library));
     emit(OpCode::Constant, string_constant(fn->name));
     std::string signature;
     for (const Param& parameter : fn->params) {
@@ -1934,7 +1959,7 @@ void Compiler::emit_extern_binding(const NodePtr& fn) {
     signature += ":";
     signature += extern_type_code(fn->type);
     emit(OpCode::Constant, string_constant(signature));
-    emit(OpCode::Constant, string_constant(fn->import_library));
+    emit(OpCode::Constant, string_constant(import_library));
     emit(OpCode::Call, 4);
     emit(OpCode::DefineGlobal, string_constant(qualified_name(fn->name)));
 }

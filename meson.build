@@ -104,12 +104,18 @@ if Python.found() and Clang.found() and LlvmConfigTool.found()
 endif
 
 # `meson compile -C build package` collects the compiler, the language server,
-# the libffi runtime and std/ into dist/ (the same layout on every OS).
+# the libffi runtime and std/ into dist/ (the same layout on every OS). It also
+# runs as part of a normal build so dist/ is always current.
 if Python.found()
-  run_target('package',
+  custom_target('package',
+    input: [JacoExecutable, JacoLspExecutable],
+    output: 'package.stamp',
     command: [Python, files('tools/package.py'),
       '--build-dir', meson.current_build_dir(),
-      '--output', meson.current_source_dir() / 'dist'])
+      '--output', meson.current_source_dir() / 'dist',
+      '--stamp', '@OUTPUT@'],
+    build_by_default: true,
+    build_always_stale: true)
 endif
 
 EmbedTest = executable('embed_test', 'tests/embed_test.cpp',

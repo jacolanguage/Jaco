@@ -59,6 +59,10 @@ subset through LLVM IR; without it, only the VM is available.
 Both produce `jaco` (`jaco.exe` on Windows). Run the tests with
 `meson test -C build` or `ctest --test-dir build-cmake`.
 
+A Meson build also fills `dist/` automatically (`jaco`, `jaco-lsp`, the libffi
+runtime and `std/`) so the compiler is always packaged; the
+`meson compile -C build package` target does it on demand.
+
 ## Quick start
 
 ```powershell

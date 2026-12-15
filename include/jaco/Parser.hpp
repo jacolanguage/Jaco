@@ -9,13 +9,14 @@ namespace Jaco {
 
 class Parser {
 public:
-    explicit Parser(std::vector<Token> tokens);
+    explicit Parser(std::vector<Token> tokens, std::string source_path = "");
 
     NodePtr parse_program();
 
 private:
     std::vector<Token> tokens;
     size_t position = 0;
+    std::string source_file;
     int colon_member_suppression = 0;
     std::set<std::string> known_types;
     std::set<std::string> class_types;
@@ -94,6 +95,6 @@ private:
     bool object_literal_ahead() const;
 };
 
-NodePtr parse_source(const std::string& source);
+NodePtr parse_source(const std::string& source, const std::string& source_path = "");
 
 }

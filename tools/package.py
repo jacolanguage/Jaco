@@ -173,6 +173,7 @@ def main():
     parser.add_argument("--build-dir", help="Meson build directory (preferred; auto-detected)")
     parser.add_argument("--output", default=str(ROOT / "dist"), help="output directory (default: dist)")
     parser.add_argument("--libffi", help="explicit path to the libffi shared library")
+    parser.add_argument("--stamp", help="touch this file when packaging finishes (used by Meson)")
     parser.add_argument("--clean", action="store_true", help="remove the output directory first")
     args = parser.parse_args()
 
@@ -204,11 +205,13 @@ def main():
     std_target = output / "std"
     if std_target.exists():
         shutil.rmtree(std_target)
-    shutil.copytree(std_source, std_target)
+    shutil.copytree(std_source, std_target, ignore_dangling_symlinks=True)
 
     print(f"packaged {build_dir.name} -> {output}")
     for path in sorted(output.iterdir()):
         print(f"  {path.name}")
+    if args.stamp:
+        Path(args.stamp).write_text(f"packaged {build_dir.name} into {output}\n", encoding="utf-8")
     return 0
 
 

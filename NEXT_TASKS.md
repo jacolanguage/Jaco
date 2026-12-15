@@ -346,6 +346,21 @@ linking so native executables are ~9 KB instead of ~120 KB.
 - `jaco-lsp` is a second executable (`src/LspMain.cpp`) sharing
   `jaco_runtime`, so editors can launch the language server directly instead
   of `jaco lsp`.
+- Extern library paths resolve at compile time relative to the `.ja` file that
+  declares them (walking up from it, like the runtime search), so
+  `std/raylib/raylib.ja` can keep `raylib.dll` / `raylibdll.lib` beside itself
+  and programs importing it work from any directory. The resolved path is
+  baked into the bytecode; if it is stale at run time, `load_library` retries
+  with the bare file name through the normal search.
+- A Meson build now packages automatically: `tools/package.py` runs as a
+  default custom target (with `--stamp`) after `jaco`/`jaco-lsp` link, so
+  `dist/` is always current. `meson compile -C build package` still runs it on
+  demand. The std copy skips dangling symlinks (a broken `libraylib.so` link
+  used to abort packaging).
+- On ELF platforms (`libraylib.so`) there is no separate import library: the
+  shared object (or a static `.a`) is what the linker takes. The `.a` links
+  raylib statically into the executable, while a `.so` leaves it as a runtime
+  dependency that must sit next to the program.
 - `-O0..-O3` now select the LLVM optimization pipeline (`-O` before this only
   drove the bytecode constant folder, so every native build used O2). Without
   a flag the native backend still uses O2. Measured on this machine: debug

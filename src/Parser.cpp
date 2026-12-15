@@ -28,7 +28,8 @@ bool IsPrimitiveTypeName(const std::string& Name) {
 
 }
 
-Parser::Parser(std::vector<Token> tokens_value) : tokens(std::move(tokens_value)) {}
+Parser::Parser(std::vector<Token> tokens_value, std::string source_path)
+    : tokens(std::move(tokens_value)), source_file(std::move(source_path)) {}
 
 const Token& Parser::current() const {
     return tokens[position];
@@ -275,6 +276,7 @@ NodePtr Parser::parse_extern_declaration(const std::string& library, const std::
     fn->type = return_type;
     fn->text = library;
     fn->import_library = import_library;
+    fn->source_file = source_file;
     fn->flag = true;
     fn->children.push_back(make_node(NodeKind::Block, line));
     return fn;
@@ -1783,9 +1785,9 @@ bool Parser::starts_expression(const Token& token) {
     return false;
 }
 
-NodePtr parse_source(const std::string& source) {
+NodePtr parse_source(const std::string& source, const std::string& source_path) {
     std::string expanded = preprocess(source);
-    Parser source_parser(tokenize(expanded));
+    Parser source_parser(tokenize(expanded), source_path);
     return source_parser.parse_program();
 }
 

@@ -235,7 +235,7 @@ NodePtr load_module(const std::string& path, const std::vector<std::string>& sou
 NodePtr load_module_from_source(const std::string& path, const std::string& source,
                                 const std::vector<std::string>& source_directories,
                                 std::set<std::string>& loaded) {
-    NodePtr program = parse_source(source);
+    NodePtr program = parse_source(source, path);
     std::vector<NodePtr> imported_items;
     auto import_file = [&](const std::string& file_path) {
         NodePtr imported = load_module(file_path, source_directories, loaded);

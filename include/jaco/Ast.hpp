@@ -33,6 +33,7 @@ struct Node {
     int line = 1;
     std::string name;
     std::string text;
+    std::string source_file;
     TypeRef type;
     __int128 int_value = 0;
     double float_value = 0;

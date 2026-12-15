@@ -130,6 +130,31 @@ LibraryHandle load_library(const std::string& name) {
     }
 #endif
     if (!handle) {
+        // a path baked in at compile time may be stale; retry by file name
+        std::filesystem::path bare = std::filesystem::path(name).filename();
+        if (!bare.empty() && bare.string() != name) {
+            for (const std::string& candidate : library_candidates(bare.string())) {
+                for (const std::string& root : roots) {
+                    std::string full = (std::filesystem::path(root) / candidate).string();
+                    if (!std::filesystem::exists(full)) {
+                        continue;
+                    }
+#ifdef _WIN32
+                    handle = LoadLibraryA(full.c_str());
+#else
+                    handle = dlopen(full.c_str(), RTLD_LAZY | RTLD_LOCAL);
+#endif
+                    if (handle) {
+                        break;
+                    }
+                }
+                if (handle) {
+                    break;
+                }
+            }
+        }
+    }
+    if (!handle) {
         throw RuntimeError("cannot load shared library '" + name + "'");
     }
     cache[name] = handle;
