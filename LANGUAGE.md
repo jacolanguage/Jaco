@@ -406,7 +406,9 @@ class Holder<T> { T content; }
 
 Generics are erased in the reference VM: generic parameters are accepted as
 types and documented in the signature, but no runtime specialization is
-created. Explicit instantiation at call sites is not required.
+created. Explicit instantiation at call sites is not required - and not
+supported: `Box<i64>(9)` parses as comparisons, so write `Box(9)` (the type
+is taken from the declaration, `Box<i64> box = Box(9)`).
 
 ## `switch` and `match`
 
