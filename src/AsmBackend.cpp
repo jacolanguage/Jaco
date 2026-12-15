@@ -554,7 +554,9 @@ bool NativeEmitter::compile_function(int proto_index, std::string& error_text) {
                 std::string name = constant_string(proto, inst.operand);
                 static const std::set<std::string> native_core = {
                     "__pow", "__log", "__exp", "__sin", "__cos", "__tan",
-                    "__alloc", "__free", "__cstr", "__os", "syscall"
+                    "__alloc", "__free", "__cstr", "__os", "syscall",
+                    "__peek_i32", "__poke_i32", "__peek_i64", "__poke_i64",
+                    "__peek_f32", "__poke_f32", "__peek_f64", "__poke_f64"
                 };
                 if (function_indices.count(name) || extern_symbols.count(name) ||
                     name == "__writeln" || name == "__write" || name == "__new_array" ||
@@ -1127,6 +1129,54 @@ bool NativeEmitter::compile_function(int proto_index, std::string& error_text) {
                     emit("movq %rax, " + temp_address(callee_index));
                     eval_depth = callee_index + 1;
                     meta[static_cast<size_t>(callee_index)] = SlotMeta{};
+                    break;
+                }
+                if (name == "__peek_i32" || name == "__peek_i64" || name == "__peek_f32" ||
+                    name == "__peek_f64" || name == "__poke_i32" || name == "__poke_i64" ||
+                    name == "__poke_f32" || name == "__poke_f64") {
+                    bool is_poke = name.rfind("__poke", 0) == 0;
+                    if (arg_count != (is_poke ? 3 : 2)) {
+                        return fail(name + " expects " + (is_poke ? "3" : "2") + " arguments");
+                    }
+                    std::string width = name.substr(name.size() - 3);
+                    emit("movq " + temp_address(callee_index + 1) + ", %rax");
+                    emit("movq " + temp_address(callee_index + 2) + ", %rcx");
+                    if (is_poke) {
+                        std::string value_address = temp_address(callee_index + 3);
+                        if (width == "i32") {
+                            emit("movq " + value_address + ", %rdx");
+                            emit("movl %edx, (%rax,%rcx)");
+                        } else if (width == "i64") {
+                            emit("movq " + value_address + ", %rdx");
+                            emit("movq %rdx, (%rax,%rcx)");
+                        } else if (width == "f32") {
+                            emit("movq " + value_address + ", %xmm0");
+                            emit("cvtsd2ss %xmm0, %xmm0");
+                            emit("movss %xmm0, (%rax,%rcx)");
+                        } else {
+                            emit("movq " + value_address + ", %xmm0");
+                            emit("movsd %xmm0, (%rax,%rcx)");
+                        }
+                        emit("xorl %eax, %eax");
+                    } else if (width == "i32") {
+                        emit("movslq (%rax,%rcx), %rax");
+                    } else if (width == "i64") {
+                        emit("movq (%rax,%rcx), %rax");
+                    } else if (width == "f32") {
+                        emit("movss (%rax,%rcx), %xmm0");
+                        emit("cvtss2sd %xmm0, %xmm0");
+                        emit("movq %xmm0, %rax");
+                    } else {
+                        emit("movsd (%rax,%rcx), %xmm0");
+                        emit("movq %xmm0, %rax");
+                    }
+                    emit("movq %rax, " + temp_address(callee_index));
+                    eval_depth = callee_index + 1;
+                    SlotMeta m;
+                    if (width == "f32" || width == "f64") {
+                        m.kind_value = SlotKind::Float;
+                    }
+                    meta[static_cast<size_t>(callee_index)] = m;
                     break;
                 }
                 auto target = function_indices.find(name);

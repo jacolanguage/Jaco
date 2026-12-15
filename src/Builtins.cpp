@@ -105,7 +105,7 @@ void install_standard_library(Vm& machine) {
                 int flags = mode == 0 ? _O_RDONLY
                           : mode == 2 ? (_O_WRONLY | _O_CREAT | _O_APPEND)
                                       : (_O_WRONLY | _O_CREAT | _O_TRUNC);
-                return int_number(_open(path, flags, _S_IREAD | _S_IWRITE));
+                return int_number(_open(path, flags, 0644));
 #else
                 int flags = mode == 0 ? O_RDONLY
                           : mode == 2 ? (O_WRONLY | O_CREAT | O_APPEND)

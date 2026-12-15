@@ -1,0 +1,41 @@
+widths: 44 255 4464 705032704
+wide: 9223372036854775807 1267650600228229401496703205376 340282366920938463463374607431768211455
+floats: 1.5 2.5 true -1 1 10
+number: 3 3 11 6 -4 12 1
+compare: false true true true true false
+logic: false true yes
+loops: 10 2
+break/continue: 9
+range: 10
+foreach: 388 6 42 4
+switch: small value 12 value 9
+match: medium
+defaults: 123 723 729
+variadic: 10
+generic: 5 text
+recursion: 55
+closure: 15 3
+lambdas: 36 7
+points: 25 4 0 9
+nested namespace: 42
+class: Rex makes a sound (woof) Rex makes a sound (woof) Rex 3
+pointer: Spot makes a sound (woof)
+static: 1 2 2 2
+player: 70
+player: 0
+const method: 0 1
+enums: 0 5 6
+casts: 3 64 44 44
+bit_cast: 4614256656552045848 3.14159265358979
+arrays: 1 4 3
+vector: 3 20 [10, 20, 30]
+string: JACO jaco ababab bANANa
+split/join: ["a", "b", "c"] 1-2-3
+parse: 43 5
+math: 1.41421356237309 7 1024 2
+memory: 1234 256
+syscall line
+syscall bytes: 13
+ffi: 3 5
+macros: 42 25 1
+global: 15

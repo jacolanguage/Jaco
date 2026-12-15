@@ -1,0 +1,284 @@
+// The whole language in one program. This is a golden test (VM and saved
+// bytecode) and one of the programs tests/embedded_test.py turns into a
+// standalone executable.
+
+import std/io
+import std/string
+import std/math
+import std/vector
+
+#define ANSWER 42
+#define SQUARE(x) ((x) * (x))
+
+#ifdef JACO_OS_WINDOWS
+#define PLATFORM_KIND 1
+#elif JACO_OS_MACOS
+#define PLATFORM_KIND 2
+#else
+#define PLATFORM_KIND 3
+#endif
+
+#ifdef JACO_OS_WINDOWS
+#define C_LIBRARY "msvcrt.dll"
+#elif JACO_OS_MACOS
+#define C_LIBRARY "libSystem.B.dylib"
+#else
+#define C_LIBRARY "libc.so.6"
+#endif
+
+typedef i64 Count;
+
+const i32 LIMIT = 10;
+
+namespace Geometry {
+    struct Point { i64 x; i64 y; }
+
+    fn distance_squared(Point a, Point b) -> i64 {
+        i64 dx = a.x - b.x
+        i64 dy = a.y - b.y
+        return dx * dx + dy * dy
+    }
+
+    namespace Detail {
+        fn double_value(i64 value) -> i64 { return value * 2 }
+    }
+}
+
+using namespace Geometry
+using namespace std
+
+enum Color { Red, Green = 5, Blue }
+
+class Animal {
+private:
+    string name;
+public:
+    constructor(string given) { this->name = given }
+    fn speak() -> string { return this->name + " makes a sound" }
+    fn get_name() -> string { return this->name }
+}
+
+class Dog : Animal {
+    i64 tricks;
+    constructor(string given, i64 count) {
+        super->constructor(given)
+        this->tricks = count
+    }
+    fn speak() -> string { return super->speak() + " (woof)" }
+}
+
+class Counter {
+public:
+    static i32 created = 0;
+    i32 id;
+    constructor() {
+        Counter::created += 1
+        this->id = Counter::created
+    }
+    static fn total() -> i32 { return Counter::created }
+}
+
+class Player {
+private:
+    string name;
+    i128 health;
+    i128 max_hp;
+public:
+    constructor(string, i128, i128) set_all {}
+    fn hurt(i32 amount) -> void {
+        this->health -= amount
+        if (this->health < 0) { this->health = 0 }
+    }
+    fn get_health() -> i32 { return (i32)this->health }
+}
+
+class Meter {
+    i32 value;
+    mutable i32 reads;
+    fn get() const -> i32 {
+        this->reads = this->reads + 1
+        return this->value
+    }
+}
+
+extern "C" from C_LIBRARY {
+    f64 sqrt(f64 value);
+    i32 strlen(const char* text);
+}
+
+fn identity<T>(T value) -> T { return value }
+
+fn combine(i32 a = 1, i32 b = 2, i32 c = 3) -> i32 { return a * 100 + b * 10 + c }
+
+fn total(any... values) -> i64 {
+    i64 result = 0
+    foreach (value in values) { result += value }
+    return result
+}
+
+fn fib(i64 n) -> i64 {
+    if (n < 2) { return n }
+    return fib(n - 1) + fib(n - 2)
+}
+
+fn make_adder(i64 amount) -> any {
+    return lambda (i64 x) -> i64 => x + amount
+}
+
+fn classify(i64 value) -> string {
+    switch (value) {
+        case 0:
+        case 1:
+            return "small"
+        case 2:
+            value = value + 10
+        default:
+            return "value " + value
+    }
+}
+
+i64 global_total = 10
+
+fn main() -> i32 {
+    // primitives, widths and printing
+    i8 small = 300
+    u8 tiny = 255
+    i16 medium = 70000
+    u32 big = 5000000000
+    i64 wide = 9223372036854775807
+    i128 huge = (i128)1 << 100
+    u128 maxed = (u128)-1
+    f32 ratio = 1.5
+    f64 precise = 2.5
+    bool flag = true
+    i1 one_bit = 1
+    u1 unsigned_bit = 1
+    io::println("widths:", small, tiny, medium, big)
+    io::println("wide:", wide, huge, maxed)
+    io::println("floats:", ratio, precise, flag, one_bit, unsigned_bit, LIMIT)
+
+    // operators and assignments
+    i64 number = 17
+    number += 3
+    number -= 5
+    number *= 2
+    number /= 3
+    number %= 7
+    number++
+    number--
+    io::println("number:", number, number & 3, number | 8, number ^ 5, ~number, number << 2, number >> 1)
+    io::println("compare:", number == 5, number != 5, number < 10, number <= 5, number > 0, number >= 5)
+    io::println("logic:", flag && !flag, flag || !flag, flag ? "yes" : "no")
+
+    // control flow
+    i64 loop_total = 0
+    for (i64 index = 0; index < 5; index++) { loop_total += index }
+    i64 countdown = 3
+    while (countdown > 0) { countdown-- }
+    do { countdown++ } while (countdown < 2)
+    io::println("loops:", loop_total, countdown)
+
+    i64 skipped = 0
+    for (i64 index = 0; index < 8; index++) {
+        if (index % 2 == 0) { continue }
+        if (index > 5) { break }
+        skipped += index
+    }
+    io::println("break/continue:", skipped)
+
+    i64 range_total = 0
+    for value in 1..4 { range_total += value }
+    io::println("range:", range_total)
+
+    i64[] numbers = [4, 8, 15, 16, 23, 42]
+    i64 foreach_total = 0
+    foreach (index, value in numbers) { foreach_total += index * value }
+    io::println("foreach:", foreach_total, numbers.Length, numbers[-1], numbers[0])
+
+    // switch and match
+    io::println("switch:", classify(0), classify(2), classify(9))
+    match (23) {
+        0 => io::println("match: zero")
+        1..10 => io::println("match: small")
+        11..30 => io::println("match: medium")
+        _ => io::println("match: large")
+    }
+
+    // functions
+    io::println("defaults:", combine(), combine(7), combine(7, skiparg, 9))
+    io::println("variadic:", total(1, 2, 3, 4))
+    io::println("generic:", identity(5), identity("text"))
+    io::println("recursion:", fib(10))
+    any add_ten = make_adder(10)
+    io::println("closure:", add_ten(5), make_adder(1)(2))
+    any square = lambda (i64 x) -> i64 => x * x
+    any increment = fn (i64 x) -> i64 => { return x + 1 }
+    io::println("lambdas:", square(6), increment(6))
+
+    // structs and object literals
+    Point a = Point { x: 1, y: 2 }
+    Point b = Point { .x = 4, .y = 6 }
+    Point c { .y = 9 }
+    io::println("points:", distance_squared(a, b), b.x, c.x, c.y)
+    io::println("nested namespace:", Detail::double_value(21))
+
+    // classes, inheritance and statics
+    Dog dog = Dog("Rex", 3)
+    Animal animal = dynamic_cast<Animal>(dog)
+    io::println("class:", dog.speak(), animal.speak(), dog.get_name(), dog.tricks)
+    Dog* pointer = new Dog("Spot", 1)
+    io::println("pointer:", pointer->speak())
+    Counter first = Counter()
+    Counter second = Counter()
+    io::println("static:", first.id, second.id, Counter::total(), Counter::created)
+
+    Player player = Player("hero", 100, 100)
+    player.hurt(30)
+    io::println("player:", player.get_health())
+    player.hurt(500)
+    io::println("player:", player.get_health())
+
+    Meter meter = Meter()
+    io::println("const method:", meter.get(), meter.reads)
+
+    // enums, casts and arrays
+    Color color = Color::Blue
+    io::println("enums:", Color::Red, Color::Green, color)
+    io::println("casts:", (i32)3.99, static_cast<i32>(64), (u8)300, 300 as u8)
+    f64 pi = 3.141592653589793
+    i64 pi_bits = bit_cast<i64>(pi)
+    io::println("bit_cast:", pi_bits, bit_cast<f64>(pi_bits))
+
+    i64[] values = [1, 2]
+    values = values + [3]
+    values[1] = values[0] + values[2]
+    io::println("arrays:", values[0], values[1], values[2])
+
+    Vector list = Vector(2)
+    list.push(10)
+    list.push(20)
+    list.push(30)
+    io::println("vector:", list.length(), list.get(1), list.to_array())
+
+    // standard library
+    io::println("string:", string::upper("jaco"), string::lower("JACO"),
+                string::repeat("ab", 3), string::replace("banana", "an", "AN"))
+    io::println("split/join:", string::split("a,b,c", ","), string::join([1, 2, 3], "-"))
+    io::println("parse:", string::parse_int("42") + 1, string::parse_float("2.5") * 2.0)
+    io::println("math:", math::sqrt(2.0), math::abs(-7), math::pow(2.0, 10.0), math::floor(2.9))
+
+    // native core, memory and the syscall interface
+    i8* memory = __alloc(16)
+    __poke_i32(memory, 0, 1234)
+    io::println("memory:", __peek_i32(memory, 0), __pow(2.0, 8.0))
+    __free(memory)
+    i64 written = syscall(1, 1, "syscall line\n", 13)
+    io::println("syscall bytes:", written)
+    io::println("ffi:", sqrt(9.0), strlen("hello"))
+    io::println("macros:", ANSWER, SQUARE(5), PLATFORM_KIND)
+
+    global_total += 5
+    __gc_collect()
+    io::println("global:", global_total)
+    return 0
+}

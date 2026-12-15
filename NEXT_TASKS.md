@@ -395,6 +395,10 @@ loudly at compile time - never miscompile silently.
   it was missing. Full stdlib parity for the asm backend would need runtime
   type tags in every value, which is a separate runtime rewrite - the embedded
   VM executable covers that need meanwhile.
+- Embedded executables were removed: executable output is native only (the
+  asm/LLVM backend). The VM is only available through the `jaco_runtime`
+  embedding library (`include/jaco/Embed.hpp`), which runs bytecode from disk
+  or memory for host programs that link it.
 - Binary size: nothing needs to change in the code. `--buildtype=release`
   removes debug info (2.13 MB -> 1.62 MB), `-Db_lto=true` removes dead code
   (-> 1.45 MB) and stripping the symbol table finishes it (-> ~0.89 MB). The
