@@ -290,6 +290,10 @@ int command_run(const std::vector<std::string>& args) {
         }
         std::string compiler_name = std::filesystem::path(c_compiler).filename().string();
         std::string command = compiler_name + " \"" + object_path + "\" -o \"" + exe_path + "\"";
+#ifndef _WIN32
+        // math functions (pow, sin, ...) live in libm on Unix systems
+        command += " -lm";
+#endif
         if (std::system(command.c_str()) != 0) {
             std::cerr << "jaco: linking failed\n";
             return 1;
