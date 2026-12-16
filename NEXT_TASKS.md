@@ -6,7 +6,7 @@ the one the user actually runs - is current. Stop a running `jaco`/`jaco-lsp`
 first (Zed's language server locks the file).
 
 Keep these, in order:
-1. Closures in the native backend (the last common VM-only feature).
+1. ~~Closures in the native backend (the last common VM-only feature).~~ Done.
 2. References and pointers: `T&` parameters and `&x`/`*p` operators. VM first
    (a pointer value of {frame, slot}, since frames are heap objects), then
    parser/compiler, then the native backend (alloca address + load/store).
@@ -153,7 +153,7 @@ these before polishing features:
 The rest of the polish list:
 
 - Native backend: full language support. It is a scalar-only backend today:
-  classes/objects, structs, methods, closures, variadic functions, string
+  classes/objects, structs, methods, variadic functions, string
   concatenation and 128-bit integers are VM-only (rejected loudly), and
   native arithmetic is 64-bit two's complement while the VM is 128-bit exact.
   The proper fix is to give the native backend the language's object model,
@@ -172,8 +172,9 @@ The rest of the polish list:
   3. Global initialization: compile the module init function and call it
      before `main`, so enum constants (`Color::Red`), library globals and
      global variables exist natively.
-  4. Then methods, closures, variadic functions, string concatenation and
-     128-bit integers for full parity.
+  4. Then methods, variadic functions, string concatenation and 128-bit
+     integers for full parity. Closures are done (heap frames with a parent
+     chain, thunks carrying the captured frame).
 
   Until those stages exist, programs that need the dynamic runtime run on
   the VM.
@@ -928,3 +929,4 @@ and an enum table (member values when constant) for the native backend.
   lvalue references, explicit copy/move, and the VM and native backend would
   both grow addressable slots); it is tracked here for a future session.
 - Parse errors report line and column now (--> file:line:column), the caret sits on the exact token, and --json includes column when known: tokens carry a column from the lexer. Compiler errors still only have a line (AST nodes store no column), so their caret keeps the quoted-name heuristic.
+- Closures in the native backend: every function that creates a closure keeps its locals in a heap block `[parent][slots...]` (frames are never freed - the documented no-GC subset), and a proto reached through `OpCode::Closure` from another function takes the captured frame as a hidden parameter after `argc`. `GetLocal`/`SetLocal` with a depth walk the parent chain with null checks (a missing frame reads as null, like the VM). A function value is a box whose tag is `10000 + proto` and whose payload is a record `[thunk, frame]`; the uniform thunk signature is now `(i64 x 8, i64 argc, i64 frame)`, so plain function references pass frame 0 and closures pass their frame. The call result takes the callee's declared shape when the closure proto is known statically (a `Meta::closure_proto` travels with the value through slots); otherwise it stays integer-shaped as before. `merge_meta` keeps a slot boxed across null/box and box/box merges (the proto is dropped when it disagrees) so `any f = null; f = lambda...` and reassignment between closures still call. Known limits, rejected or documented: a closure created at module scope (the entry frame is not a runtime frame), closures stored in arrays (element shapes are lost), variadic closures and methods as values, and return shapes through a call whose closure proto is unknown. Corpus: `closures.ja` plus `closure_depth/capture/this/param/recursive/default/reassign.ja`.

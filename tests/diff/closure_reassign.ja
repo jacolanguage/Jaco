@@ -1,0 +1,17 @@
+fn pick(bool first) -> any {
+    any chosen = null
+    if (first) {
+        chosen = lambda (i64 x) -> i64 => x + 1
+    } else {
+        chosen = lambda (i64 x) -> i64 => x * 2
+    }
+    return chosen
+}
+
+fn main() -> i32 {
+    any f = pick(true)
+    __writeln(f(10))
+    f = pick(false)
+    __writeln(f(10))
+    return 0
+}

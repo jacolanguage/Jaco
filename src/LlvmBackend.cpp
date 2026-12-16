@@ -59,6 +59,9 @@ struct Meta {
     bool dynamic = false;
     std::string class_name;
     std::string method_name;
+    // for a closure value created here: the proto it runs, so the call
+    // result gets the right shape
+    int closure_proto = -1;
 };
 
 // What a slot stores: adopt the incoming shape unless the two disagree, in
@@ -70,8 +73,22 @@ void merge_meta(Meta& stored, const Meta& incoming) {
         stored.unsigned_value = incoming.unsigned_value;
         stored.class_name = incoming.class_name;
         stored.method_name = incoming.method_name;
+        stored.closure_proto = incoming.closure_proto;
+    } else if ((stored.kind == Kind::Null && incoming.kind == Kind::Box) ||
+               (stored.kind == Kind::Box && incoming.kind == Kind::Null)) {
+        // null is representable in a boxed slot (a null box is the 0 pointer)
+        stored = stored.kind == Kind::Box ? stored : incoming;
+    } else if (stored.kind == Kind::Box && incoming.kind == Kind::Box &&
+               stored.method_name == incoming.method_name) {
+        // any two plain boxes agree; the closure proto is only known when
+        // both sides know the same one
+        if (stored.closure_proto != incoming.closure_proto) {
+            stored.closure_proto = -1;
+        }
+        stored.class_name.clear();
     } else if (stored.kind != incoming.kind || stored.class_name != incoming.class_name ||
-               stored.method_name != incoming.method_name) {
+               stored.method_name != incoming.method_name ||
+               stored.closure_proto != incoming.closure_proto) {
         stored = Meta{};
     } else if (stored.unsigned_value != incoming.unsigned_value) {
         stored.unsigned_value = false;
@@ -179,6 +196,15 @@ private:
     std::map<std::string, GlobalVariable*> field_default_slots;
     // one uniform-signature forwarder per function used as a value
     std::map<int, Function*> function_thunks;
+    // closures: a proto reached through OpCode::Closure from inside another
+    // function takes the captured frame as a hidden last parameter, and every
+    // function whose frame a closure captures keeps its locals in a heap block
+    std::set<int> nested_protos;
+    std::set<int> captured_frames;
+    // the function a nested proto was created in (for captured slot shapes)
+    std::map<int, int> closure_parents;
+    // the final slot shapes of every compiled function, by proto index
+    std::map<int, std::vector<Meta>> proto_slot_meta;
     // runtime class ids: a boxed object's tag names its class, and every
     // instance stores its own id so inherited overrides dispatch right
     std::map<std::string, int> class_ids;
@@ -480,10 +506,10 @@ int Emitter::class_id_of(const std::string& name) const {
     return found == class_ids.end() ? -1 : found->second;
 }
 
-// A forwarder with one uniform signature - (i64 x 8, i64 argc) -> i64 - so a
-// function value can be called without knowing which function it is at
-// compile time. The box stores this pointer; the real function is called with
-// its own signature here.
+// A forwarder with one uniform signature - (i64 x 8, i64 argc, i64 frame) -> i64
+// - so a function value can be called without knowing which function it is at
+// compile time. The box stores this pointer (paired with the captured frame);
+// the real function is called with its own signature here.
 Function* Emitter::function_thunk(int proto_index) {
     auto found = function_thunks.find(proto_index);
     if (found != function_thunks.end()) {
@@ -493,8 +519,9 @@ Function* Emitter::function_thunk(int proto_index) {
     if (proto.is_method || proto.variadic_index >= 0 || proto.params.size() > 8) {
         return nullptr;
     }
+    bool nested = nested_protos.count(proto_index) > 0;
     Type* i64_type = Type::getInt64Ty(context);
-    FunctionType* thunk_type = FunctionType::get(i64_type, std::vector<Type*>(9, i64_type), false);
+    FunctionType* thunk_type = FunctionType::get(i64_type, std::vector<Type*>(10, i64_type), false);
     Function* thunk = Function::Create(thunk_type, Function::InternalLinkage,
                                       "thunk_" + std::to_string(proto_index), module.get());
     BasicBlock* block = BasicBlock::Create(context, "entry", thunk);
@@ -505,6 +532,9 @@ Function* Emitter::function_thunk(int proto_index) {
         call_args.push_back(&*(argument + static_cast<long>(index)));
     }
     call_args.push_back(&*(argument + 8));   // argc
+    if (nested) {
+        call_args.push_back(&*(argument + 9));   // captured frame
+    }
     queue.push_back(proto_index);
     Function* callee = module->getFunction("fn_" + std::to_string(proto_index));
     if (!callee) {
@@ -586,6 +616,25 @@ bool Emitter::emit(const Chunk& program, const std::string& path, std::string& e
             }
         }
     }
+    // a closure created inside a function captures that frame: the target
+    // proto gets the frame as a hidden parameter, and the creator's frame moves
+    // to the heap so the closure can outlive the call
+    for (size_t index = 0; index < program.functions.size(); index++) {
+        const FunctionProto& proto = *program.functions[index];
+        if (static_cast<int>(index) == program.entry) {
+            continue;
+        }
+        for (const Instruction& inst : proto.code) {
+            if (inst.op != OpCode::Closure) {
+                continue;
+            }
+            nested_protos.insert(inst.operand);
+            captured_frames.insert(static_cast<int>(index));
+            if (!closure_parents.count(inst.operand)) {
+                closure_parents[inst.operand] = static_cast<int>(index);
+            }
+        }
+    }
     for (size_t index = 0; index + 6 < entry.code.size(); index++) {
         if (entry.code[index].op != OpCode::GetGlobal ||
             constant_text(entry, entry.code[index].operand) != "__bind_extern") {
@@ -629,7 +678,11 @@ bool Emitter::emit(const Chunk& program, const std::string& path, std::string& e
             // a method takes its receiver before the declared parameters
             size_t value_count = proto.params.size() + (proto.is_method ? 1 : 0);
             std::vector<Type*> parameter_types(value_count, i64_type);
-            parameter_types.push_back(i64_type);
+            parameter_types.push_back(i64_type);   // argc
+            // a closure receives the frame it captured after argc
+            if (nested_protos.count(static_cast<int>(index))) {
+                parameter_types.push_back(i64_type);
+            }
             FunctionType* function_type = FunctionType::get(i64_type, parameter_types, false);
             Function::Create(function_type, Function::ExternalLinkage,
                              "fn_" + std::to_string(index), module.get());
@@ -849,9 +902,39 @@ bool Emitter::compile_function(int proto_index, std::string& error) {
     builder.SetInsertPoint(entry_block);
 
     const int locals_count = static_cast<int>(proto.locals.size());
-    std::vector<AllocaInst*> local_slots;
+    const bool is_nested = nested_protos.count(proto_index) > 0;
+    const bool frame_escapes = captured_frames.count(proto_index) > 0;
+    // a function whose frame a closure captures keeps its locals in a heap
+    // block [parent][slots...] so they outlive the call; a nested function
+    // that is not captured itself only needs the parent link on the stack
+    Value* frame_pointer = nullptr;
+    if (is_nested || frame_escapes) {
+        if (frame_escapes) {
+            if (!malloc_function) {
+                malloc_function = Function::Create(
+                    FunctionType::get(PointerType::get(context, 0), {i64_type}, false),
+                    Function::ExternalLinkage, "malloc", module.get());
+            }
+            frame_pointer = builder.CreateCall(
+                malloc_function,
+                {ConstantInt::get(i64_type, static_cast<long long>((locals_count + 1) * 8))});
+        } else {
+            frame_pointer = builder.CreateAlloca(
+                i64_type, ConstantInt::get(i64_type, locals_count + 1), "frame");
+        }
+        builder.CreateStore(
+            is_nested
+                ? static_cast<Value*>(&*(function->arg_end() - 1))
+                : static_cast<Value*>(ConstantInt::get(i64_type, 0)),
+            frame_pointer);
+    }
+    std::vector<Value*> local_slots;
     for (int index = 0; index < locals_count; index++) {
-        AllocaInst* slot = builder.CreateAlloca(i64_type, nullptr, "local" + std::to_string(index));
+        Value* slot = frame_pointer
+            ? builder.CreateGEP(i64_type, frame_pointer,
+                                ConstantInt::get(i64_type, index + 1))
+            : static_cast<Value*>(builder.CreateAlloca(
+                  i64_type, nullptr, "local" + std::to_string(index)));
         builder.CreateStore(ConstantInt::get(i64_type, 0), slot);
         local_slots.push_back(slot);
     }
@@ -924,6 +1007,55 @@ bool Emitter::compile_function(int proto_index, std::string& error) {
             return builder.CreateBitCast(raw, double_type);
         }
         return builder.CreateSIToFP(raw, double_type);
+    };
+
+    // frames of functions whose locals a closure captures are heap blocks
+    // [parent][slots...]; the chain is walked by depth at compile time
+    auto frame_element = [&](Value* frame, int index) -> Value* {
+        return builder.CreateGEP(i64_type, builder.CreateIntToPtr(
+            frame, PointerType::get(context, 0)), ConstantInt::get(i64_type, index));
+    };
+    auto load_parent_frame = [&](Value* frame) -> Value* {
+        BasicBlock* before = builder.GetInsertBlock();
+        BasicBlock* loaded = BasicBlock::Create(context, "parent_load", function);
+        BasicBlock* done = BasicBlock::Create(context, "parent_done", function);
+        builder.CreateCondBr(
+            builder.CreateICmpNE(frame, ConstantInt::get(i64_type, 0)), loaded, done);
+        builder.SetInsertPoint(loaded);
+        Value* parent = builder.CreateLoad(i64_type, frame_element(frame, 0));
+        BasicBlock* loaded_end = builder.GetInsertBlock();
+        builder.CreateBr(done);
+        builder.SetInsertPoint(done);
+        PHINode* result = builder.CreatePHI(i64_type, 2);
+        result->addIncoming(ConstantInt::get(i64_type, 0), before);
+        result->addIncoming(parent, loaded_end);
+        return result;
+    };
+    auto load_frame_slot = [&](Value* frame, int slot) -> Value* {
+        BasicBlock* before = builder.GetInsertBlock();
+        BasicBlock* loaded = BasicBlock::Create(context, "captured_load", function);
+        BasicBlock* done = BasicBlock::Create(context, "captured_done", function);
+        builder.CreateCondBr(
+            builder.CreateICmpNE(frame, ConstantInt::get(i64_type, 0)), loaded, done);
+        builder.SetInsertPoint(loaded);
+        Value* value = builder.CreateLoad(i64_type, frame_element(frame, slot + 1));
+        BasicBlock* loaded_end = builder.GetInsertBlock();
+        builder.CreateBr(done);
+        builder.SetInsertPoint(done);
+        PHINode* result = builder.CreatePHI(i64_type, 2);
+        result->addIncoming(ConstantInt::get(i64_type, 0), before);
+        result->addIncoming(value, loaded_end);
+        return result;
+    };
+    auto store_frame_slot = [&](Value* frame, int slot, Value* value) {
+        BasicBlock* inside = BasicBlock::Create(context, "captured_set", function);
+        BasicBlock* done = BasicBlock::Create(context, "captured_set_done", function);
+        builder.CreateCondBr(
+            builder.CreateICmpNE(frame, ConstantInt::get(i64_type, 0)), inside, done);
+        builder.SetInsertPoint(inside);
+        builder.CreateStore(value, frame_element(frame, slot + 1));
+        builder.CreateBr(done);
+        builder.SetInsertPoint(done);
     };
 
     // i64 slot -> C aggregate element (the VM reads object fields by name and
@@ -1156,6 +1288,22 @@ bool Emitter::compile_function(int proto_index, std::string& error) {
         }
     };
 
+    // a callable value: a box whose tag names the proto and whose payload is a
+    // record [thunk, captured frame]; a plain function reference has frame 0
+    auto make_function_box = [&](int target_proto, Value* captured_frame) -> Value* {
+        Function* thunk = function_thunk(target_proto);
+        if (!thunk) {
+            return nullptr;
+        }
+        Value* record = builder.CreateCall(malloc_function, {ConstantInt::get(i64_type, 16)});
+        builder.CreateStore(builder.CreatePtrToInt(thunk, i64_type), record);
+        builder.CreateStore(
+            captured_frame,
+            builder.CreateGEP(i64_type, record, ConstantInt::get(i64_type, 1)));
+        return make_box(ConstantInt::get(i64_type, 10000 + target_proto),
+                        builder.CreatePtrToInt(record, i64_type));
+    };
+
     // a function value passed as an argument: a box whose tag names the proto
     // and whose payload is the uniform-signature thunk
     auto box_function = [&](int slot) -> Value* {
@@ -1167,12 +1315,7 @@ bool Emitter::compile_function(int proto_index, std::string& error) {
         if (target == function_indices.end()) {
             return nullptr;
         }
-        Function* thunk = function_thunk(target->second);
-        if (!thunk) {
-            return nullptr;
-        }
-        return make_box(ConstantInt::get(i64_type, 10000 + target->second),
-                        builder.CreatePtrToInt(thunk, i64_type));
+        return make_function_box(target->second, ConstantInt::get(i64_type, 0));
     };
 
     // a VM-style [count][capacity][elements] array from stack slots
@@ -1613,24 +1756,75 @@ bool Emitter::compile_function(int proto_index, std::string& error) {
                 break;
             }
             case OpCode::GetLocal: {
-                if (inst.operand != 0) return fail("closures are not supported");
-                if (inst.operand2 < 0 || inst.operand2 >= locals_count) return fail("bad local slot");
-                Meta stored = slot_meta[static_cast<size_t>(inst.operand2)];
-                push(builder.CreateLoad(i64_type, local_slots[static_cast<size_t>(inst.operand2)]),
-                     stored.kind);
-                meta[static_cast<size_t>(eval_depth - 1)].unsigned_value = stored.unsigned_value;
-                meta[static_cast<size_t>(eval_depth - 1)].dynamic = stored.dynamic;
-                meta[static_cast<size_t>(eval_depth - 1)].class_name = stored.class_name;
-                meta[static_cast<size_t>(eval_depth - 1)].method_name = stored.method_name;
+                if (inst.operand2 < 0) return fail("bad local slot");
+                if (inst.operand == 0) {
+                    if (inst.operand2 >= locals_count) return fail("bad local slot");
+                    Meta stored = slot_meta[static_cast<size_t>(inst.operand2)];
+                    push(builder.CreateLoad(i64_type, local_slots[static_cast<size_t>(inst.operand2)]),
+                         stored.kind);
+                    meta[static_cast<size_t>(eval_depth - 1)].unsigned_value = stored.unsigned_value;
+                    meta[static_cast<size_t>(eval_depth - 1)].dynamic = stored.dynamic;
+                    meta[static_cast<size_t>(eval_depth - 1)].class_name = stored.class_name;
+                    meta[static_cast<size_t>(eval_depth - 1)].method_name = stored.method_name;
+                    meta[static_cast<size_t>(eval_depth - 1)].closure_proto = stored.closure_proto;
+                    break;
+                }
+                if (!is_nested) {
+                    return fail("a closure over a module-level local is not supported");
+                }
+                Value* target = builder.CreateLoad(i64_type, frame_pointer);
+                for (int depth = 1; depth < inst.operand; depth++) {
+                    target = load_parent_frame(target);
+                }
+                Meta captured;
+                int owner = proto_index;
+                bool known = true;
+                for (int depth = 0; depth < inst.operand; depth++) {
+                    auto parent = closure_parents.find(owner);
+                    if (parent == closure_parents.end()) {
+                        known = false;
+                        break;
+                    }
+                    owner = parent->second;
+                }
+                if (known) {
+                    const FunctionProto& owner_proto =
+                        *program_chunk->functions[static_cast<size_t>(owner)];
+                    if (inst.operand2 >= static_cast<int>(owner_proto.locals.size())) {
+                        return fail("bad captured local slot");
+                    }
+                    auto shapes = proto_slot_meta.find(owner);
+                    if (shapes != proto_slot_meta.end() &&
+                        inst.operand2 < static_cast<int>(shapes->second.size())) {
+                        captured = shapes->second[static_cast<size_t>(inst.operand2)];
+                    }
+                }
+                push(load_frame_slot(target, inst.operand2), captured.kind);
+                meta[static_cast<size_t>(eval_depth - 1)].unsigned_value = captured.unsigned_value;
+                meta[static_cast<size_t>(eval_depth - 1)].dynamic = captured.dynamic;
+                meta[static_cast<size_t>(eval_depth - 1)].class_name = captured.class_name;
+                meta[static_cast<size_t>(eval_depth - 1)].method_name = captured.method_name;
+                meta[static_cast<size_t>(eval_depth - 1)].closure_proto = captured.closure_proto;
                 break;
             }
             case OpCode::SetLocal: {
-                if (inst.operand != 0) return fail("closures are not supported");
-                if (inst.operand2 < 0 || inst.operand2 >= locals_count) return fail("bad local slot");
-                builder.CreateStore(load(eval_depth - 1),
-                                    local_slots[static_cast<size_t>(inst.operand2)]);
-                merge_meta(slot_meta[static_cast<size_t>(inst.operand2)],
-                           meta[static_cast<size_t>(eval_depth - 1)]);
+                if (inst.operand2 < 0) return fail("bad local slot");
+                if (inst.operand == 0) {
+                    if (inst.operand2 >= locals_count) return fail("bad local slot");
+                    builder.CreateStore(load(eval_depth - 1),
+                                        local_slots[static_cast<size_t>(inst.operand2)]);
+                    merge_meta(slot_meta[static_cast<size_t>(inst.operand2)],
+                               meta[static_cast<size_t>(eval_depth - 1)]);
+                    break;
+                }
+                if (!is_nested) {
+                    return fail("a closure over a module-level local is not supported");
+                }
+                Value* target = builder.CreateLoad(i64_type, frame_pointer);
+                for (int depth = 1; depth < inst.operand; depth++) {
+                    target = load_parent_frame(target);
+                }
+                store_frame_slot(target, inst.operand2, load(eval_depth - 1));
                 break;
             }
             case OpCode::GetGlobal: {
@@ -1720,11 +1914,22 @@ bool Emitter::compile_function(int proto_index, std::string& error) {
                 pop_meta();
                 break;
             case OpCode::Closure: {
-                if (proto_index != program_chunk->entry) {
-                    return fail("closures are not supported");
+                if (proto_index == program_chunk->entry) {
+                    // a function value is resolved by name at compile time
+                    push(ConstantInt::get(i64_type, inst.operand), Kind::Int);
+                    break;
                 }
-                // a function value is resolved by name at compile time
-                push(ConstantInt::get(i64_type, inst.operand), Kind::Int);
+                if (!frame_pointer) {
+                    return fail("internal: a closure was created without a frame");
+                }
+                Value* boxed = make_function_box(inst.operand, frame_pointer);
+                if (!boxed) {
+                    return fail("cannot create a closure for '" +
+                                program_chunk->functions[static_cast<size_t>(inst.operand)]->name +
+                                "' (variadic functions and methods are not values yet)");
+                }
+                push(boxed, Kind::Box);
+                meta[static_cast<size_t>(eval_depth - 1)].closure_proto = inst.operand;
                 break;
             }
             case OpCode::Add: case OpCode::Sub: case OpCode::Mul:
@@ -2084,10 +2289,16 @@ bool Emitter::compile_function(int proto_index, std::string& error) {
                         builder.CreateGEP(i64_type, pointer, ConstantInt::get(i64_type, 1)));
                     Meta call_meta;
                     if (method.empty()) {
-                        // a plain function value: the box holds a thunk with
-                        // one uniform signature, so there are no per-function
+                        // a plain function value: the box payload is a record
+                        // [thunk, captured frame] and the thunk has one
+                        // uniform signature, so there are no per-function
                         // branches here
-                        Value* thunk_pointer = builder.CreateIntToPtr(receiver, pointer_type);
+                        Value* record = builder.CreateIntToPtr(receiver, pointer_type);
+                        Value* thunk_raw = builder.CreateLoad(i64_type, record);
+                        Value* captured = builder.CreateLoad(
+                            i64_type,
+                            builder.CreateGEP(i64_type, record, ConstantInt::get(i64_type, 1)));
+                        Value* thunk_pointer = builder.CreateIntToPtr(thunk_raw, pointer_type);
                         std::vector<Value*> thunk_args;
                         for (int index = 0; index < 8; index++) {
                             thunk_args.push_back(index < arg_count
@@ -2095,12 +2306,19 @@ bool Emitter::compile_function(int proto_index, std::string& error) {
                                 : static_cast<Value*>(ConstantInt::get(i64_type, 0)));
                         }
                         thunk_args.push_back(ConstantInt::get(i64_type, arg_count));
+                        thunk_args.push_back(captured);
                         FunctionType* thunk_type = FunctionType::get(
-                            i64_type, std::vector<Type*>(9, i64_type), false);
+                            i64_type, std::vector<Type*>(10, i64_type), false);
                         Value* called = builder.CreateCall(thunk_type, thunk_pointer, thunk_args);
                         BasicBlock* call_end = builder.GetInsertBlock();
                         builder.CreateBr(after);
                         incoming.push_back({call_end, called});
+                        int known_proto = meta[static_cast<size_t>(callee_index)].closure_proto;
+                        if (known_proto >= 0) {
+                            call_meta = result_meta_for(
+                                *program_chunk->functions[static_cast<size_t>(known_proto)],
+                                callee_index, arg_count);
+                        }
                     } else {
                         bool first_candidate = true;
                         for (int candidate : candidates) {
@@ -3395,6 +3613,8 @@ bool Emitter::compile_function(int proto_index, std::string& error) {
         builder.SetInsertPoint(blocks.back());
         builder.CreateRet(ConstantInt::get(i64_type, 0));
     }
+    // captured reads in nested functions use these shapes
+    proto_slot_meta[proto_index] = slot_meta;
     return true;
 }
 

@@ -1,0 +1,10 @@
+fn apply(any f, i64 value) -> i64 {
+    return f(value)
+}
+
+fn main() -> i32 {
+    i64 offset = 2
+    any add_offset = lambda (i64 x) -> i64 => x + offset
+    __writeln(apply(add_offset, 40))
+    return 0
+}

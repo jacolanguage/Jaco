@@ -1,0 +1,10 @@
+fn outer(i64 x) -> any {
+    any middle = lambda (i64 y) -> any => lambda (i64 z) -> i64 => x + y + z
+    return middle(10)
+}
+
+fn main() -> i32 {
+    any outer_one = outer(1)
+    __writeln(outer_one(100))
+    return 0
+}

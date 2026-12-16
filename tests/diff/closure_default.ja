@@ -1,0 +1,7 @@
+fn main() -> i32 {
+    i64 base = 10
+    any add = lambda (i64 x, i64 y = 1) -> i64 => x + y + base
+    __writeln(add(5))
+    __writeln(add(5, 2))
+    return 0
+}

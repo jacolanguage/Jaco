@@ -1,0 +1,9 @@
+fn main() -> i32 {
+    string prefix = "hello"
+    any greet = lambda (string name) -> string => prefix + ", " + name
+    __writeln(greet("world"))
+    f64 scale = 2.5
+    any scale_it = lambda (f64 value) -> f64 => value * scale
+    __writeln(scale_it(4.0))
+    return 0
+}

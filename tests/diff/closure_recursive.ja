@@ -1,0 +1,6 @@
+fn main() -> i32 {
+    any fact = null
+    fact = lambda (i64 n) -> i64 => n <= 1 ? 1 : n * fact(n - 1)
+    __writeln(fact(5))
+    return 0
+}

@@ -1,0 +1,19 @@
+class Accumulator {
+    i64 total;
+
+    fn make_adder() -> any {
+        return lambda (i64 n) -> i64 => {
+            this.total = this.total + n
+            return this.total
+        }
+    }
+}
+
+fn main() -> i32 {
+    Accumulator a = Accumulator(0)
+    any add = a.make_adder()
+    __writeln(add(5))
+    __writeln(add(7))
+    __writeln(a.total)
+    return 0
+}
