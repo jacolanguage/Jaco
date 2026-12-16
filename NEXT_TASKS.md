@@ -816,3 +816,13 @@ and an enum table (member values when constant) for the native backend.
   cover the language, and a silent VM fallback hid the gaps. The embed writer
   stays available internally for anyone who wants it on purpose, and old
   embedded exes still run.
+
+- Project output layout: `jaco build` writes objects to `<output>/obj` and
+  executables to `<output>/dist` (so a default manifest gives
+  build/obj/Name.o and build/dist/Name.exe); `--run` prints neither path,
+  only the program's own output. Single-file mode keeps `-o` exactly as
+  given, and its default object goes to build/obj.
+- Packaging only runs for an LLVM-enabled build: dist/ is what users put on
+  PATH, and rebuilding a -Dllvm=disabled tree used to overwrite it with a
+  compiler that has no native backend (reported by the user). The no-LLVM
+  build still runs the VM and its tests, it just never touches dist/.

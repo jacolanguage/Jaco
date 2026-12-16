@@ -112,10 +112,12 @@ def main():
         print("note: this build has no LLVM backend; skipping native executable checks")
     else:
         check(result.returncode == 0, "llvm build succeeds", result.stdout + result.stderr)
-        executable = app / "out" / "app.exe"
+        executable = app / "out" / "dist" / "app.exe"
         if not executable.exists():
-            executable = app / "out" / "app"
+            executable = app / "out" / "dist" / "app"
         check(executable.exists(), "llvm build produces an executable",
+              result.stdout + result.stderr)
+        check((app / "out" / "obj" / "app.o").exists(), "the object goes to obj/",
               result.stdout + result.stderr)
         if executable.exists():
             executed = run([str(executable)], app)

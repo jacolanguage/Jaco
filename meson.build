@@ -116,8 +116,10 @@ endif
 
 # `meson compile -C build package` collects the compiler, the language server,
 # the libffi runtime and std/ into dist/ (the same layout on every OS). It also
-# runs as part of a normal build so dist/ is always current.
-if Python.found()
+# runs as part of a normal build so dist/ is always current - but only for an
+# LLVM-enabled build: dist/ is what users put on PATH, and a build without the
+# native backend must never replace it.
+if Python.found() and LlvmConfigTool.found()
   custom_target('package',
     input: [JacoExecutable, JacoLspExecutable],
     output: 'package.stamp',

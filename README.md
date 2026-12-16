@@ -139,7 +139,10 @@ util = { path = "../util" }
 # shapes = { git = "https://github.com/you/shapes", tag = "v1.0" }
 ```
 
-`target` (or `--backend`) selects the backend: `vm` or `llvm`.
+`target` (or `--backend`) selects the backend: `vm` or `llvm`. With `llvm`,
+the object goes to `<output>/obj` and the executable to `<output>/dist`
+(`build/obj/HelloApp.o`, `build/dist/HelloApp.exe` with the manifest above);
+`jaco build --run` runs it without printing those paths.
 
 Dependencies put their directory and `src/` on the import search path, so with
 the manifest above `import util` finds `../util/src/util.ja`. `jaco fetch`

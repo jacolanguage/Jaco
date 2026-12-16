@@ -267,7 +267,9 @@ int link_native_output(const std::string& object_path, const std::string& exe_pa
                 std::filesystem::copy_options::overwrite_existing);
         }
     }
-    std::cout << "executable: " << exe_path << "\n";
+    if (!run_after) {
+        std::cout << "executable: " << exe_path << "\n";
+    }
     if (run_after) {
         std::string run_command = "\"" + exe_path + "\"";
         for (const std::string& program_arg : program_args) {
@@ -342,7 +344,9 @@ int command_run(const std::vector<std::string>& args) {
     if (chosen == "vm") {
         std::string target = output.empty() ? join_path("build", stem + ".jbc") : output;
         save_chunk(compiled, target);
-        std::cout << "bytecode: " << target << "\n";
+        if (!run_after) {
+            std::cout << "bytecode: " << target << "\n";
+        }
         if (run_after) {
             std::vector<std::string> full_arguments = {path};
             full_arguments.insert(full_arguments.end(), program_args.begin(), program_args.end());
@@ -354,7 +358,7 @@ int command_run(const std::vector<std::string>& args) {
     if (chosen == "llvm") {
         std::string object_path;
         if (output.empty()) {
-            object_path = join_path("build", stem + ".obj");
+            object_path = join_path(join_path("build", "obj"), stem + ".obj");
         } else if (output.size() >= 4 && output.substr(output.size() - 4) == ".obj") {
             object_path = output;
         } else if (output.size() >= 4 && output.substr(output.size() - 4) == ".exe") {
@@ -365,11 +369,18 @@ int command_run(const std::vector<std::string>& args) {
         NativeLinkInfo link_info;
         // the native backend optimizes at O2 unless -O asks for something else
         int native_optimization = optimization_given ? optimization : 2;
+        std::filesystem::path object_directory =
+            std::filesystem::path(object_path).parent_path();
+        if (!object_directory.empty()) {
+            std::filesystem::create_directories(object_directory);
+        }
         if (!emit_llvm_object(compiled, object_path, error, &link_info, native_optimization)) {
             std::cerr << "jaco: " << error << "\n";
             return 1;
         }
-        std::cout << "object: " << object_path << "\n";
+        if (!run_after) {
+            std::cout << "object: " << object_path << "\n";
+        }
         if (output.empty() || (output.size() >= 4 && output.substr(output.size() - 4) == ".obj")) {
             return 0;
         }
@@ -484,13 +495,20 @@ int command_build(const std::vector<std::string>& args) {
     NodePtr program = load_program(config.main, project_sources);
     Chunk compiled = compile_with_warnings(program);
     std::filesystem::create_directories(config.output);
+    // executables go to <output>/dist and objects to <output>/obj by default
     std::string base = join_path(config.output, config.name);
+    std::string object_base = join_path(join_path(config.output, "obj"), config.name);
+    std::string executable_base = join_path(join_path(config.output, "dist"), config.name);
+    std::filesystem::create_directories(join_path(config.output, "obj"));
+    std::filesystem::create_directories(join_path(config.output, "dist"));
     std::string chosen_backend = backend.empty() ? config.target : backend;
 
     if (chosen_backend == "vm") {
         std::string output = base + ".jbc";
         save_chunk(compiled, output);
-        std::cout << "bytecode: " << output << "\n";
+        if (!run_after) {
+            std::cout << "bytecode: " << output << "\n";
+        }
         if (run_after) {
             std::vector<std::string> full_arguments = {config.main};
             full_arguments.insert(full_arguments.end(), program_args.begin(), program_args.end());
@@ -499,18 +517,20 @@ int command_build(const std::vector<std::string>& args) {
         return 0;
     }
     if (chosen_backend == "llvm") {
-        std::string output = base + ".o";
+        std::string output = object_base + ".o";
         std::string error;
         NativeLinkInfo link_info;
         if (!emit_llvm_object(compiled, output, error, &link_info)) {
             std::cerr << "jaco: " << error << "\n";
             return 1;
         }
-        std::cout << "object: " << output << "\n";
+        if (!run_after) {
+            std::cout << "object: " << output << "\n";
+        }
 #ifdef _WIN32
-        std::string executable = base + ".exe";
+        std::string executable = executable_base + ".exe";
 #else
-        std::string executable = base;
+        std::string executable = executable_base;
 #endif
         return link_native_output(output, executable, link_info, run_after, program_args);
     }
