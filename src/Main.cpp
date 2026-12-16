@@ -17,6 +17,7 @@
 #include "jaco/Lsp.hpp"
 #include "jaco/Parser.hpp"
 #include "jaco/Project.hpp"
+#include "jaco/Toml.hpp"
 #include "jaco/Vm.hpp"
 
 namespace Jaco {
@@ -625,6 +626,67 @@ std::string shell_quote(const std::string& text) {
     return "\"" + text + "\"";
 }
 
+// The registry index directory: JACO_INDEX wins over [registry] index, and a
+// git URL is cloned once into deps/.index. Empty when none is configured.
+std::string registry_index(const ProjectConfig& config) {
+    std::string index;
+    if (const char* from_env = std::getenv("JACO_INDEX"); from_env && *from_env) {
+        index = from_env;
+    }
+    if (index.empty()) {
+        index = config.registry_index;
+    }
+    if (index.empty()) {
+        return "";
+    }
+    if (!std::filesystem::is_directory(index)) {
+        std::string target = join_path("deps", ".index");
+        if (!std::filesystem::is_directory(target)) {
+            std::filesystem::create_directories("deps");
+            std::string command = "git clone " + shell_quote(index) + " " + shell_quote(target);
+            if (std::system(command.c_str()) != 0) {
+                return "";
+            }
+        }
+        index = target;
+    }
+    return index;
+}
+
+// A package's index entry (<index>/<name>.toml) as git/tag/branch. Returns
+// false with an error when the index has no entry for it.
+bool registry_lookup(const ProjectConfig& config, const std::string& name,
+                     std::string& git, std::string& tag, std::string& branch,
+                     std::string& error) {
+    std::string index = registry_index(config);
+    if (index.empty()) {
+        error = "no package registry is configured (set JACO_INDEX or "
+                "[registry] index, or use --path/--git)";
+        return false;
+    }
+    std::string manifest_path = join_path(index, name + ".toml");
+    if (!std::filesystem::exists(manifest_path)) {
+        error = "package '" + name + "' is not in the index at '" + index + "'";
+        return false;
+    }
+    TomlValue manifest = parse_toml(read_text_file(manifest_path));
+    auto field = [&manifest](const std::string& key) {
+        const TomlValue* found = manifest.find(key);
+        return found && found->is_string() ? found->as_string() : std::string();
+    };
+    git = field("repository");
+    if (git.empty()) {
+        git = field("git");
+    }
+    tag = field("tag");
+    branch = field("branch");
+    if (git.empty()) {
+        error = "package '" + name + "' has no repository in its index entry";
+        return false;
+    }
+    return true;
+}
+
 // Fetches git dependencies into deps/<name> next to the manifest.
 int command_fetch(const std::vector<std::string>& args) {
     std::string manifest = args.empty() ? default_manifest() : args[0];
@@ -655,12 +717,17 @@ int command_fetch(const std::vector<std::string>& args) {
             }
             continue;
         }
-        if (dependency.git.empty()) {
-            std::cerr << "jaco: dependency '" << dependency.name
-                      << "' has no source; a version-only dependency needs a package registry, "
-                         "which does not exist yet (use --path or --git)\n";
-            failures++;
-            continue;
+        std::string git = dependency.git;
+        std::string tag = dependency.tag;
+        std::string branch = dependency.branch;
+        if (git.empty()) {
+            // a version-only dependency resolves through the registry index
+            std::string error;
+            if (!registry_lookup(config, dependency.name, git, tag, branch, error)) {
+                std::cerr << "jaco: dependency '" << dependency.name << "': " << error << "\n";
+                failures++;
+                continue;
+            }
         }
         std::string target = join_path(deps_directory, dependency.name);
         if (std::filesystem::is_directory(target)) {
@@ -668,11 +735,11 @@ int command_fetch(const std::vector<std::string>& args) {
             continue;
         }
         std::filesystem::create_directories(deps_directory);
-        std::string command = "git clone " + shell_quote(dependency.git) + " " + shell_quote(target);
-        if (!dependency.tag.empty()) {
-            command += " && git -C " + shell_quote(target) + " checkout " + shell_quote(dependency.tag);
-        } else if (!dependency.branch.empty()) {
-            command += " && git -C " + shell_quote(target) + " checkout " + shell_quote(dependency.branch);
+        std::string command = "git clone " + shell_quote(git) + " " + shell_quote(target);
+        if (!tag.empty()) {
+            command += " && git -C " + shell_quote(target) + " checkout " + shell_quote(tag);
+        } else if (!branch.empty()) {
+            command += " && git -C " + shell_quote(target) + " checkout " + shell_quote(branch);
         }
         std::cout << dependency.name << ": " << command << "\n";
         if (std::system(command.c_str()) != 0) {
@@ -704,7 +771,26 @@ int command_add(const std::vector<std::string>& args) {
             name = argument;
         }
     }
-    if (name.empty() || (path.empty() && git.empty())) {
+    if (name.empty()) {
+        std::cerr << "usage: jaco add <name> [--path <dir> | --git <url> [--tag t] [--branch b]]\n";
+        return 1;
+    }
+    if (path.empty() && git.empty()) {
+        // look the package up in the registry index: a directory of
+        // <name>.toml files (name/description/repository/tag), or a git URL
+        // cloned into deps/.index
+        ProjectConfig config = std::filesystem::exists("jaco.toml")
+            ? load_project("jaco.toml")
+            : ProjectConfig{};
+        std::string error;
+        if (!registry_lookup(config, name, git, tag, branch, error)) {
+            std::cerr << "jaco: " << error << "\n";
+            return 1;
+        }
+        std::cout << name << ": " << git
+                  << (tag.empty() ? "" : (" at " + tag)) << " (from the index)\n";
+    }
+    if (path.empty() && git.empty()) {
         std::cerr << "usage: jaco add <name> --path <dir> | --git <url> [--tag t] [--branch b]\n";
         return 1;
     }

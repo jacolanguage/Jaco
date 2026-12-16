@@ -27,6 +27,9 @@ struct ProjectConfig {
     std::string output = "build";
     std::string target = "vm";
     std::vector<DependencyConfig> dependencies;
+    // where `jaco add <name>` looks a package up: a directory of <name>.toml
+    // files, or a git URL cloned into deps/.index ([registry] index)
+    std::string registry_index;
 };
 
 // Reads a jaco.toml manifest (or a legacy Project.japroj JSON one).

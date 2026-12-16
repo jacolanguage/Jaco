@@ -3,6 +3,7 @@ init and add.
 
     python tests/project_test.py [jaco-path]
 """
+import os
 import shutil
 import subprocess
 import sys
@@ -36,9 +37,22 @@ def write(path, text):
     path.write_text(text, encoding="utf-8")
 
 
+def remove_tree(path):
+    # git clone leaves read-only files that rmtree cannot delete on Windows
+    path = Path(path)
+    if not path.exists():
+        return
+    for item in path.rglob("*"):
+        try:
+            os.chmod(item, 0o700)
+        except OSError:
+            pass
+    shutil.rmtree(path, ignore_errors=True)
+
+
 def main():
     jaco = find_jaco()
-    shutil.rmtree(BUILD, ignore_errors=True)
+    remove_tree(BUILD)
     failures = 0
 
     def check(condition, label, detail=""):
@@ -110,6 +124,40 @@ def main():
     result = run([jaco, "build"], fresh)
     check(result.returncode != 0 and "invalid TOML" in (result.stdout + result.stderr),
           "invalid TOML is reported", result.stdout + result.stderr)
+
+    # the registry index: a directory of <name>.toml entries that jaco add
+    # and a version-only dependency resolve through
+    package_repo = BUILD / "shapes-repo"
+    write(package_repo / "src" / "shapes.ja",
+          "namespace shapes {\n    fn square(i64 value) -> i64 { return value * value }\n}\n")
+    run(["git", "init"], package_repo)
+    run(["git", "add", "."], package_repo)
+    run(["git", "-c", "user.name=test", "-c", "user.email=test@test", "commit", "-m", "v1"],
+        package_repo)
+    run(["git", "tag", "v1"], package_repo)
+    index = BUILD / "index"
+    write(index / "shapes.toml",
+          "name = \"shapes\"\ndescription = \"geometry helpers\"\n"
+          f"repository = \"{package_repo.as_posix()}\"\ntag = \"v1\"\n")
+    write(fresh / "jaco.toml",
+          "[package]\nname = \"fresh\"\nmain = \"src/Main.ja\"\nsources = [\"src\"]\n\n"
+          "[registry]\nindex = \"" + index.as_posix() + "\"\n")
+    result = run([jaco, "add", "shapes"], fresh)
+    text = (fresh / "jaco.toml").read_text(encoding="utf-8")
+    check(result.returncode == 0 and f"git = \"{package_repo.as_posix()}\"" in text
+          and "tag = \"v1\"" in text,
+          "add resolves a package through the index", text + result.stderr)
+    result = run([jaco, "fetch"], fresh)
+    check(result.returncode == 0 and (fresh / "deps" / "shapes" / "src" / "shapes.ja").exists(),
+          "fetch clones an index dependency", result.stdout + result.stderr)
+    # a version-only dependency resolves through the same index
+    write(fresh / "jaco.toml",
+          "[package]\nname = \"fresh\"\nmain = \"src/Main.ja\"\nsources = [\"src\"]\n\n"
+          "[registry]\nindex = \"" + index.as_posix() + "\"\n\n"
+          "[dependencies]\nother = { version = \"1.0.0\" }\n")
+    result = run([jaco, "fetch"], fresh)
+    check(result.returncode != 0 and "not in the index" in (result.stdout + result.stderr),
+          "an unknown package is reported", result.stdout + result.stderr)
 
     if failures:
         print(f"{failures} failure(s)")

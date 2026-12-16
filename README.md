@@ -148,6 +148,22 @@ clones git dependencies into `deps/<name>` next to the manifest, and
 the manifest for you. The old JSON `Project.japroj` is still read when there is
 no `jaco.toml`.
 
+Packages can also come from a registry index - a directory (or git URL) of one
+`<name>.toml` per package holding `repository` (plus optional `tag`/`branch`).
+Point at it with `JACO_INDEX` or a `[registry] index = "..."` table:
+
+```toml
+[registry]
+index = "https://github.com/you/jaco-packages"
+
+[dependencies]
+shapes = { version = "1.0.0" }
+```
+
+`jaco add shapes` then writes the git dependency from the index entry, and
+`jaco fetch` resolves version-only dependencies the same way. A git index needs
+no server: any GitHub/GitLab repository of TOML files works.
+
 ## Standard library
 
 The library lives in `std/` and is written in Jaco, on top of a tiny native

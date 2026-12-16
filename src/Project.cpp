@@ -320,6 +320,13 @@ ProjectConfig load_project(const std::string& path) {
                 config.dependencies.push_back(dependency);
             }
         }
+        const TomlValue* registry = root.find("registry");
+        if (registry && registry->is_table()) {
+            const TomlValue* index = registry->find("index");
+            if (index && index->is_string()) {
+                config.registry_index = index->as_string();
+            }
+        }
     } else {
         JsonParser Parser(text);
         JsonValue root = Parser.parse();

@@ -775,3 +775,13 @@ and an enum table (member values when constant) for the native backend.
   the value shapes of the globals it defines. Covered by
   tests/diff/module_init.ja (enum constants, int/float/string/array/struct
   globals, global mutation); enum_match, globals and skiparg now run natively.
+
+- Registry index (client side): `jaco add <name>` without --path/--git and a
+  version-only dependency in `jaco fetch` resolve through an index of
+  `<name>.toml` entries (`repository`, optional `tag`/`branch`). The index is
+  a directory or a git URL (cloned once into `deps/.index`), configured by
+  `JACO_INDEX` or `[registry] index` in jaco.toml - no default until an
+  official index exists, and no server is needed: a GitHub/GitLab repo of TOML
+  files is the whole registry. `ProjectConfig::registry_index` is parsed by
+  the same TOML subset. Tested in tests/project_test.py against a local index
+  and a local git package repository.
