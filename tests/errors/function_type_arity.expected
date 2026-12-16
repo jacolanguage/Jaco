@@ -1,0 +1,5 @@
+error: 'fn(any) -> any' expects 1 argument(s), got 2
+  --> tests/errors/function_type_arity.ja:2
+  |
+2 |     return operation(value, value)
+  |     ^

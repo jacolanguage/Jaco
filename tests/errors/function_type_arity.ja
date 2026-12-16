@@ -1,0 +1,7 @@
+fn apply(fn(any) -> any operation, any value) -> any {
+    return operation(value, value)
+}
+
+fn main() -> i32 {
+    return 0
+}

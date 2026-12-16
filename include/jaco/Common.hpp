@@ -39,6 +39,10 @@ struct TypeRef {
     std::vector<TypeRef> arguments;
     int pointer_depth = 0;
     bool is_array = false;
+    // `fn(i64, f64) -> bool`: parameters and result, with no name of its own
+    bool is_function = false;
+    std::vector<TypeRef> parameters;
+    std::shared_ptr<TypeRef> result_type;
 
     std::string to_string() const;
 };

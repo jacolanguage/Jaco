@@ -872,3 +872,12 @@ and an enum table (member values when constant) for the native backend.
   regenerated with `npx tree-sitter-cli generate` (and the highlights query
   only lists tokens the grammar actually produces; validated against
   parser.c). The stale jaco.wasm caches were removed so Zed recompiles.
+
+- Function types: `fn(i64, f64) -> bool` is a type now (TypeRef with
+  parameters and a result). It is accepted anywhere a type is, printed back
+  verbatim by to_string, and a call through a value of that type checks the
+  argument count at compile time ("'fn(any) -> any' expects 1 argument(s),
+  got 2"). The VM stays dynamic underneath - the type is enforced only where
+  the callee's static type is known (a parameter or local) - and the native
+  backend treats it as an integer slot like `any`. Tests:
+  tests/cases/function_type.ja, tests/errors/function_type_arity.ja.

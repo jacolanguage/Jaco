@@ -227,6 +227,16 @@ Parameters and return types are mandatory (constructors have no return type).
 Default parameter expressions may reference earlier parameters. A variadic
 parameter (`Type... name`) receives the remaining arguments as an array.
 
+A parameter that takes a function is declared with a function type - the
+signature it must have - and calling it through that name checks the argument
+count:
+
+```ja
+fn apply(fn(i64) -> i64 operation, i64 value) -> i64 { return operation(value) }
+fn double(i64 x) -> i64 { return x * 2 }
+// apply(double, 21) is 42; apply(double, 1, 2) is a compile error
+```
+
 The C-style form is also accepted: the return type may lead
 (`i32 add(i32 a, i32 b) { ... }`), and a trailing `-> Type` wins when both are
 written (`string greet(string name) -> string`).

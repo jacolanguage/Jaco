@@ -7,6 +7,20 @@
 namespace Jaco {
 
 std::string TypeRef::to_string() const {
+    if (is_function) {
+        std::string out = "fn(";
+        for (size_t index = 0; index < parameters.size(); index++) {
+            if (index > 0) {
+                out += ", ";
+            }
+            out += parameters[index].to_string();
+        }
+        out += ")";
+        if (result_type) {
+            out += " -> " + result_type->to_string();
+        }
+        return out;
+    }
     std::string result = name;
     if (!arguments.empty()) {
         result += "<";

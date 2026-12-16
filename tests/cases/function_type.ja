@@ -1,0 +1,18 @@
+fn apply(fn(any) -> any operation, any value) -> any {
+    return operation(value)
+}
+
+fn square(any n) -> any { return n * n }
+
+fn twice(fn(i64) -> i64 operation, i64 value) -> i64 {
+    return operation(operation(value))
+}
+
+fn increment(i64 value) -> i64 { return value + 1 }
+
+fn main() -> i32 {
+    __writeln(apply(square, 6))
+    __writeln(apply(lambda (any n) -> any => n + 1, 6))
+    __writeln(twice(increment, 5))
+    return 0
+}

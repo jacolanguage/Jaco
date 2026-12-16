@@ -1009,6 +1009,23 @@ TypeRef Parser::parse_type() {
     while (check("volatile") || check("const")) {
         advance();
     }
+    if (check("fn") && peek(1).text == "(") {
+        // a function type: fn(i64, f64) -> bool
+        advance();
+        expect("(", "'('");
+        TypeRef function;
+        function.is_function = true;
+        if (!check(")")) {
+            do {
+                function.parameters.push_back(parse_type());
+            } while (match(","));
+        }
+        expect(")", "')'");
+        if (match("->")) {
+            function.result_type = std::make_shared<TypeRef>(parse_type());
+        }
+        return function;
+    }
     if (!check_kind(TokenKind::Identifier)) {
         error("expected type name");
     }

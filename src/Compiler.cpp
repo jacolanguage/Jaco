@@ -297,6 +297,15 @@ void Compiler::check_type(const TypeRef& type, int line) {
         "u1", "u2", "u4", "u8", "u16", "u32", "u64", "u128",
         "f16", "f32", "f64", "bool", "char", "string", "void", "any", "auto"
     };
+    if (type.is_function) {
+        for (const TypeRef& parameter : type.parameters) {
+            check_type(parameter, line);
+        }
+        if (type.result_type) {
+            check_type(*type.result_type, line);
+        }
+        return;
+    }
     if (type.name.empty()) {
         return;
     }
@@ -1514,6 +1523,18 @@ void Compiler::compile_expression(const NodePtr& expression) {
             break;
         }
         case NodeKind::Call: {
+            // a function-typed callee checks how many arguments it takes
+            std::optional<TypeRef> callee_type = expression_type(expression->children[0]);
+            if (callee_type && callee_type->is_function) {
+                size_t given = expression->children.size() - 1;
+                if (given != callee_type->parameters.size()) {
+                    throw CompileError(
+                        "line " + std::to_string(expression->line) + ": '" +
+                        callee_type->to_string() + "' expects " +
+                        std::to_string(callee_type->parameters.size()) +
+                        " argument(s), got " + std::to_string(given));
+                }
+            }
             compile_expression(expression->children[0]);
             for (size_t index = 1; index < expression->children.size(); index++) {
                 compile_expression(expression->children[index]);
