@@ -1,5 +1,6 @@
 #pragma once
 
+#include <map>
 #include <string>
 #include <vector>
 
@@ -9,7 +10,7 @@ namespace Jaco {
 
 // One entry of [dependencies] in jaco.toml. A dependency is either a local
 // path, a git checkout, or (when only a version is given) a registry package,
-// which the mini package manager cannot resolve yet.
+// which the package manager resolves through the registry index.
 struct DependencyConfig {
     std::string name;
     std::string version;
@@ -19,10 +20,21 @@ struct DependencyConfig {
     std::string branch;
 };
 
+// [profiles.<name>]: overrides applied when the profile is selected
+// (`jaco build --release` or `--profile <name>`)
+struct ProfileConfig {
+    std::string name;
+    std::string optimization;              // LLVM optimization level
+    std::vector<std::string> targets;       // replaces [package] targets
+    std::string bin_output;
+    std::string obj_output;
+    std::string bc_output;
+};
+
 struct ProjectConfig {
     std::string name = "JacoApp";
     std::string version = "0.1.0";
-    std::string main = "src/Main.ja";
+    std::string main = "source/main.ja";
     std::vector<std::string> sources;
     std::string output = "build";
     std::string target = "vm";
@@ -38,6 +50,17 @@ struct ProjectConfig {
     // where `jaco add <name>` looks a package up: a directory of <name>.toml
     // files, or a git URL cloned into deps/.index ([registry] index)
     std::string registry_index;
+    // [hooks] shell commands around a real build (skipped when up to date)
+    std::string pre_build;
+    std::string post_build;
+    // [profiles.<name>]
+    std::map<std::string, ProfileConfig> profiles;
+    // [workspace] members: directories with their own manifests that
+    // `jaco build` builds too
+    std::vector<std::string> workspace_members;
+    // where `jaco test` looks for *.ja and `jaco install` puts executables
+    std::string test_dir = "tests";
+    std::string install_dir;
 };
 
 // Reads a jaco.toml manifest (or a legacy Project.japroj JSON one).

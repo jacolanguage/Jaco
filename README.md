@@ -108,7 +108,7 @@ auto inferred = 5
 | `jaco fetch [jaco.toml]` | fetch git dependencies into `deps/` |
 | `jaco add <name> --path <dir>` / `--git <url> [--tag t]` | add a dependency |
 | `jaco lsp` | run the language server over stdio (used by editors) |
-| `jaco init [directory]` | create `jaco.toml` and `src/Main.ja` |
+| `jaco init [directory]` | create `jaco.toml` and `source/main.ja` |
 | `jaco fmt <file.ja> [--check]` | re-indent and clean up whitespace (never reflows code) |
 | `jaco version` | print the version |
 
@@ -149,6 +149,33 @@ listed backend - `jaco build --no_llvm` or `--no_bytecode` skips one, and
 `<output>/obj` and `<output>/dist` when these keys are absent); `jaco build
 --run` runs it without printing the paths. The older `output` and `target`
 keys are still read when the newer ones are absent.
+
+A build is incremental: it is skipped when the manifest and every source file
+are unchanged (`--force` rebuilds anyway). Extra tables configure more:
+
+```toml
+[hooks]
+pre_build = "python tools/gen.py"     # runs only when something is rebuilt
+post_build = "echo done"
+
+[profiles.release]                   # jaco build --release / --profile release
+optimization = "3"
+targets = ["llvm"]
+bin_output = "build/release"
+
+[workspace]
+members = ["packages/core", "packages/app"]   # each is built too
+
+[package]
+test_dir = "tests"                   # jaco test
+install_dir = "build/bin"            # jaco install
+```
+
+`jaco test` runs every `*.ja` under the test directory on the VM (a test
+passes when it exits 0), and `jaco install` copies the built executable into
+the install directory (`~/.jaco/bin` by default). `jaco fetch` writes a
+`jaco.lock` with the resolved dependency revisions and checks them out again
+on later fetches.
 
 Dependencies put their directory and `src/` on the import search path, so with
 the manifest above `import util` finds `../util/src/util.ja`. `jaco fetch`

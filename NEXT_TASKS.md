@@ -837,3 +837,16 @@ and an enum table (member values when constant) for the native backend.
   defaults place artifacts in `<output>/obj` and `<output>/dist` and build
   the single `target`. `jaco init` writes the new layout with `source/`
   (instead of `src/`) and names the package after the directory.
+
+- Build system depth (one batch): incremental builds (a fingerprint of the
+  manifest plus every .ja under the source directories; `--force` rebuilds),
+  `[hooks]` pre_build/post_build shell commands (skipped when up to date),
+  `[profiles.<name>]` overrides (`--release` / `--profile`, currently
+  optimization, targets and the three output directories),
+  `[workspace] members` (each member is built from its own directory),
+  `jaco test` (every *.ja under test_dir passes when it exits 0),
+  `jaco install` (copies the executable to install_dir, default
+  ~/.jaco/bin) and `jaco.lock` (fetch pins the resolved revisions and
+  re-checks them out). Still open from the build wishlist: `jaco publish`
+  (needs a registry upload endpoint or a packaging format), defines passed
+  on the command line, and a build script with real logic.

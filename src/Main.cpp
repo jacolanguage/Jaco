@@ -125,8 +125,10 @@ void print_usage() {
         "  jaco build [jaco.toml] [--backend vm|llvm] [--run] [-- args...]\n"
         "  jaco fetch [jaco.toml]           fetch git dependencies into deps/\n"
         "  jaco add <name> --path <dir> | --git <url> [--tag t] [--branch b]\n"
+        "  jaco test [manifest] [--dir <tests>]  run every test file\n"
+        "  jaco install [manifest]            copy the built executable\n"
         "  jaco lsp                          run the language server (stdio)\n"
-        "  jaco init [directory]             create jaco.toml + src/Main.ja\n"
+        "  jaco init [directory]             create jaco.toml + source/main.ja\n"
         "  jaco version\n"
         "\n"
         "flags: -o <path>  -O0..-O3  --backend vm|llvm  --emit-bytecode  --run  --json\n";
@@ -460,18 +462,81 @@ int command_check(const std::vector<std::string>& args) {
     return 0;
 }
 
+// runs a [hooks] command in the project directory
+int run_hook(const std::string& command, const std::string& directory) {
+    if (command.empty()) {
+        return 0;
+    }
+    std::cout << "> " << command << "\n";
+    std::cout.flush();
+    std::filesystem::path previous = std::filesystem::current_path();
+    std::error_code ignored;
+    if (!directory.empty()) {
+        std::filesystem::current_path(directory, ignored);
+    }
+    int code = std::system(command.c_str());
+    std::filesystem::current_path(previous, ignored);
+    if (code != 0) {
+        std::cerr << "jaco: hook failed with exit code " << code << ": " << command << "\n";
+    }
+    return code;
+}
+
+// a stable fingerprint of the manifest and every source file: an edit rebuilds,
+// nothing else does
+std::string build_fingerprint(const std::string& manifest,
+                              const std::vector<std::string>& directories,
+                              const std::vector<std::string>& targets,
+                              const std::string& optimization) {
+    std::string text = read_text_file(manifest) + "|" + optimization;
+    for (const std::string& target : targets) {
+        text += "|" + target;
+    }
+    for (const std::string& directory : directories) {
+        if (!std::filesystem::is_directory(directory)) {
+            continue;
+        }
+        std::error_code ignored;
+        for (const auto& entry :
+             std::filesystem::recursive_directory_iterator(directory, ignored)) {
+            if (!entry.is_regular_file() || entry.path().extension() != ".ja") {
+                continue;
+            }
+            text += "|" + entry.path().string() + ":" +
+                std::to_string(entry.file_size()) + ":" +
+                std::to_string(entry.last_write_time().time_since_epoch().count());
+        }
+    }
+    unsigned long long hash = 1469598103934665603ull;
+    for (unsigned char character : text) {
+        hash ^= character;
+        hash *= 1099511628211ull;
+    }
+    return std::to_string(hash);
+}
+
 int command_build(const std::vector<std::string>& args) {
     std::string manifest;
     std::string backend;
+    std::string profile_name;
     bool run_after = false;
     bool no_llvm = false;
     bool no_bytecode = false;
+    bool force = false;
     std::vector<std::string> program_args;
     for (size_t index = 0; index < args.size(); index++) {
         if (args[index] == "--backend" && index + 1 < args.size()) {
             backend = args[++index];
         } else if (args[index] == "--run") {
             run_after = true;
+        } else if (args[index] == "--profile" && index + 1 < args.size()) {
+            profile_name = args[++index];
+        } else if (args[index] == "--release") {
+            profile_name = "release";
+        } else if (args[index] == "--debug") {
+            profile_name = "debug";
+        } else if (args[index] == "--force" || args[index] == "-f") {
+            force = true;
         } else if (args[index] == "--no_llvm" || args[index] == "--no-llvm") {
             no_llvm = true;
         } else if (args[index] == "--no_bytecode" || args[index] == "--no-bytecode") {
@@ -496,15 +561,64 @@ int command_build(const std::vector<std::string>& args) {
         }
     }
     ProjectConfig config = load_project(manifest);
+    std::string project_directory = directory_of(manifest);
+    // a workspace root builds every member first
+    if (!config.workspace_members.empty()) {
+        for (const std::string& member : config.workspace_members) {
+            std::string member_manifest = join_path(member, "jaco.toml");
+            if (!std::filesystem::exists(member_manifest)) {
+                std::cerr << "jaco: workspace member '" << member << "' has no jaco.toml\n";
+                return 1;
+            }
+            std::vector<std::string> member_args = {"jaco.toml"};
+            if (!backend.empty()) {
+                member_args.push_back("--backend");
+                member_args.push_back(backend);
+            }
+            if (!profile_name.empty()) {
+                member_args.push_back("--profile");
+                member_args.push_back(profile_name);
+            }
+            if (run_after) member_args.push_back("--run");
+            if (no_llvm) member_args.push_back("--no_llvm");
+            if (no_bytecode) member_args.push_back("--no_bytecode");
+            if (force) member_args.push_back("--force");
+            std::filesystem::path previous = std::filesystem::current_path();
+            std::error_code ignored;
+            std::filesystem::current_path(member, ignored);
+            int code = command_build(member_args);
+            std::filesystem::current_path(previous, ignored);
+            if (code != 0) {
+                return code;
+            }
+        }
+        // a workspace root with no program of its own is only its members
+        if (!std::filesystem::exists(config.main)) {
+            return 0;
+        }
+    }
+    // a named profile overrides the package settings
+    std::string optimization;
+    if (!profile_name.empty()) {
+        auto found = config.profiles.find(profile_name);
+        if (found == config.profiles.end()) {
+            std::cerr << "jaco: unknown profile '" << profile_name << "'\n";
+            return 1;
+        }
+        const ProfileConfig& profile = found->second;
+        if (!profile.targets.empty()) config.targets = profile.targets;
+        if (!profile.bin_output.empty()) config.bin_output = profile.bin_output;
+        if (!profile.obj_output.empty()) config.obj_output = profile.obj_output;
+        if (!profile.bc_output.empty()) config.bc_output = profile.bc_output;
+        optimization = profile.optimization;
+    }
     std::vector<std::string> project_sources = config.sources;
     if (!executable_directory.empty()) {
         project_sources.push_back(executable_directory);
     }
-    for (const std::string& source : dependency_sources(config, directory_of(manifest))) {
+    for (const std::string& source : dependency_sources(config, project_directory)) {
         project_sources.push_back(source);
     }
-    NodePtr program = load_program(config.main, project_sources);
-    Chunk compiled = compile_with_warnings(program);
     std::filesystem::create_directories(config.output);
     // each artifact has its own directory; old manifests only set `output`
     std::string bin_dir = config.bin_output.empty()
@@ -543,6 +657,61 @@ int command_build(const std::vector<std::string>& args) {
         return 1;
     }
 
+    // incremental: skip everything when the sources and settings are unchanged
+    std::vector<std::string> fingerprint_dirs = config.sources;
+    fingerprint_dirs.push_back(directory_of(config.main));
+    for (const std::string& source : dependency_sources(config, project_directory)) {
+        fingerprint_dirs.push_back(source);
+    }
+    std::string fingerprint = build_fingerprint(manifest, fingerprint_dirs, targets, optimization);
+    std::string stamp_path = join_path(obj_dir, config.name + ".stamp");
+    bool outputs_present = true;
+    std::string executable_path;
+    for (const std::string& target : targets) {
+        if (target == "bytecode") {
+            outputs_present = outputs_present &&
+                std::filesystem::exists(join_path(bc_dir, config.name + ".jbc"));
+        } else if (target == "llvm") {
+#ifdef _WIN32
+            executable_path = join_path(bin_dir, config.name + ".exe");
+#else
+            executable_path = join_path(bin_dir, config.name);
+#endif
+            outputs_present = outputs_present &&
+                std::filesystem::exists(join_path(obj_dir, config.name + ".o")) &&
+                std::filesystem::exists(executable_path);
+        }
+    }
+    bool up_to_date = !force && outputs_present &&
+        std::filesystem::exists(stamp_path) && read_text_file(stamp_path) == fingerprint;
+    if (up_to_date) {
+        if (!run_after) {
+            std::cout << "up to date: " << config.name << "\n";
+            return 0;
+        }
+        if (!executable_path.empty()) {
+            std::string run_target = executable_path;
+#ifdef _WIN32
+            std::replace(run_target.begin(), run_target.end(), '/', '\\');
+#endif
+            std::string run_command = "\"" + run_target + "\"";
+            for (const std::string& argument : program_args) {
+                run_command += " \"" + argument + "\"";
+            }
+            return std::system(run_command.c_str());
+        }
+        Chunk loaded = load_chunk(join_path(bc_dir, config.name + ".jbc"));
+        std::vector<std::string> full_arguments = {config.main};
+        full_arguments.insert(full_arguments.end(), program_args.begin(), program_args.end());
+        return run_chunk(loaded, full_arguments);
+    }
+
+    if (run_hook(config.pre_build, project_directory) != 0) {
+        return 1;
+    }
+    NodePtr program = load_program(config.main, project_sources);
+    Chunk compiled = compile_with_warnings(program);
+
     std::string built_executable;
     for (const std::string& target : targets) {
         if (target == "bytecode") {
@@ -557,7 +726,8 @@ int command_build(const std::vector<std::string>& args) {
             std::string output = join_path(obj_dir, config.name + ".o");
             std::string error;
             NativeLinkInfo link_info;
-            if (!emit_llvm_object(compiled, output, error, &link_info)) {
+            int native_optimization = optimization.empty() ? 2 : std::atoi(optimization.c_str());
+            if (!emit_llvm_object(compiled, output, error, &link_info, native_optimization)) {
                 std::cerr << "jaco: " << error << "\n";
                 return 1;
             }
@@ -582,6 +752,11 @@ int command_build(const std::vector<std::string>& args) {
         return 1;
     }
 
+    write_text_file(stamp_path, fingerprint);
+    if (run_hook(config.post_build, project_directory) != 0) {
+        return 1;
+    }
+
     if (run_after) {
         std::vector<std::string> full_arguments = {config.main};
         full_arguments.insert(full_arguments.end(), program_args.begin(), program_args.end());
@@ -599,6 +774,107 @@ int command_build(const std::vector<std::string>& args) {
         }
         return std::system(run_command.c_str());
     }
+    return 0;
+}
+
+std::string default_manifest() {
+    if (std::filesystem::exists("jaco.toml")) {
+        return "jaco.toml";
+    }
+    if (std::filesystem::exists("Project.japroj")) {
+        return "Project.japroj";
+    }
+    if (std::filesystem::exists("jaco.json")) {
+        return "jaco.json";
+    }
+    return "";
+}
+
+// runs every *.ja under the test directory; a test passes when it exits 0
+int command_test(const std::vector<std::string>& args) {
+    std::string manifest;
+    std::string directory;
+    for (size_t index = 0; index < args.size(); index++) {
+        if (args[index] == "--dir" && index + 1 < args.size()) {
+            directory = args[++index];
+        } else if (manifest.empty()) {
+            manifest = args[index];
+        }
+    }
+    if (manifest.empty()) {
+        manifest = default_manifest();
+    }
+    if (manifest.empty()) {
+        std::cerr << "jaco: no jaco.toml found (run `jaco init` first)\n";
+        return 1;
+    }
+    ProjectConfig config = load_project(manifest);
+    std::string test_directory = directory.empty() ? config.test_dir : directory;
+    if (!std::filesystem::is_directory(test_directory)) {
+        std::cerr << "jaco: no test directory '" << test_directory << "'\n";
+        return 1;
+    }
+    std::vector<std::string> files;
+    for (const auto& entry : std::filesystem::recursive_directory_iterator(test_directory)) {
+        if (entry.is_regular_file() && entry.path().extension() == ".ja") {
+            files.push_back(entry.path().string());
+        }
+    }
+    std::sort(files.begin(), files.end());
+    int failures = 0;
+    for (const std::string& file : files) {
+        try {
+            Chunk compiled = compile_file(file);
+            std::vector<std::string> arguments = {file};
+            int code = run_chunk(compiled, arguments);
+            if (code == 0) {
+                std::cout << "ok " << file << "\n";
+            } else {
+                std::cout << "FAIL " << file << " (exit " << code << ")\n";
+                failures++;
+            }
+        } catch (const std::exception& error) {
+            std::cout << "FAIL " << file << ": " << error.what() << "\n";
+            failures++;
+        }
+    }
+    std::cout << files.size() << " test(s), " << failures << " failure(s)\n";
+    return failures == 0 ? 0 : 1;
+}
+
+// copies the built executable into the install directory
+int command_install(const std::vector<std::string>& args) {
+    std::string manifest = args.empty() ? default_manifest() : args[0];
+    if (manifest.empty()) {
+        std::cerr << "jaco: no jaco.toml found (run `jaco init` first)\n";
+        return 1;
+    }
+    ProjectConfig config = load_project(manifest);
+    std::string install_directory = config.install_dir;
+    if (install_directory.empty()) {
+        const char* home = std::getenv("USERPROFILE");
+        if (!home || !*home) {
+            home = std::getenv("HOME");
+        }
+        install_directory = home && *home ? join_path(home, ".jaco/bin") : ".";
+    }
+    std::string bin_dir = config.bin_output.empty()
+        ? join_path(config.output, "dist") : config.bin_output;
+#ifdef _WIN32
+    std::string executable = join_path(bin_dir, config.name + ".exe");
+#else
+    std::string executable = join_path(bin_dir, config.name);
+#endif
+    if (!std::filesystem::exists(executable)) {
+        std::cerr << "jaco: " << executable << " does not exist; run `jaco build` first\n";
+        return 1;
+    }
+    std::filesystem::create_directories(install_directory);
+    std::filesystem::path destination = std::filesystem::path(install_directory) /
+        std::filesystem::path(executable).filename();
+    std::filesystem::copy_file(executable, destination,
+                              std::filesystem::copy_options::overwrite_existing);
+    std::cout << "installed " << destination.string() << "\n";
     return 0;
 }
 
@@ -647,7 +923,7 @@ int command_init(const std::vector<std::string>& args) {
     std::string project_name = std::filesystem::path(
         std::filesystem::absolute(directory)).filename().string();
     if (project_name.empty()) {
-        project_name = "HelloWorld";
+        project_name = "test_program";
     }
     write_text_file(manifest,
                   "[package]\n"
@@ -674,18 +950,6 @@ int command_init(const std::vector<std::string>& args) {
     return 0;
 }
 
-std::string default_manifest() {
-    if (std::filesystem::exists("jaco.toml")) {
-        return "jaco.toml";
-    }
-    if (std::filesystem::exists("Project.japroj")) {
-        return "Project.japroj";
-    }
-    if (std::filesystem::exists("jaco.json")) {
-        return "jaco.json";
-    }
-    return "";
-}
 
 std::string shell_quote(const std::string& text) {
     return "\"" + text + "\"";
@@ -761,6 +1025,21 @@ int command_fetch(const std::vector<std::string>& args) {
     }
     ProjectConfig config = load_project(manifest);
     std::string base = directory_of(manifest);
+    // jaco.lock pins the resolved revisions, so a fetch is reproducible
+    std::string lock_path = join_path(base, "jaco.lock");
+    std::map<std::string, std::string> locked;
+    if (std::filesystem::exists(lock_path)) {
+        TomlValue lock = parse_toml(read_text_file(lock_path));
+        const TomlValue* entries = lock.find("dependencies");
+        if (entries && entries->is_table()) {
+            for (const auto& entry : entries->fields()) {
+                if (entry.second.is_string()) {
+                    locked[entry.first] = entry.second.as_string();
+                }
+            }
+        }
+    }
+    std::map<std::string, std::string> resolved;
     if (config.dependencies.empty()) {
         std::cout << "no dependencies\n";
         return 0;
@@ -795,13 +1074,25 @@ int command_fetch(const std::vector<std::string>& args) {
             }
         }
         std::string target = join_path(deps_directory, dependency.name);
+        auto pinned = locked.find(dependency.name);
         if (std::filesystem::is_directory(target)) {
             std::cout << dependency.name << ": already fetched at " << target << "\n";
+            std::string rev = capture_command("git -C " + shell_quote(target) + " rev-parse HEAD");
+            while (!rev.empty() && (rev.back() == '\n' || rev.back() == '\r' || rev.back() == ' ')) {
+                rev.pop_back();
+            }
+            if (!rev.empty()) {
+                resolved[dependency.name] = rev;
+            }
             continue;
         }
         std::filesystem::create_directories(deps_directory);
         std::string command = "git clone " + shell_quote(git) + " " + shell_quote(target);
-        if (!tag.empty()) {
+        if (pinned != locked.end()) {
+            // the lockfile wins: a fetch reproduces the locked revision
+            command += " && git -C " + shell_quote(target) + " checkout " +
+                shell_quote(pinned->second);
+        } else if (!tag.empty()) {
             command += " && git -C " + shell_quote(target) + " checkout " + shell_quote(tag);
         } else if (!branch.empty()) {
             command += " && git -C " + shell_quote(target) + " checkout " + shell_quote(branch);
@@ -810,7 +1101,24 @@ int command_fetch(const std::vector<std::string>& args) {
         if (std::system(command.c_str()) != 0) {
             std::cerr << "jaco: fetching '" << dependency.name << "' failed\n";
             failures++;
+            continue;
         }
+        std::string rev = capture_command("git -C " + shell_quote(target) + " rev-parse HEAD");
+        while (!rev.empty() && (rev.back() == '\n' || rev.back() == '\r' || rev.back() == ' ')) {
+            rev.pop_back();
+        }
+        if (!rev.empty()) {
+            resolved[dependency.name] = rev;
+        }
+    }
+    if (!resolved.empty()) {
+        std::string lock_text =
+            "# generated by `jaco fetch` - the resolved dependency revisions\n"
+            "[dependencies]\n";
+        for (const auto& entry : resolved) {
+            lock_text += entry.first + " = \"" + entry.second + "\"\n";
+        }
+        write_text_file(lock_path, lock_text);
     }
     return failures == 0 ? 0 : 1;
 }
@@ -962,6 +1270,8 @@ int run_cli_unchecked(int argument_count, char** argument_values) {
     if (command == "run") return command_run(rest);
     if (command == "runbc") return command_run_bytecode(rest);
     if (command == "build") return command_build(rest);
+    if (command == "test") return command_test(rest);
+    if (command == "install") return command_install(rest);
     if (command == "fetch") return command_fetch(rest);
     if (command == "add") return command_add(rest);
     if (command == "compile") return command_compile(rest);

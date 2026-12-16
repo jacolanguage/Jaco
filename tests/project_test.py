@@ -155,6 +155,9 @@ def main():
     result = run([jaco, "fetch"], fresh)
     check(result.returncode == 0 and (fresh / "deps" / "shapes" / "src" / "shapes.ja").exists(),
           "fetch clones an index dependency", result.stdout + result.stderr)
+    lock = fresh / "jaco.lock"
+    check(lock.exists() and "shapes" in lock.read_text(encoding="utf-8"),
+          "fetch writes jaco.lock", result.stdout + result.stderr)
     # a version-only dependency resolves through the same index
     write(fresh / "jaco.toml",
           "[package]\nname = \"fresh\"\nmain = \"src/Main.ja\"\nsources = [\"src\"]\n\n"

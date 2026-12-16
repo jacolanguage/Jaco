@@ -338,6 +338,55 @@ ProjectConfig load_project(const std::string& path) {
                 config.registry_index = index->as_string();
             }
         }
+        config.test_dir = text_field("test_dir", config.test_dir);
+        config.install_dir = text_field("install_dir", config.install_dir);
+        const TomlValue* hooks = root.find("hooks");
+        if (hooks && hooks->is_table()) {
+            auto hook = [hooks](const std::string& key) {
+                const TomlValue* found = hooks->find(key);
+                return found && found->is_string() ? found->as_string() : std::string();
+            };
+            config.pre_build = hook("pre_build");
+            config.post_build = hook("post_build");
+        }
+        const TomlValue* profiles = root.find("profiles");
+        if (profiles && profiles->is_table()) {
+            for (const auto& entry : profiles->fields()) {
+                if (!entry.second.is_table()) {
+                    continue;
+                }
+                ProfileConfig profile;
+                profile.name = entry.first;
+                auto field = [&entry](const std::string& key) {
+                    const TomlValue* found = entry.second.find(key);
+                    return found && found->is_string() ? found->as_string() : std::string();
+                };
+                profile.optimization = field("optimization");
+                profile.bin_output = field("bin_output");
+                profile.obj_output = field("obj_output");
+                profile.bc_output = field("bc_output");
+                const TomlValue* targets = entry.second.find("targets");
+                if (targets && targets->is_array()) {
+                    for (const TomlValue& item : targets->items()) {
+                        if (item.is_string()) {
+                            profile.targets.push_back(item.as_string());
+                        }
+                    }
+                }
+                config.profiles[entry.first] = profile;
+            }
+        }
+        const TomlValue* workspace = root.find("workspace");
+        if (workspace && workspace->is_table()) {
+            const TomlValue* members = workspace->find("members");
+            if (members && members->is_array()) {
+                for (const TomlValue& item : members->items()) {
+                    if (item.is_string()) {
+                        config.workspace_members.push_back(item.as_string());
+                    }
+                }
+            }
+        }
     } else {
         JsonParser Parser(text);
         JsonValue root = Parser.parse();
