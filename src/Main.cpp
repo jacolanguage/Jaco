@@ -10,6 +10,7 @@
 #include "jaco/BytecodeIO.hpp"
 #include "jaco/Compiler.hpp"
 #include "jaco/Diagnostics.hpp"
+#include "jaco/Formatter.hpp"
 #include "jaco/LlvmBackend.hpp"
 #include "jaco/Lsp.hpp"
 #include "jaco/Parser.hpp"
@@ -422,8 +423,40 @@ int command_build(const std::vector<std::string>& args) {
     return 1;
 }
 
-int command_init(const std::vector<std::string>& args) {
-    std::string directory = args.empty() ? "." : args[0];
+int command_format(const std::vector<std::string>& args) {
+    bool check_only = false;
+    std::string path;
+    for (const std::string& argument : args) {
+        if (argument == "--check") {
+            check_only = true;
+        } else if (path.empty()) {
+            path = argument;
+        }
+    }
+    if (path.empty()) {
+        std::cerr << "jaco: fmt needs a .ja file\n";
+        return 1;
+    }
+    std::string source = read_text_file(path);
+    std::string formatted = format_source(source);
+    if (check_only) {
+        if (formatted != source) {
+            std::cout << path << " is not formatted\n";
+            return 1;
+        }
+        std::cout << path << " is formatted\n";
+        return 0;
+    }
+    if (formatted == source) {
+        std::cout << path << " is already formatted\n";
+        return 0;
+    }
+    write_text_file(path, formatted);
+    std::cout << "formatted " << path << "\n";
+    return 0;
+}
+
+int command_init(const std::vector<std::string>& args) {    std::string directory = args.empty() ? "." : args[0];
     std::filesystem::create_directories(directory);
     std::string manifest = join_path(directory, "jaco.toml");
     std::string main_file = join_path(join_path(directory, "src"), "Main.ja");
@@ -655,6 +688,7 @@ int run_cli_unchecked(int argument_count, char** argument_values) {
     if (command == "tokens" && !rest.empty()) { dump_tokens(rest[0]); return 0; }
     if (command == "ast" && !rest.empty()) { dump_ast(rest[0]); return 0; }
     if (command == "init") return command_init(rest);
+    if (command == "fmt") return command_format(rest);
     if (command == "version" || command == "--version" || command == "-v") {
         std::cout << "jaco 0.1.0\n";
         return 0;

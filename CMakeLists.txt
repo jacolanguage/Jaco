@@ -24,6 +24,7 @@ set(JACO_RUNTIME_SOURCES
     src/ExternSignature.cpp
     src/Project.cpp
     src/Toml.cpp
+    src/Formatter.cpp
     src/LlvmBackend.cpp
     src/Embed.cpp
 )
@@ -89,6 +90,8 @@ if (Python3_Interpreter_FOUND)
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/docs_test.py $<TARGET_FILE:jaco>)
     add_test(NAME jaco-project
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/project_test.py $<TARGET_FILE:jaco>)
+    add_test(NAME jaco-fmt
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/fmt_test.py $<TARGET_FILE:jaco>)
 endif()
 
 find_program(CLANG_EXECUTABLE clang)

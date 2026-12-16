@@ -166,9 +166,10 @@ The rest of the polish list:
 - `constexpr` with real compile-time evaluation, meaningful `volatile`,
   `static` field/method semantics.
 - `++`/`--` on field and index targets (only plain variables work today).
-- Tooling: `jaco fmt` formatter, deeper LSP (go-to-definition exists),
-  package manager (jaco.toml + `fetch`/`add` exist; a registry does not),
-  docs site, playground.
+- Tooling: `jaco fmt` formatter (conservative: re-indents and cleans
+  whitespace, never reflows), deeper LSP (go-to-definition exists), package
+  manager (jaco.toml + `fetch`/`add` exist; a registry does not), docs site,
+  playground.
 - Cross-platform native backends: x86-64 SysV (Linux/macOS), ARM64.
 - Self-hosting experiments: write a non-trivial tool in Jaco (JSON parser,
   calculator, static site generator) and fix the pain points it reveals.
@@ -670,6 +671,21 @@ and an enum table (member values when constant) for the native backend.
   consult it because that would need a VM re-entrant call; documenting the
   convention was cheaper and covers the std paths users actually print
   through. A `plain` object without it still prints as `<Object Name>`.
+- `jaco fmt` is deliberately conservative: it re-indents by delimiter depth
+  (counting `{ ( [`, so multi-line calls and literals indent naturally),
+  strips trailing whitespace, collapses blank-line runs, keeps preprocessor
+  lines at column 0 and never touches anything inside a string or comment.
+  It cannot reflow code because the lexer drops comments - a real
+  AST-and-comments formatter is a separate project. Tabs in indentation
+  become four spaces per level. `--check` reports instead of writing.
+  `tests/fmt_test.py` pins exact output, idempotency and `--check`.
+- Generic parameters are scoped: `T` is a valid type only inside the class or
+  function that declares it (a set saved/restored while compiling that
+  declaration) instead of being inserted into the global type names, so a
+  leaked `T` outside its generic declaration is now an unknown type. A
+  generic type used with arguments is checked against its declared arity
+  (`Box<i64, f64>` and `i64<f64>` are errors); zero arguments stay allowed
+  because generics are erased (`Vector v = Vector()`).
 - Registry plan (no hosting server needed at first): path and git
   dependencies work today. The next step is an *index* - a git repository of
   one TOML file per package (`name`, `description`, `repository`, `tags`) that

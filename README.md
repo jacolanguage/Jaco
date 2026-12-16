@@ -109,6 +109,7 @@ auto inferred = 5
 | `jaco add <name> --path <dir>` / `--git <url> [--tag t]` | add a dependency |
 | `jaco lsp` | run the language server over stdio (used by editors) |
 | `jaco init [directory]` | create `jaco.toml` and `src/Main.ja` |
+| `jaco fmt <file.ja> [--check]` | re-indent and clean up whitespace (never reflows code) |
 | `jaco version` | print the version |
 
 Any command accepts `--json` (before a `--`): diagnostics become one JSON
