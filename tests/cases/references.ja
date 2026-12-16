@@ -1,0 +1,44 @@
+fn bump(i64& value) -> void {
+    value = value + 1;
+}
+
+fn swap(i64& left, i64& right) -> void {
+    i64 saved = left;
+    left = right;
+    right = saved;
+}
+
+fn relay(i64& value) -> void {
+    bump(value);
+}
+
+fn address_of(i64& value) -> i64* {
+    return &value;
+}
+
+fn main() -> i32 {
+    i64 x = 1;
+    bump(x);
+    __writeln(x)
+    i64 a = 3;
+    i64 b = 4;
+    swap(a, b);
+    __writeln(a)
+    __writeln(b)
+    relay(x);
+    __writeln(x)
+    i64& r = x;
+    r = 50;
+    __writeln(x)
+    r++;
+    __writeln(x);
+    ++r;
+    __writeln(x);
+    i64* pointer = address_of(x);
+    *pointer = 7;
+    __writeln(x)
+    string text = "hi";
+    string& s = text;
+    __writeln(s)
+    return 0
+}

@@ -14,7 +14,7 @@ namespace Jaco {
 class Vm;
 
 enum class ValueKind {
-    Null, Bool, Int, Float, String, Array, Object, Class, Function, Native
+    Null, Bool, Int, Float, String, Array, Object, Class, Function, Native, Reference
 };
 
 struct Value;
@@ -23,6 +23,7 @@ struct ClassObject;
 struct FunctionObject;
 struct ArrayObject;
 struct ObjectInstance;
+struct ReferenceObject;
 
 struct Value {
     ValueKind kind = ValueKind::Null;
@@ -37,6 +38,7 @@ struct Value {
     std::shared_ptr<ClassObject> class_data;
     std::shared_ptr<FunctionObject> function_data;
     std::shared_ptr<struct NativeFunction> native_data;
+    std::shared_ptr<ReferenceObject> reference_data;
 };
 
 struct ArrayObject {
@@ -70,6 +72,13 @@ struct Frame {
     std::vector<Value> slots;
 };
 
+// `&x` points at one slot of a frame; the shared_ptr keeps that frame alive
+// for as long as the reference exists.
+struct ReferenceObject {
+    std::shared_ptr<Frame> frame;
+    int slot = 0;
+};
+
 using NativeFn = std::function<Value(Vm&, std::vector<Value>&)>;
 
 struct NativeFunction {
@@ -88,6 +97,7 @@ Value object_value(std::shared_ptr<ClassObject> klass);
 Value class_value(std::shared_ptr<ClassObject> klass);
 Value function_value(const std::shared_ptr<FunctionProto>& proto, std::shared_ptr<Frame> captured);
 Value native_value(const std::string& name, NativeFn fn);
+Value reference_value(std::shared_ptr<Frame> frame, int slot);
 
 std::string wide_to_string(__int128 data, bool is_signed = true);
 double wide_to_double(__int128 data);

@@ -35,6 +35,9 @@ std::string TypeRef::to_string() const {
     for (int index = 0; index < pointer_depth; index++) {
         result += "*";
     }
+    if (is_reference) {
+        result += "&";
+    }
     if (is_array) {
         result += "[]";
     }

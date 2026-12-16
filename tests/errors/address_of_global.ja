@@ -1,0 +1,6 @@
+i64 global_value = 1
+
+fn main() -> i32 {
+    i64* p = &global_value;
+    return 0
+}

@@ -1,0 +1,41 @@
+fn swap(i64* left, i64* right) -> void {
+    i64 saved = *left;
+    *left = *right;
+    *right = saved;
+}
+
+fn counter() -> any {
+    i64 n = 0
+    return lambda () -> i64 => {
+        i64* p = &n;
+        *p = *p + 1;
+        return *p
+    }
+}
+
+fn main() -> i32 {
+    i64 x = 10;
+    i64* p = &x;
+    *p = 20;
+    __writeln(x)
+    __writeln(*p)
+    i64 y = 5;
+    p = &y;
+    *p = *p + 1;
+    __writeln(y)
+    string text = "hi";
+    string* q = &text;
+    __writeln(*q)
+    i64** pointer_to_pointer = &p;
+    **pointer_to_pointer = 99;
+    __writeln(y)
+    i64 first = 1;
+    i64 second = 2;
+    swap(&first, &second);
+    __writeln(first)
+    __writeln(second)
+    any next = counter()
+    __writeln(next())
+    __writeln(next())
+    return 0
+}

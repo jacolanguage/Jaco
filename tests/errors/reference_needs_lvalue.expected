@@ -1,0 +1,5 @@
+error: a reference argument must be a variable
+  --> tests/errors/reference_needs_lvalue.ja:6
+  |
+6 |     bump(5);
+  |     ^

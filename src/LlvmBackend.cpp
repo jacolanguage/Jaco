@@ -62,6 +62,10 @@ struct Meta {
     // for a closure value created here: the proto it runs, so the call
     // result gets the right shape
     int closure_proto = -1;
+    // for a pointer value: the shape of what it points at (a slot)
+    Kind pointee_kind = Kind::Int;
+    std::string pointee_class;
+    bool pointee_known = false;
 };
 
 // What a slot stores: adopt the incoming shape unless the two disagree, in
@@ -74,6 +78,9 @@ void merge_meta(Meta& stored, const Meta& incoming) {
         stored.class_name = incoming.class_name;
         stored.method_name = incoming.method_name;
         stored.closure_proto = incoming.closure_proto;
+        stored.pointee_kind = incoming.pointee_kind;
+        stored.pointee_class = incoming.pointee_class;
+        stored.pointee_known = incoming.pointee_known;
     } else if ((stored.kind == Kind::Null && incoming.kind == Kind::Box) ||
                (stored.kind == Kind::Box && incoming.kind == Kind::Null)) {
         // null is representable in a boxed slot (a null box is the 0 pointer)
@@ -92,6 +99,10 @@ void merge_meta(Meta& stored, const Meta& incoming) {
         stored = Meta{};
     } else if (stored.unsigned_value != incoming.unsigned_value) {
         stored.unsigned_value = false;
+    } else if (stored.pointee_known && incoming.pointee_known &&
+               (stored.pointee_kind != incoming.pointee_kind ||
+                stored.pointee_class != incoming.pointee_class)) {
+        stored.pointee_known = false;
     }
     stored.dynamic = was_dynamic || incoming.dynamic;
 }
@@ -104,9 +115,12 @@ long long bits_of(double value) {
 
 // The value shape a declared Jaco type has in an i64 slot.
 Kind kind_of_declared_type(const std::string& type) {
-    std::string base = type.substr(0, type.find_first_of("<*["));
+    std::string base = type.substr(0, type.find_first_of("<*[&"));
     if (type.find('*') != std::string::npos || type.find('[') != std::string::npos) {
         return Kind::Int;   // arrays and pointers are integer-sized slots
+    }
+    if (type.find('&') != std::string::npos) {
+        return Kind::Int;   // a reference is the address of a slot
     }
     if (base == "string" || base == "char") {
         return Kind::String;
@@ -128,7 +142,7 @@ bool is_aggregate_type(const std::string& type) {
 }
 
 std::string base_type_name(const std::string& type) {
-    return type.substr(0, type.find_first_of("<*["));
+    return type.substr(0, type.find_first_of("<*[&"));
 }
 
 std::string constant_text(const FunctionProto& proto, int index) {
@@ -304,6 +318,17 @@ std::string Emitter::field_declared_type(const std::string& class_name,
 
 Meta Emitter::meta_for_declared_type(const std::string& type) const {
     Meta result;
+    // a reference slot holds the address of the caller's slot
+    size_t ampersand = type.find('&');
+    if (ampersand != std::string::npos) {
+        Meta pointee = meta_for_declared_type(
+            type.substr(0, ampersand) + type.substr(ampersand + 1));
+        result.kind = Kind::Int;
+        result.pointee_kind = pointee.kind;
+        result.pointee_class = pointee.class_name;
+        result.pointee_known = true;
+        return result;
+    }
     result.kind = kind_of_declared_type(type);
     std::string base = base_type_name(type);
     // `any` is a tagged box; `any[]` is the variadic pack of boxes
@@ -1057,6 +1082,62 @@ bool Emitter::compile_function(int proto_index, std::string& error) {
         builder.CreateBr(done);
         builder.SetInsertPoint(done);
     };
+    // the address of a captured slot, 0 when the frame is missing
+    auto frame_slot_address = [&](Value* frame, int slot) -> Value* {
+        BasicBlock* before = builder.GetInsertBlock();
+        BasicBlock* inside = BasicBlock::Create(context, "captured_addr", function);
+        BasicBlock* done = BasicBlock::Create(context, "captured_addr_done", function);
+        builder.CreateCondBr(
+            builder.CreateICmpNE(frame, ConstantInt::get(i64_type, 0)), inside, done);
+        builder.SetInsertPoint(inside);
+        Value* address = builder.CreatePtrToInt(frame_element(frame, slot + 1), i64_type);
+        BasicBlock* inside_end = builder.GetInsertBlock();
+        builder.CreateBr(done);
+        builder.SetInsertPoint(done);
+        PHINode* result = builder.CreatePHI(i64_type, 2);
+        result->addIncoming(ConstantInt::get(i64_type, 0), before);
+        result->addIncoming(address, inside_end);
+        return result;
+    };
+    // load an i64 through a pointer, 0 for a null pointer
+    auto load_through = [&](Value* address) -> Value* {
+        BasicBlock* before = builder.GetInsertBlock();
+        BasicBlock* loaded = BasicBlock::Create(context, "ref_load", function);
+        BasicBlock* done = BasicBlock::Create(context, "ref_load_done", function);
+        builder.CreateCondBr(
+            builder.CreateICmpNE(address, ConstantInt::get(i64_type, 0)), loaded, done);
+        builder.SetInsertPoint(loaded);
+        Value* value = builder.CreateLoad(
+            i64_type, builder.CreateIntToPtr(address, PointerType::get(context, 0)));
+        BasicBlock* loaded_end = builder.GetInsertBlock();
+        builder.CreateBr(done);
+        builder.SetInsertPoint(done);
+        PHINode* result = builder.CreatePHI(i64_type, 2);
+        result->addIncoming(ConstantInt::get(i64_type, 0), before);
+        result->addIncoming(value, loaded_end);
+        return result;
+    };
+    // the shape of a slot in an enclosing function, by capture depth; false
+    // only when the slot is out of range for an owner we can resolve
+    auto captured_meta = [&](int depth, int slot, Meta& out) -> bool {
+        int owner = proto_index;
+        for (int level = 0; level < depth; level++) {
+            auto parent = closure_parents.find(owner);
+            if (parent == closure_parents.end()) {
+                return true;
+            }
+            owner = parent->second;
+        }
+        const FunctionProto& owner_proto = *program_chunk->functions[static_cast<size_t>(owner)];
+        if (slot < 0 || slot >= static_cast<int>(owner_proto.locals.size())) {
+            return false;
+        }
+        auto shapes = proto_slot_meta.find(owner);
+        if (shapes != proto_slot_meta.end() && slot < static_cast<int>(shapes->second.size())) {
+            out = shapes->second[static_cast<size_t>(slot)];
+        }
+        return true;
+    };
 
     // i64 slot -> C aggregate element (the VM reads object fields by name and
     // writes them with the field's declared C type)
@@ -1367,6 +1448,12 @@ bool Emitter::compile_function(int proto_index, std::string& error) {
             }
             int slot = callee_index + 1 + static_cast<int>(index);
             Value* raw = load(slot);
+            // a `T&` parameter takes the address the caller already built
+            if (index < callee_proto.param_types.size() &&
+                callee_proto.param_types[index].find('&') != std::string::npos) {
+                call_args.push_back(raw);
+                continue;
+            }
             bool dynamic_destination = index < callee_proto.param_types.size() &&
                 base_type_name(callee_proto.param_types[index]) == "any" &&
                 !is_aggregate_type(callee_proto.param_types[index]);
@@ -1767,6 +1854,9 @@ bool Emitter::compile_function(int proto_index, std::string& error) {
                     meta[static_cast<size_t>(eval_depth - 1)].class_name = stored.class_name;
                     meta[static_cast<size_t>(eval_depth - 1)].method_name = stored.method_name;
                     meta[static_cast<size_t>(eval_depth - 1)].closure_proto = stored.closure_proto;
+                    meta[static_cast<size_t>(eval_depth - 1)].pointee_kind = stored.pointee_kind;
+                    meta[static_cast<size_t>(eval_depth - 1)].pointee_class = stored.pointee_class;
+                    meta[static_cast<size_t>(eval_depth - 1)].pointee_known = stored.pointee_known;
                     break;
                 }
                 if (!is_nested) {
@@ -1777,34 +1867,19 @@ bool Emitter::compile_function(int proto_index, std::string& error) {
                     target = load_parent_frame(target);
                 }
                 Meta captured;
-                int owner = proto_index;
-                bool known = true;
-                for (int depth = 0; depth < inst.operand; depth++) {
-                    auto parent = closure_parents.find(owner);
-                    if (parent == closure_parents.end()) {
-                        known = false;
-                        break;
-                    }
-                    owner = parent->second;
-                }
-                if (known) {
-                    const FunctionProto& owner_proto =
-                        *program_chunk->functions[static_cast<size_t>(owner)];
-                    if (inst.operand2 >= static_cast<int>(owner_proto.locals.size())) {
-                        return fail("bad captured local slot");
-                    }
-                    auto shapes = proto_slot_meta.find(owner);
-                    if (shapes != proto_slot_meta.end() &&
-                        inst.operand2 < static_cast<int>(shapes->second.size())) {
-                        captured = shapes->second[static_cast<size_t>(inst.operand2)];
-                    }
+                if (!captured_meta(inst.operand, inst.operand2, captured)) {
+                    return fail("bad captured local slot");
                 }
                 push(load_frame_slot(target, inst.operand2), captured.kind);
-                meta[static_cast<size_t>(eval_depth - 1)].unsigned_value = captured.unsigned_value;
-                meta[static_cast<size_t>(eval_depth - 1)].dynamic = captured.dynamic;
-                meta[static_cast<size_t>(eval_depth - 1)].class_name = captured.class_name;
-                meta[static_cast<size_t>(eval_depth - 1)].method_name = captured.method_name;
-                meta[static_cast<size_t>(eval_depth - 1)].closure_proto = captured.closure_proto;
+                Meta& result = meta[static_cast<size_t>(eval_depth - 1)];
+                result.unsigned_value = captured.unsigned_value;
+                result.dynamic = captured.dynamic;
+                result.class_name = captured.class_name;
+                result.method_name = captured.method_name;
+                result.closure_proto = captured.closure_proto;
+                result.pointee_kind = captured.pointee_kind;
+                result.pointee_class = captured.pointee_class;
+                result.pointee_known = captured.pointee_known;
                 break;
             }
             case OpCode::SetLocal: {
@@ -1825,6 +1900,67 @@ bool Emitter::compile_function(int proto_index, std::string& error) {
                     target = load_parent_frame(target);
                 }
                 store_frame_slot(target, inst.operand2, load(eval_depth - 1));
+                break;
+            }
+            case OpCode::GetRef: {
+                if (inst.operand2 < 0) return fail("bad local slot");
+                Value* address = nullptr;
+                Meta pointee;
+                if (inst.operand == 0) {
+                    if (inst.operand2 >= locals_count) return fail("bad local slot");
+                    address = builder.CreatePtrToInt(
+                        local_slots[static_cast<size_t>(inst.operand2)], i64_type);
+                    pointee = slot_meta[static_cast<size_t>(inst.operand2)];
+                } else {
+                    if (!is_nested) {
+                        return fail("a closure over a module-level local is not supported");
+                    }
+                    Value* target = builder.CreateLoad(i64_type, frame_pointer);
+                    for (int depth = 1; depth < inst.operand; depth++) {
+                        target = load_parent_frame(target);
+                    }
+                    if (!captured_meta(inst.operand, inst.operand2, pointee)) {
+                        return fail("bad captured local slot");
+                    }
+                    address = frame_slot_address(target, inst.operand2);
+                }
+                push(address, Kind::Int);
+                Meta& result = meta[static_cast<size_t>(eval_depth - 1)];
+                result.pointee_kind = pointee.kind;
+                result.pointee_class = pointee.class_name;
+                result.pointee_known = true;
+                break;
+            }
+            case OpCode::LoadRef: {
+                Meta source = meta[static_cast<size_t>(eval_depth - 1)];
+                Value* loaded = load_through(load(eval_depth - 1));
+                builder.CreateStore(loaded, temp(eval_depth - 1));
+                Meta result;
+                if (source.pointee_known) {
+                    result.kind = source.pointee_kind;
+                    result.class_name = source.pointee_class;
+                }
+                meta[static_cast<size_t>(eval_depth - 1)] = result;
+                break;
+            }
+            case OpCode::StoreRef: {
+                Value* address = load(eval_depth - 2);
+                Value* new_value = load(eval_depth - 1);
+                BasicBlock* inside = BasicBlock::Create(context, "ref_store", function);
+                BasicBlock* done = BasicBlock::Create(context, "ref_store_done", function);
+                builder.CreateCondBr(
+                    builder.CreateICmpNE(address, ConstantInt::get(i64_type, 0)), inside, done);
+                builder.SetInsertPoint(inside);
+                builder.CreateStore(
+                    new_value,
+                    builder.CreateIntToPtr(address, PointerType::get(context, 0)));
+                builder.CreateBr(done);
+                builder.SetInsertPoint(done);
+                // StoreRef leaves the stored value on the stack
+                builder.CreateStore(new_value, temp(eval_depth - 2));
+                meta[static_cast<size_t>(eval_depth - 2)] =
+                    meta[static_cast<size_t>(eval_depth - 1)];
+                eval_depth--;
                 break;
             }
             case OpCode::GetGlobal: {

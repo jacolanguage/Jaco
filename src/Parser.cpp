@@ -1055,6 +1055,9 @@ TypeRef Parser::parse_type() {
         }
         break;
     }
+    if (match("&")) {
+        result.is_reference = true;
+    }
     return result;
 }
 
@@ -1435,13 +1438,25 @@ NodePtr Parser::parse_unary() {
         cast->children.push_back(operand);
         return cast;
     }
-    if (check("!") || check("-") || check("+") || check("~")) {
+    if (check("!") || check("-") || check("+") || check("~") || check("&") || check("*")) {
         Token op = advance();
         NodePtr operand = parse_unary();
         NodePtr unary = make_node(NodeKind::Unary, op.line);
         unary->text = op.text;
         unary->children.push_back(operand);
         return unary;
+    }
+    if (check("**")) {
+        // in prefix position it is a double dereference, not power
+        Token op = advance();
+        NodePtr operand = parse_unary();
+        NodePtr inner = make_node(NodeKind::Unary, op.line);
+        inner->text = "*";
+        inner->children.push_back(operand);
+        NodePtr outer = make_node(NodeKind::Unary, op.line);
+        outer->text = "*";
+        outer->children.push_back(inner);
+        return outer;
     }
     if (check("++") || check("--")) {
         Token op = advance();

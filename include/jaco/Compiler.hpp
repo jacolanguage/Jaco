@@ -56,6 +56,7 @@ private:
     std::vector<std::string> using_namespaces;
     std::map<std::string, TypeRef> global_types;
     std::map<std::string, TypeRef> function_return_types;
+    std::map<std::string, std::vector<TypeRef>> function_param_types;
     std::map<std::string, TypeRef> class_fields;
     std::map<std::string, std::vector<std::string>> class_field_order;
     std::map<std::string, std::string> class_qualified;
@@ -67,6 +68,7 @@ private:
     std::map<std::string, std::set<std::string>> const_methods;
     std::map<std::string, std::set<std::string>> static_methods;
     std::map<std::string, TypeRef> class_method_returns;
+    std::map<std::string, std::vector<TypeRef>> class_method_params;
     std::map<std::string, std::vector<std::string>> enum_members;
     std::map<std::string, TypeRef> typedef_aliases;    int hidden_counter = 0;
     int optimization_level = 0;
@@ -124,6 +126,8 @@ private:
     std::optional<TypeRef> expression_type(const NodePtr& expression);
     std::optional<TypeRef> element_type(const TypeRef& container);
     void compile_assign(const NodePtr& Node);
+    void compile_reference(const NodePtr& target);
+    std::vector<TypeRef>* call_param_types(const NodePtr& callee);
     void check_mutation(const NodePtr& target, int line);
     void compile_inc_dec(const NodePtr& Node);
     void compile_member(const NodePtr& Node);

@@ -1,0 +1,8 @@
+fn bump(i64& value) -> void {
+    value = value + 1;
+}
+
+fn main() -> i32 {
+    bump(5);
+    return 0
+}

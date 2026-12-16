@@ -18,7 +18,8 @@ enum class OpCode : uint8_t {
     Jump, JumpIfFalse, JumpIfTrue, Loop,
     Call, Return, Argc,
     MakeArray, MakeRange, MakeClass, Inherit, Method, ClassField, NewInstance, MarkStruct,
-    Closure, Length, Cast
+    Closure, Length, Cast,
+    GetRef, LoadRef, StoreRef
 };
 
 struct Instruction {

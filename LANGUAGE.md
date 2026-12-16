@@ -118,7 +118,8 @@ Primitive types:
 - floats: `f16 f32 f64` (a floating literal ending in `f` is rounded to `f32`)
 - `char`, `string`, `void`, `any`, `auto`
 - user types (structs, classes, enums, typedefs) and generic parameters
-- pointer and array shapes: `i8*`, `i8**`, `string[]`, `Box<i32>`
+- pointer and array shapes: `i8*`, `i8**`, `string[]`, `Box<i32>`, and the
+  reference parameter form `i64&`
 
 The VM stores integers in a 128-bit cell. `(u32)-1` is `4294967295` and
 `(i128)1 << 100` is exact; a cast sets the value's width and signedness.
@@ -157,7 +158,7 @@ From highest to lowest precedence:
 
 ```
 postfix  () [] . -> :: ++ --
-unary    ! - + ~ ++ -- ** (right)
+unary    ! - + ~ & * ++ -- ** (right)
 cast     as  static_cast<>()  dynamic_cast<>()  bit_cast<>()  (Type)
 binary   * / %
          + -
@@ -254,6 +255,55 @@ default for one position in the middle of a call:
 fn combine(i32 a = 1, i32 b = 2, i32 c = 3) -> i32 { return a * 100 + b * 10 + c }
 combine(7, default, 9)   // 729
 ```
+
+## Pointers and references
+
+`&x` is the address of a local variable and `*p` reads or writes the slot it
+points at. A pointer is an ordinary value, so it can be stored in a `T*`
+variable or passed to a function:
+
+```ja
+fn swap(i64* left, i64* right) -> void {
+    i64 saved = *left;
+    *left = *right;
+    *right = saved;
+}
+
+fn main() -> i32 {
+    i64 a = 1;
+    i64 b = 2;
+    swap(&a, &b)      // a is 2, b is 1
+    i64* p = &a;
+    *p = 10           // same as a = 10
+    __writeln(*p)     // 10
+    return 0
+}
+```
+
+A parameter declared `T&` is a reference: it aliases the caller's variable, so
+assignments inside the function change it, and no `&` or `*` is written at the
+call site or in the body:
+
+```ja
+fn bump(i64& value) -> void { value = value + 1 }
+
+fn main() -> i32 {
+    i64 n = 1;
+    bump(n)           // n is 2
+    i64& alias = n;   // a reference local
+    alias = 5;        // n is 5
+    __writeln(n)      // 5
+    return 0
+}
+```
+
+A reference argument must be an lvalue (a variable or `*p`). `&` on a
+reference gives the same reference back. Only local variables (including
+parameters and captured variables) are addressable: taking the address of a
+global or a field is a compile error, and reference return types are not
+supported. Because the grammar ignores newlines, a statement that starts with
+`*` or `&` after a line ending in an expression needs a `;` (or parentheses) -
+the same rule that already applies to lines starting with `-` or `+`.
 
 ## Member access and `this`
 

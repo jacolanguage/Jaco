@@ -92,6 +92,15 @@ Value native_value(const std::string& name, NativeFn fn) {
     return result;
 }
 
+Value reference_value(std::shared_ptr<Frame> frame, int slot) {
+    Value result;
+    result.kind = ValueKind::Reference;
+    result.reference_data = std::make_shared<ReferenceObject>();
+    result.reference_data->frame = std::move(frame);
+    result.reference_data->slot = slot;
+    return result;
+}
+
 bool truthy(const Value& input) {
     switch (input.kind) {
         case ValueKind::Null: return false;
@@ -191,6 +200,9 @@ void repr_into(const Value& input, bool nested, std::string& out) {
             break;
         case ValueKind::Native:
             out += "<native " + (input.native_data ? input.native_data->name : std::string("?")) + ">";
+            break;
+        case ValueKind::Reference:
+            out += "<Reference>";
             break;
     }
 }
@@ -322,6 +334,7 @@ std::string type_name(const Value& input) {
         case ValueKind::Class: return "class";
         case ValueKind::Function: return "function";
         case ValueKind::Native: return "native";
+        case ValueKind::Reference: return "reference";
     }
     return "unknown";
 }
@@ -354,6 +367,9 @@ bool values_equal(const Value& left, const Value& right) {
         case ValueKind::Class: return left.class_data == right.class_data;
         case ValueKind::Function: return left.function_data == right.function_data;
         case ValueKind::Native: return left.native_data == right.native_data;
+        case ValueKind::Reference:
+            return left.reference_data->frame == right.reference_data->frame &&
+                   left.reference_data->slot == right.reference_data->slot;
         default: return false;
     }
 }
@@ -416,6 +432,9 @@ std::string op_code_name(OpCode op) {
         case OpCode::Closure: return "Closure";
         case OpCode::Length: return "Length";
         case OpCode::Cast: return "Cast";
+        case OpCode::GetRef: return "GetRef";
+        case OpCode::LoadRef: return "LoadRef";
+        case OpCode::StoreRef: return "StoreRef";
     }
     return "?";
 }

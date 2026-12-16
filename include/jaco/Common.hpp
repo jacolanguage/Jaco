@@ -39,6 +39,8 @@ struct TypeRef {
     std::vector<TypeRef> arguments;
     int pointer_depth = 0;
     bool is_array = false;
+    // `T&`: a parameter (or local) that refers to the caller's variable
+    bool is_reference = false;
     // `fn(i64, f64) -> bool`: parameters and result, with no name of its own
     bool is_function = false;
     std::vector<TypeRef> parameters;

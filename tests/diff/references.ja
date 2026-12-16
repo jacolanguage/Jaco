@@ -1,0 +1,23 @@
+fn collect(i64& total, i64 value) -> void {
+    any add = lambda () -> i64 => {
+        total = total + value;
+        return total
+    };
+    add();
+    add();
+}
+
+fn main() -> i32 {
+    i64 total = 0;
+    collect(total, 5);
+    __writeln(total)
+    i64 n = 0;
+    any counter = lambda () -> i64 => {
+        i64& slot = n;
+        slot = slot + 1;
+        return slot
+    }
+    __writeln(counter())
+    __writeln(counter())
+    return 0
+}

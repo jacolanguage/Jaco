@@ -184,6 +184,9 @@ void GcMarker::value(const Value& input) {
     mark_object(input.object_data);
     mark_class(input.class_data);
     mark_function(input.function_data);
+    if (input.reference_data) {
+        frame(input.reference_data->frame);
+    }
     // string_data and native_data cannot contain further values
 }
 

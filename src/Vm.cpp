@@ -573,7 +573,43 @@ Value Vm::execute(size_t stop_depth) {
                 }
                 break;
             }
-            case OpCode::GetGlobal: {
+            case OpCode::GetRef: {
+                auto target = frames.back().frame_pointer;
+                for (int depth = 0; depth < inst.operand && target; depth++) {
+                    target = target->parent;
+                }
+                if (!target || inst.operand2 < 0 ||
+                    inst.operand2 >= static_cast<int>(target->slots.size())) {
+                    push(null_value());
+                } else {
+                    push(reference_value(target, inst.operand2));
+                }
+                break;
+            }
+            case OpCode::LoadRef: {
+                Value ref = pop();
+                if (ref.kind == ValueKind::Reference && ref.reference_data->frame &&
+                    ref.reference_data->slot >= 0 &&
+                    ref.reference_data->slot <
+                        static_cast<int>(ref.reference_data->frame->slots.size())) {
+                    push(ref.reference_data->frame->slots[ref.reference_data->slot]);
+                } else {
+                    push(null_value());
+                }
+                break;
+            }
+            case OpCode::StoreRef: {
+                Value new_value = pop();
+                Value ref = pop();
+                if (ref.kind == ValueKind::Reference && ref.reference_data->frame &&
+                    ref.reference_data->slot >= 0 &&
+                    ref.reference_data->slot <
+                        static_cast<int>(ref.reference_data->frame->slots.size())) {
+                    ref.reference_data->frame->slots[ref.reference_data->slot] = new_value;
+                }
+                push(new_value);
+                break;
+            }            case OpCode::GetGlobal: {
                 std::string name = frames.back().proto->constants[inst.operand].string_value;
                 push(get_global(name));
                 break;
