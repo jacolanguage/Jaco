@@ -4,6 +4,8 @@ path_suffixes = ["ja"]
 line_comments = ["// "]
 block_comment = ["/* ", " */"]
 autoclose_before = ";:.,=}])>"
+tab_size = 4
+hard_tabs = false
 brackets = [
     { start = "(", end = ")", close = true, newline = false },
     { start = "[", end = "]", close = true, newline = false },
@@ -11,4 +13,3 @@ brackets = [
     { start = "\"", end = "\"", close = true, newline = false, not_in = ["comment", "string"] },
 ]
 word_characters = ["_", "$"]
-scope_opt_in_language_servers = ["tailwindcss-language-server"]

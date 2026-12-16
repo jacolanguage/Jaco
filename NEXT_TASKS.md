@@ -167,9 +167,9 @@ The rest of the polish list:
   `static` field/method semantics.
 - `++`/`--` on field and index targets (only plain variables work today).
 - Tooling: `jaco fmt` formatter (conservative: re-indents and cleans
-  whitespace, never reflows), deeper LSP (go-to-definition exists), package
-  manager (jaco.toml + `fetch`/`add` exist; a registry does not), docs site,
-  playground.
+  whitespace, never reflows; configured by `.jaformat` and also served by the
+  LSP), deeper LSP (go-to-definition exists), package manager (jaco.toml +
+  `fetch`/`add` exist; a registry does not), docs site, playground.
 - Cross-platform native backends: x86-64 SysV (Linux/macOS), ARM64.
 - Self-hosting experiments: write a non-trivial tool in Jaco (JSON parser,
   calculator, static site generator) and fix the pain points it reveals.
@@ -721,3 +721,13 @@ and an enum table (member values when constant) for the native backend.
   the inferred type, which is how `auto narrow = (i8)100; narrow = 200` now
   wraps to -56 as documented. Unknown initializers leave the variable
   dynamically typed.
+
+- Editor and formatting conventions: `.jaformat` (TOML, searched upward from
+  the file like `.clang-format`) configures `jaco fmt` and the LSP's
+  `textDocument/formatting` with `indent_width`, `max_blank_lines` and
+  `use_tabs`. The Zed extension prefers `jaco-lsp`, falls back to
+  `jaco lsp`, drops a copied `tailwindcss` opt-in, sets a 4-space tab size
+  and highlights the syntax the grammar actually knows (namespaces, import
+  paths, constructors, the match wildcard, the newer keywords). The C++ side
+  gets `.clang-format`, `.clang-tidy`, `.editorconfig` and `.gitattributes`
+  as conventions (nothing reformats the tree automatically).

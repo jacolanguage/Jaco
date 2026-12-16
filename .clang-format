@@ -1,0 +1,12 @@
+# Style for the C++ sources of the compiler and the VM.
+# Jaco sources use .jaformat through `jaco fmt` instead.
+BasedOnStyle: LLVM
+IndentWidth: 4
+TabWidth: 4
+UseTab: Never
+ColumnLimit: 120
+BreakBeforeBraces: Attach
+PointerAlignment: Right
+SortIncludes: false
+AllowShortIfStatementsOnASingleLine: true
+AllowShortLoopsOnASingleLine: true

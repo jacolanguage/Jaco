@@ -22,9 +22,12 @@ repository and drop `path`.
 
 ## The language server
 
-`jaco lsp` speaks the Language Server Protocol over stdio (JSON-RPC). It
-supports full document sync, publishes diagnostics from the parser and the
-compiler (with imports resolved from disk next to the file), and offers
-completion for keywords, locals in scope, globals/namespaces, and members
-after `.`, `->` or `::`. Requests for unsupported methods are answered with an
+`jaco lsp` speaks the Language Server Protocol over stdio (JSON-RPC); the
+standalone `jaco-lsp` executable is the same server, and the Zed extension
+prefers it when both are on PATH. It supports full document sync, publishes
+diagnostics from the parser and the compiler (with imports resolved from disk
+next to the file), offers completion for keywords, locals in scope,
+globals/namespaces, and members after `.`, `->` or `::`, answers go-to
+definition, and formats documents with the same formatter as `jaco fmt`
+(honoring `.jaformat`). Requests for unsupported methods are answered with an
 error instead of being ignored, so editors show what is missing.

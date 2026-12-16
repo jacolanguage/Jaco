@@ -2,6 +2,8 @@
 name = "zed_jaco"
 version = "0.1.0"
 edition = "2021"
+description = "Zed extension for the Jaco language"
+publish = false
 
 [lib]
 crate-type = ["cdylib"]
@@ -9,3 +11,7 @@ path = "src/jaco.rs"
 
 [dependencies]
 zed_extension_api = "0.7.0"
+
+[profile.release]
+opt-level = "s"
+lto = true

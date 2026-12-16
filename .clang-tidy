@@ -1,0 +1,12 @@
+# Static analysis for the C++ sources:
+#   clang-tidy src/*.cpp -- -Iinclude -std=c++17
+Checks: >
+  -*,
+  bugprone-*,
+  performance-*,
+  modernize-use-override,
+  modernize-use-nullptr,
+  readability-braces-around-statements
+WarningsAsErrors: ''
+HeaderFilterRegex: 'include/jaco/.*'
+FormatStyle: file

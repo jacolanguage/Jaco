@@ -1,0 +1,22 @@
+# Let git normalize text files and keep binaries binary.
+* text=auto
+
+*.ja text
+*.cpp text
+*.hpp text
+*.h text
+*.c text
+*.py text
+*.md text
+*.toml text
+*.scm text
+*.json text
+
+*.exe binary
+*.dll binary
+*.lib binary
+*.a binary
+*.o binary
+*.obj binary
+*.png binary
+*.wasm binary

@@ -4,9 +4,12 @@
   "fn" "struct" "class" "enum" "namespace" "import" "from" "using" "extern"
   "typedef" "return" "break" "continue" "if" "else" "while" "do" "for"
   "foreach" "in" "switch" "case" "default" "match" "constructor" "public"
-  "private" "static" "mutable" "constexpr" "as" "lambda"
+  "private" "static" "mutable" "const" "constexpr" "volatile" "as" "lambda"
+  "let" "var" "new" "sizeof" "operator"
   "set_all" "zero_all" "static_cast" "dynamic_cast" "bit_cast"
 ] @keyword
+
+(visibility_section) @keyword
 
 [
   "true" "false"
@@ -15,6 +18,7 @@
 (boolean) @constant.builtin
 (null) @constant.builtin
 (skiparg) @constant.builtin
+(match_pattern "_" @constant.builtin)
 
 (primitive_type) @type.builtin
 (type (identifier) @type)
@@ -23,10 +27,17 @@
 
 (struct_declaration name: (identifier) @type)
 (class_declaration name: (identifier) @type)
+(class_declaration parent: (identifier) @type)
 (enum_declaration name: (identifier) @type)
+(typedef_declaration name: (identifier) @type)
+
+(namespace_declaration name: (identifier) @namespace)
+(using_directive (identifier) @module)
+(import_path) @string.special.path
 
 (function_declaration name: (identifier) @function)
 (extern_declaration name: (identifier) @function)
+(constructor_declaration name: (identifier) @constructor)
 
 (call_expression function: (identifier) @function.call)
 (call_expression function: (member_expression member: (identifier) @function.method))

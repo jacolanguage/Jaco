@@ -12,14 +12,26 @@ impl zed::Extension for JacoExtension {
         _language_server_id: &zed::LanguageServerId,
         worktree: &zed::Worktree,
     ) -> zed::Result<zed::Command> {
-        let Some(path) = worktree.which("jaco") else {
-            return Err("jaco was not found on PATH; build it and put it on PATH".to_string());
-        };
-        Ok(zed::Command {
-            command: path,
-            args: vec!["lsp".to_string()],
-            env: worktree.shell_env(),
-        })
+        let env = worktree.shell_env();
+        // the standalone `jaco-lsp` executable is preferred; `jaco lsp` is
+        // the same server behind the compiler's subcommand
+        if let Some(path) = worktree.which("jaco-lsp") {
+            return Ok(zed::Command {
+                command: path,
+                args: Vec::new(),
+                env,
+            });
+        }
+        if let Some(path) = worktree.which("jaco") {
+            return Ok(zed::Command {
+                command: path,
+                args: vec!["lsp".to_string()],
+                env,
+            });
+        }
+        Err("neither jaco-lsp nor jaco was found on PATH; build Jaco and put it on PATH \
+             (see the Jaco README)"
+            .to_string())
     }
 }
 

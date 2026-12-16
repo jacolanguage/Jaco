@@ -4,7 +4,6 @@ version = "0.1.0"
 schema_version = 1
 authors = ["Jaco contributors"]
 description = "Jaco language support: syntax highlighting and the jaco language server."
-repository = "https://github.com/jaco-lang/zed-jaco"
 
 [grammars.jaco]
 # Local development: Zed accepts a file:// URL for the grammar repository.
