@@ -4,13 +4,9 @@
   "description": "Tree-sitter grammar for the Jaco language",
   "license": "MIT",
   "main": "bindings/node",
-  "keywords": ["tree-sitter", "jaco"],
-  "tree-sitter": [
-    {
-      "scope": "source.jaco",
-      "file-types": ["ja"],
-      "highlights": "queries/highlights.scm"
-    }
+  "keywords": [
+    "tree-sitter",
+    "jaco"
   ],
   "devDependencies": {
     "tree-sitter-cli": "^0.25.0"

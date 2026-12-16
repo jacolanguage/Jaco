@@ -864,3 +864,11 @@ and an enum table (member values when constant) for the native backend.
   refused to load the language ("Invalid node type volatile" in its log).
   The rev now points at the current commit and the stale grammar cache
   (editor/zed-jaco/grammars) was cleared so Zed recompiles it.
+
+- Zed extension, deeper cause: tree-sitter compiles `src/parser.c`, and the
+  checked-in parser was generated from an older grammar.js - so `volatile`
+  (an unused `extras` entry) and let/var/new/sizeof were never lexed as
+  tokens while the highlights query referenced them. The parser is
+  regenerated with `npx tree-sitter-cli generate` (and the highlights query
+  only lists tokens the grammar actually produces; validated against
+  parser.c). The stale jaco.wasm caches were removed so Zed recompiles.

@@ -5050,8 +5050,7 @@
   },
   {
     "type": "block_comment",
-    "named": true,
-    "extra": true
+    "named": true
   },
   {
     "type": "bool",
@@ -5075,8 +5074,7 @@
   },
   {
     "type": "const",
-    "named": false,
-    "extra": true
+    "named": false
   },
   {
     "type": "constexpr",
@@ -5208,8 +5206,7 @@
   },
   {
     "type": "line_comment",
-    "named": true,
-    "extra": true
+    "named": true
   },
   {
     "type": "match",
@@ -5229,8 +5226,7 @@
   },
   {
     "type": "preproc",
-    "named": true,
-    "extra": true
+    "named": true
   },
   {
     "type": "private",
@@ -5262,11 +5258,11 @@
   },
   {
     "type": "string",
-    "named": false
+    "named": true
   },
   {
     "type": "string",
-    "named": true
+    "named": false
   },
   {
     "type": "struct",
