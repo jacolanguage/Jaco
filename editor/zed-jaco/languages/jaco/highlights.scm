@@ -5,7 +5,6 @@
   "typedef" "return" "break" "continue" "if" "else" "while" "do" "for"
   "foreach" "in" "switch" "case" "default" "match" "constructor" "public"
   "private" "static" "mutable" "const" "constexpr" "as" "lambda"
-  "operator"
   "set_all" "zero_all" "static_cast" "dynamic_cast" "bit_cast"
 ] @keyword
 
