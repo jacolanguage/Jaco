@@ -108,7 +108,10 @@ int main() {
     shape.name = "Geometry.Shape";
     shape.parent = "Geometry.Base";
     shape.fields = {"width", "height"};
+    shape.field_types = {"i64", "f64"};
     shape.is_struct = true;
+    shape.has_constructor = true;
+    shape.has_field_defaults = true;
     chunk.classes.push_back(shape);
 
     EnumInfo color;
@@ -131,7 +134,7 @@ int main() {
     // header: "JACOBC" plus the little-endian format version
     CHECK(bytes.size() > 8);
     CHECK(bytes.compare(0, 6, "JACOBC") == 0);
-    CHECK(static_cast<unsigned char>(bytes[6]) == 4);
+    CHECK(static_cast<unsigned char>(bytes[6]) == 5);
     CHECK(static_cast<unsigned char>(bytes[7]) == 0);
 
     // 128-bit constants are stored low half first, exactly two's complement
@@ -183,7 +186,10 @@ int main() {
         CHECK(loaded.classes[0].name == shape.name);
         CHECK(loaded.classes[0].parent == shape.parent);
         CHECK(loaded.classes[0].fields == shape.fields);
+        CHECK(loaded.classes[0].field_types == shape.field_types);
         CHECK(loaded.classes[0].is_struct == shape.is_struct);
+        CHECK(loaded.classes[0].has_constructor == shape.has_constructor);
+        CHECK(loaded.classes[0].has_field_defaults == shape.has_field_defaults);
     }
     CHECK(loaded.enums.size() == 1);
     if (loaded.enums.size() == 1) {

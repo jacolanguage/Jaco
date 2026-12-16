@@ -58,7 +58,10 @@ struct ClassInfo {
     std::string name;
     std::string parent;
     std::vector<std::string> fields;
+    std::vector<std::string> field_types;   // parallel to fields
     bool is_struct = false;
+    bool has_constructor = false;
+    bool has_field_defaults = false;
 };
 
 struct EnumMemberInfo {

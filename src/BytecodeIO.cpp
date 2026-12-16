@@ -21,7 +21,8 @@ namespace Jaco {
 //            constants: count(i32) + (kind u8, payload),
 //            code: count(i32) + (op i32, operand i32, operand2 i32, line i32)
 //   classes  count(i32) + (name str, parent str, is_struct u8,
-//                          fields count(i32) + str*)
+//                          has_constructor u8, has_field_defaults u8,
+//                          fields count(i32) + (name str, type str))
 //   enums    count(i32) + (name str, members count(i32) +
 //                          (name str, has_value u8, value i128?))
 //
@@ -37,7 +38,7 @@ namespace Jaco {
 namespace {
 
 const char magic[6] = {'J', 'A', 'C', 'O', 'B', 'C'};
-constexpr uint16_t format_version = 4;
+constexpr uint16_t format_version = 5;
 
 // The old unversioned files were "JACOBC01": magic followed by the ASCII "01".
 constexpr uint16_t legacy_version = ('0' | ('1' << 8));
@@ -232,9 +233,12 @@ void write_chunk(std::ostream& stream, const Chunk& program) {
         write_string(stream, klass.name);
         write_string(stream, klass.parent);
         write_bool(stream, klass.is_struct);
+        write_bool(stream, klass.has_constructor);
+        write_bool(stream, klass.has_field_defaults);
         write_int32(stream, static_cast<int32_t>(klass.fields.size()));
-        for (const std::string& field : klass.fields) {
-            write_string(stream, field);
+        for (size_t index = 0; index < klass.fields.size(); index++) {
+            write_string(stream, klass.fields[index]);
+            write_string(stream, index < klass.field_types.size() ? klass.field_types[index] : "");
         }
     }
     write_int32(stream, static_cast<int32_t>(program.enums.size()));
@@ -321,9 +325,12 @@ Chunk read_chunk(std::istream& stream) {
         klass.name = read_string(stream);
         klass.parent = read_string(stream);
         klass.is_struct = read_bool(stream);
+        klass.has_constructor = read_bool(stream);
+        klass.has_field_defaults = read_bool(stream);
         int32_t field_count = read_count(stream, "field");
         for (int32_t field = 0; field < field_count; field++) {
             klass.fields.push_back(read_string(stream));
+            klass.field_types.push_back(read_string(stream));
         }
         program.classes.push_back(klass);
     }

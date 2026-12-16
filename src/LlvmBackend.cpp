@@ -41,15 +41,32 @@ using namespace llvm;
 
 // Value shapes tracked for the stack slots. Everything lives in i64 slots;
 // floats are doubles stored as i64 bits. StringArray is a [count][capacity]
-// array of string pointers (main's argv / envp).
-enum class Kind { Int, Float, String, StringArray, Bool, Null };
+// array of string pointers (main's argv / envp). Class is a compile-time
+// token for a class value and Object an instance pointer; Meta::class_name
+// carries the class (or "Point[]" for an array with known element class).
+enum class Kind { Int, Float, String, StringArray, Bool, Null, Class, Object };
 
 struct Meta {
     Kind kind = Kind::Int;
     bool unsigned_value = false;
     bool is_constant = false;
     long long constant_value = 0;
+    std::string class_name;
 };
+
+// What a slot stores: adopt the incoming shape unless the two disagree, in
+// which case the slot is only known to be an integer.
+void merge_meta(Meta& stored, const Meta& incoming) {
+    if (stored.kind == Kind::Int && stored.class_name.empty()) {
+        stored.kind = incoming.kind;
+        stored.unsigned_value = incoming.unsigned_value;
+        stored.class_name = incoming.class_name;
+    } else if (stored.kind != incoming.kind || stored.class_name != incoming.class_name) {
+        stored = Meta{};
+    } else if (stored.unsigned_value != incoming.unsigned_value) {
+        stored.unsigned_value = false;
+    }
+}
 
 long long bits_of(double value) {
     long long bits = 0;
@@ -76,6 +93,14 @@ Kind kind_of_declared_type(const std::string& type) {
         return Kind::Null;
     }
     return Kind::Int;
+}
+
+bool is_aggregate_type(const std::string& type) {
+    return type.find('*') != std::string::npos || type.find('[') != std::string::npos;
+}
+
+std::string base_type_name(const std::string& type) {
+    return type.substr(0, type.find_first_of("<*["));
 }
 
 std::string constant_text(const FunctionProto& proto, int index) {
@@ -125,11 +150,145 @@ private:
     Function* strlen_function = nullptr;
     Function* strcmp_function = nullptr;
 
+    // class metadata from the chunk: static layouts for the native object model
+    const ClassInfo* find_class(const std::string& name) const;
+    std::vector<std::string> class_layout(const std::string& name) const;
+    int field_index(const std::string& class_name, const std::string& field) const;
+    std::string field_declared_type(const std::string& class_name, const std::string& field) const;
+    Meta meta_for_declared_type(const std::string& type) const;
+    bool class_has_defaults(const std::string& name) const;
+    bool class_has_constructor(const std::string& name) const;
+    bool class_matches(const std::string& actual, const std::string& target) const;
+
     void collect_library(const std::string& library, const std::string& import_library);
     bool compile_function(int proto_index, std::string& error);
     Function* declare_extern(const std::string& name);
     Type* extern_type(const ExternType& type);
 };
+
+const ClassInfo* Emitter::find_class(const std::string& name) const {
+    if (!program_chunk) {
+        return nullptr;
+    }
+    for (const ClassInfo& klass : program_chunk->classes) {
+        if (klass.name == name) {
+            return &klass;
+        }
+    }
+    // a short name matches the last segment of a qualified one
+    for (const ClassInfo& klass : program_chunk->classes) {
+        if (klass.name.size() > name.size() &&
+            klass.name.compare(klass.name.size() - name.size(), name.size(), name) == 0 &&
+            klass.name[klass.name.size() - name.size() - 1] == '.') {
+            return &klass;
+        }
+    }
+    return nullptr;
+}
+
+// ancestor fields first, then the class's own, each name once
+std::vector<std::string> Emitter::class_layout(const std::string& name) const {
+    std::vector<std::string> chain;
+    std::string current = name;
+    for (int depth = 0; depth < 32 && !current.empty(); depth++) {
+        const ClassInfo* klass = find_class(current);
+        if (!klass) {
+            break;
+        }
+        chain.push_back(klass->name);
+        current = klass->parent;
+    }
+    std::vector<std::string> fields;
+    for (auto entry = chain.rbegin(); entry != chain.rend(); ++entry) {
+        const ClassInfo* klass = find_class(*entry);
+        for (const std::string& field : klass->fields) {
+            if (std::find(fields.begin(), fields.end(), field) == fields.end()) {
+                fields.push_back(field);
+            }
+        }
+    }
+    return fields;
+}
+
+int Emitter::field_index(const std::string& class_name, const std::string& field) const {
+    std::vector<std::string> layout = class_layout(class_name);
+    for (size_t index = 0; index < layout.size(); index++) {
+        if (layout[index] == field) {
+            return static_cast<int>(index);
+        }
+    }
+    return -1;
+}
+
+std::string Emitter::field_declared_type(const std::string& class_name,
+                                        const std::string& field) const {
+    std::string current = class_name;
+    for (int depth = 0; depth < 32 && !current.empty(); depth++) {
+        const ClassInfo* klass = find_class(current);
+        if (!klass) {
+            break;
+        }
+        for (size_t index = 0; index < klass->fields.size(); index++) {
+            if (klass->fields[index] == field) {
+                return index < klass->field_types.size() ? klass->field_types[index] : "";
+            }
+        }
+        current = klass->parent;
+    }
+    return "";
+}
+
+Meta Emitter::meta_for_declared_type(const std::string& type) const {
+    Meta result;
+    result.kind = kind_of_declared_type(type);
+    const ClassInfo* klass = find_class(base_type_name(type));
+    if (!klass) {
+        return result;
+    }
+    if (!is_aggregate_type(type)) {
+        result.kind = Kind::Object;
+        result.class_name = klass->name;
+    } else if (type.find('*') == std::string::npos) {
+        result.class_name = klass->name + "[]";
+    }
+    return result;
+}
+
+bool Emitter::class_has_defaults(const std::string& name) const {
+    std::string current = name;
+    for (int depth = 0; depth < 32 && !current.empty(); depth++) {
+        const ClassInfo* klass = find_class(current);
+        if (!klass) {
+            break;
+        }
+        if (klass->has_field_defaults) {
+            return true;
+        }
+        current = klass->parent;
+    }
+    return false;
+}
+
+bool Emitter::class_has_constructor(const std::string& name) const {
+    const ClassInfo* klass = find_class(name);
+    return klass && klass->has_constructor;
+}
+
+// true when `actual` is `target` or inherits from it
+bool Emitter::class_matches(const std::string& actual, const std::string& target) const {
+    std::string current = actual;
+    for (int depth = 0; depth < 32 && !current.empty(); depth++) {
+        if (current == target) {
+            return true;
+        }
+        const ClassInfo* klass = find_class(current);
+        if (!klass) {
+            break;
+        }
+        current = klass->parent;
+    }
+    return false;
+}
 
 Type* Emitter::extern_type(const ExternType& type) {
     using ExternKind = ExternType::Kind;
@@ -491,9 +650,9 @@ bool Emitter::compile_function(int proto_index, std::string& error) {
     std::vector<Meta> meta(512);
     std::vector<Meta> slot_meta(static_cast<size_t>(locals_count));
     // parameters carry their declared type, so string and float parameters
-    // are not mistaken for integers (array and pointer shapes stay Int)
+    // are not mistaken for integers, and object parameters know their class
     for (size_t index = 0; index < proto.param_types.size() && index < slot_meta.size(); index++) {
-        slot_meta[index].kind = kind_of_declared_type(proto.param_types[index]);
+        slot_meta[index] = meta_for_declared_type(proto.param_types[index]);
     }
     std::map<size_t, std::string> function_names;
 
@@ -655,19 +814,24 @@ bool Emitter::compile_function(int proto_index, std::string& error) {
             case OpCode::False: push(ConstantInt::get(i64_type, 0), Kind::Bool); break;
             case OpCode::Pop: pop_meta(); break;
             case OpCode::Dup: {
-                Value* value = load(eval_depth - 1);
-                Kind kind = meta[static_cast<size_t>(eval_depth - 1)].kind;
-                push(value, kind);
+                Meta source = meta[static_cast<size_t>(eval_depth - 1)];
+                builder.CreateStore(load(eval_depth - 1), temp(eval_depth));
+                meta[static_cast<size_t>(eval_depth)] = source;
+                eval_depth++;
                 break;
             }
             case OpCode::Dup2: {
                 // a b -> a b a b
                 Value* first = load(eval_depth - 2);
                 Value* second = load(eval_depth - 1);
-                Kind first_kind = meta[static_cast<size_t>(eval_depth - 2)].kind;
-                Kind second_kind = meta[static_cast<size_t>(eval_depth - 1)].kind;
-                push(first, first_kind);
-                push(second, second_kind);
+                Meta first_meta = meta[static_cast<size_t>(eval_depth - 2)];
+                Meta second_meta = meta[static_cast<size_t>(eval_depth - 1)];
+                builder.CreateStore(first, temp(eval_depth));
+                meta[static_cast<size_t>(eval_depth)] = first_meta;
+                eval_depth++;
+                builder.CreateStore(second, temp(eval_depth));
+                meta[static_cast<size_t>(eval_depth)] = second_meta;
+                eval_depth++;
                 break;
             }
             case OpCode::GetLocal: {
@@ -677,6 +841,7 @@ bool Emitter::compile_function(int proto_index, std::string& error) {
                 push(builder.CreateLoad(i64_type, local_slots[static_cast<size_t>(inst.operand2)]),
                      stored.kind);
                 meta[static_cast<size_t>(eval_depth - 1)].unsigned_value = stored.unsigned_value;
+                meta[static_cast<size_t>(eval_depth - 1)].class_name = stored.class_name;
                 break;
             }
             case OpCode::SetLocal: {
@@ -684,18 +849,8 @@ bool Emitter::compile_function(int proto_index, std::string& error) {
                 if (inst.operand2 < 0 || inst.operand2 >= locals_count) return fail("bad local slot");
                 builder.CreateStore(load(eval_depth - 1),
                                     local_slots[static_cast<size_t>(inst.operand2)]);
-                Kind incoming = meta[static_cast<size_t>(eval_depth - 1)].kind;
-                bool incoming_unsigned = meta[static_cast<size_t>(eval_depth - 1)].unsigned_value;
-                Meta& stored = slot_meta[static_cast<size_t>(inst.operand2)];
-                if (stored.kind == Kind::Int) {
-                    stored.kind = incoming;
-                    stored.unsigned_value = incoming_unsigned;
-                } else if (stored.kind != incoming) {
-                    stored.kind = Kind::Int;
-                    stored.unsigned_value = false;
-                } else if (stored.unsigned_value != incoming_unsigned) {
-                    stored.unsigned_value = false;
-                }
+                merge_meta(slot_meta[static_cast<size_t>(inst.operand2)],
+                           meta[static_cast<size_t>(eval_depth - 1)]);
                 break;
             }
             case OpCode::GetGlobal: {
@@ -708,6 +863,13 @@ bool Emitter::compile_function(int proto_index, std::string& error) {
                     name == "std.io.println" || name == "std.io.print") {
                     function_names[static_cast<size_t>(eval_depth)] = name;
                     meta[static_cast<size_t>(eval_depth)].kind = Kind::Int;
+                    builder.CreateStore(ConstantInt::get(i64_type, 0), temp(eval_depth));
+                    eval_depth++;
+                } else if (const ClassInfo* klass = find_class(name)) {
+                    // a class value is a compile-time token: the native object
+                    // model is static
+                    meta[static_cast<size_t>(eval_depth)].kind = Kind::Class;
+                    meta[static_cast<size_t>(eval_depth)].class_name = klass->name;
                     builder.CreateStore(ConstantInt::get(i64_type, 0), temp(eval_depth));
                     eval_depth++;
                 } else {
@@ -912,6 +1074,42 @@ bool Emitter::compile_function(int proto_index, std::string& error) {
                 if (callee_index < 0) {
                     return fail("bad call");
                 }
+                if (meta[static_cast<size_t>(callee_index)].kind == Kind::Class) {
+                    // Name(...) without a user constructor fills the fields in
+                    // declaration order (ancestors first), like the VM.
+                    std::string class_name = meta[static_cast<size_t>(callee_index)].class_name;
+                    if (class_has_constructor(class_name)) {
+                        return fail("constructors are not supported yet (class '" + class_name + "')");
+                    }
+                    if (class_has_defaults(class_name)) {
+                        return fail("field default values are not supported yet (class '" +
+                                    class_name + "')");
+                    }
+                    std::vector<std::string> layout = class_layout(class_name);
+                    size_t slots = layout.empty() ? 1 : layout.size();
+                    Value* memory = builder.CreateCall(
+                        malloc_function,
+                        {ConstantInt::get(i64_type, static_cast<long long>(slots * 8))});
+                    for (size_t index = 0; index < layout.size(); index++) {
+                        builder.CreateStore(
+                            ConstantInt::get(i64_type, 0),
+                            builder.CreateGEP(i64_type, memory,
+                                              ConstantInt::get(i64_type,
+                                                               static_cast<long long>(index))));
+                    }
+                    for (int index = 0; index < arg_count &&
+                                        index < static_cast<int>(layout.size()); index++) {
+                        builder.CreateStore(
+                            load(callee_index + 1 + index),
+                            builder.CreateGEP(i64_type, memory, ConstantInt::get(i64_type, index)));
+                    }
+                    builder.CreateStore(builder.CreatePtrToInt(memory, i64_type), temp(callee_index));
+                    meta[static_cast<size_t>(callee_index)] = Meta{};
+                    meta[static_cast<size_t>(callee_index)].kind = Kind::Object;
+                    meta[static_cast<size_t>(callee_index)].class_name = class_name;
+                    eval_depth = callee_index + 1;
+                    break;
+                }
                 auto stored_name = function_names.find(static_cast<size_t>(callee_index));
                 if (stored_name == function_names.end()) {
                     return fail("indirect calls are not supported (argc=" +
@@ -944,6 +1142,10 @@ bool Emitter::compile_function(int proto_index, std::string& error) {
                         } else if (argument == Kind::Null) {
                             format = "%s" + suffix;
                             call_args.push_back(builder.CreateGlobalString("null"));
+                        } else if (argument == Kind::Object) {
+                            format = "%s" + suffix;
+                            call_args.push_back(builder.CreateGlobalString(
+                                "<Object " + meta[static_cast<size_t>(callee_index + 1 + index)].class_name + ">"));
                         } else {
                             bool unsigned_value =
                                 meta[static_cast<size_t>(callee_index + 1 + index)].unsigned_value;
@@ -1344,7 +1546,8 @@ bool Emitter::compile_function(int proto_index, std::string& error) {
                 }
                 Value* called = builder.CreateCall(callee, call_args);
                 builder.CreateStore(called, temp(callee_index));
-                meta[static_cast<size_t>(callee_index)].kind = kind_of_declared_type(callee_proto.return_type);
+                meta[static_cast<size_t>(callee_index)] =
+                    meta_for_declared_type(callee_proto.return_type);
                 eval_depth = callee_index + 1;
                 break;
             }
@@ -1366,8 +1569,23 @@ bool Emitter::compile_function(int proto_index, std::string& error) {
                         load(base + index),
                         builder.CreateGEP(i64_type, memory, ConstantInt::get(i64_type, index + 2)));
                 }
+                std::string element_class;
+                bool uniform = count > 0;
+                for (int index = 0; index < count; index++) {
+                    const Meta& element = meta[static_cast<size_t>(base + index)];
+                    if (element.kind != Kind::Object ||
+                        (!element_class.empty() && element.class_name != element_class)) {
+                        uniform = false;
+                        break;
+                    }
+                    element_class = element.class_name;
+                }
                 builder.CreateStore(builder.CreatePtrToInt(memory, i64_type), temp(base));
                 meta[static_cast<size_t>(base)] = Meta{};
+                // an array of one object class remembers its element class
+                if (uniform && !element_class.empty()) {
+                    meta[static_cast<size_t>(base)].class_name = element_class + "[]";
+                }
                 eval_depth = base + 1;
                 break;
             }
@@ -1482,6 +1700,15 @@ bool Emitter::compile_function(int proto_index, std::string& error) {
                 Kind container_kind = meta[static_cast<size_t>(eval_depth)].kind;
                 if (container_kind == Kind::String || container_kind == Kind::StringArray) {
                     result_meta.kind = Kind::String;
+                } else {
+                    const std::string& container_class =
+                        meta[static_cast<size_t>(eval_depth)].class_name;
+                    if (container_class.size() > 2 &&
+                        container_class.compare(container_class.size() - 2, 2, "[]") == 0) {
+                        result_meta.kind = Kind::Object;
+                        result_meta.class_name =
+                            container_class.substr(0, container_class.size() - 2);
+                    }
                 }
                 meta[static_cast<size_t>(eval_depth)] = result_meta;
                 eval_depth++;
@@ -1524,9 +1751,90 @@ bool Emitter::compile_function(int proto_index, std::string& error) {
                 eval_depth++;
                 break;
             }
+            case OpCode::SetField: {
+                std::string name = constant_text(proto, inst.operand);
+                Meta object = meta[static_cast<size_t>(eval_depth - 2)];
+                if (object.kind != Kind::Object) {
+                    return fail("SetField on a value that is not an object");
+                }
+                int index = field_index(object.class_name, name);
+                if (index < 0) {
+                    // the VM creates fields on demand; the native layout is fixed
+                    return fail("class '" + object.class_name + "' has no field '" + name + "'");
+                }
+                Value* pointer = builder.CreateIntToPtr(load(eval_depth - 2),
+                                                       PointerType::get(context, 0));
+                builder.CreateStore(
+                    load(eval_depth - 1),
+                    builder.CreateGEP(i64_type, pointer, ConstantInt::get(i64_type, index)));
+                // SetField leaves the stored value on the stack
+                builder.CreateStore(load(eval_depth - 1), temp(eval_depth - 2));
+                meta[static_cast<size_t>(eval_depth - 2)] =
+                    meta[static_cast<size_t>(eval_depth - 1)];
+                eval_depth--;
+                break;
+            }
+            case OpCode::NewInstance: {
+                Meta source = meta[static_cast<size_t>(eval_depth - 1)];
+                if (source.kind != Kind::Class) {
+                    return fail("NewInstance needs a class value");
+                }
+                if (class_has_defaults(source.class_name)) {
+                    return fail("field default values are not supported yet (class '" +
+                                source.class_name + "')");
+                }
+                std::vector<std::string> layout = class_layout(source.class_name);
+                size_t slots = layout.empty() ? 1 : layout.size();
+                Value* memory = builder.CreateCall(
+                    malloc_function,
+                    {ConstantInt::get(i64_type, static_cast<long long>(slots * 8))});
+                for (size_t index = 0; index < layout.size(); index++) {
+                    builder.CreateStore(
+                        ConstantInt::get(i64_type, 0),
+                        builder.CreateGEP(i64_type, memory,
+                                          ConstantInt::get(i64_type, static_cast<long long>(index))));
+                }
+                builder.CreateStore(builder.CreatePtrToInt(memory, i64_type), temp(eval_depth - 1));
+                meta[static_cast<size_t>(eval_depth - 1)] = Meta{};
+                meta[static_cast<size_t>(eval_depth - 1)].kind = Kind::Object;
+                meta[static_cast<size_t>(eval_depth - 1)].class_name = source.class_name;
+                break;
+            }
             case OpCode::GetField: {
+                std::string name = constant_text(proto, inst.operand);
+                Meta source = meta[static_cast<size_t>(eval_depth - 1)];
+                if (source.kind == Kind::Object) {
+                    if (name == "Class") {
+                        // the VM's built-in .Class member
+                        builder.CreateStore(
+                            builder.CreatePtrToInt(
+                                builder.CreateGlobalString(source.class_name), i64_type),
+                            temp(eval_depth - 1));
+                        meta[static_cast<size_t>(eval_depth - 1)] = Meta{};
+                        meta[static_cast<size_t>(eval_depth - 1)].kind = Kind::String;
+                        break;
+                    }
+                    int index = field_index(source.class_name, name);
+                    if (index < 0) {
+                        return fail("class '" + source.class_name + "' has no field '" + name +
+                                    "' (methods are not supported yet)");
+                    }
+                    Value* pointer = builder.CreateIntToPtr(load(eval_depth - 1),
+                                                            PointerType::get(context, 0));
+                    builder.CreateStore(
+                        builder.CreateLoad(
+                            i64_type, builder.CreateGEP(i64_type, pointer,
+                                                       ConstantInt::get(i64_type, index))),
+                        temp(eval_depth - 1));
+                    meta[static_cast<size_t>(eval_depth - 1)] =
+                        meta_for_declared_type(field_declared_type(source.class_name, name));
+                    break;
+                }
+                if (source.kind == Kind::Class) {
+                    return fail("methods are not supported yet (class '" + source.class_name + "')");
+                }
                 // .Length is the only field the native subset can reach
-                if (meta[static_cast<size_t>(eval_depth - 1)].kind == Kind::String) {
+                if (source.kind == Kind::String) {
                     Value* pointer = builder.CreateIntToPtr(
                         load(eval_depth - 1), PointerType::get(context, 0));
                     builder.CreateStore(builder.CreateCall(strlen_function, {pointer}),
@@ -1567,6 +1875,15 @@ bool Emitter::compile_function(int proto_index, std::string& error) {
                 }
                 Value* raw = load(eval_depth - 1);
                 Kind operand = meta[static_cast<size_t>(eval_depth - 1)].kind;
+                if (inst.operand2 == 1 && operand == Kind::Object) {
+                    // dynamic_cast: the class or one of its ancestors, else null
+                    if (!class_matches(meta[static_cast<size_t>(eval_depth - 1)].class_name, base)) {
+                        builder.CreateStore(ConstantInt::get(i64_type, 0), temp(eval_depth - 1));
+                        meta[static_cast<size_t>(eval_depth - 1)] = Meta{};
+                        meta[static_cast<size_t>(eval_depth - 1)].kind = Kind::Null;
+                    }
+                    break;
+                }
                 if (inst.operand2 == 2) {
                     // bit_cast reinterprets the 64-bit register pattern; the
                     // VM keeps only the low 64 bits of the source

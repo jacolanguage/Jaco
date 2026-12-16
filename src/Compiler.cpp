@@ -2284,6 +2284,12 @@ void Compiler::compile_class(const NodePtr& Node, bool is_struct) {
     for (const NodePtr& member : Node->children) {
         if (member->kind == NodeKind::Field && member->text != "static") {
             class_info.fields.push_back(member->name);
+            class_info.field_types.push_back(member->type.to_string());
+            if (!member->children.empty()) {
+                class_info.has_field_defaults = true;
+            }
+        } else if (member->kind == NodeKind::Constructor) {
+            class_info.has_constructor = true;
         }
     }
     output.classes.push_back(class_info);
