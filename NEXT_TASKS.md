@@ -1,3 +1,29 @@
+## Priority list (the one to follow)
+
+Deploy rule: after any change to the compiler, run
+`meson compile -C build-llvm package` so `dist/jaco.exe` - the jaco on PATH,
+the one the user actually runs - is current. Stop a running `jaco`/`jaco-lsp`
+first (Zed's language server locks the file).
+
+Keep these, in order:
+1. Closures in the native backend (the last common VM-only feature).
+2. References and pointers: `T&` parameters and `&x`/`*p` operators. VM first
+   (a pointer value of {frame, slot}, since frames are heap objects), then
+   parser/compiler, then the native backend (alloca address + load/store).
+   Needs differential tests.
+3. Concurrency: thread-safe heap registry/globals, `__thread_spawn` /
+   `__thread_join`, `std/thread.ja` with Thread and Channel (mutex +
+   condition variable).
+4. Recoverable errors: decide exceptions or Result-only and document it.
+5. Interfaces/traits.
+
+After those: LSP depth (rename, references), docs site, official package
+index plus `jaco publish`.
+
+Defer: 128-bit integers in the native backend (the VM is exact), exact C++
+copy/move semantics (it fights the GC model - document Jaco's model instead),
+constexpr/volatile, error codes, SysV/ARM64 backends, a registry server and a
+playground.
 # Handoff - next steps for Jaco
 
 This file is the working brief for the next agent. Work autonomously: make
