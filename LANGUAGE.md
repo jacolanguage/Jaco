@@ -642,6 +642,13 @@ and passing `null` where a native pointer is required (`__cstr`, `__peek_*`,
 message`, `--> file:line`, the source line, then the frame trace). Everything
 in the next section is lenient instead and keeps the program running.
 
+Jaco has no exceptions, by design: `error(...)` aborts the program and cannot
+be caught. Recoverable failures are ordinary values - `std/result`'s
+`result<T>` (a value or an error message) or `std/optional`'s `optional<T>` (a
+value or empty). A function that can fail returns one of those and the caller
+decides what to do; `error(...)` is reserved for bugs and unrecoverable
+runtime failures.
+
 ## Lenient semantics
 
 - unknown fields / indexes / keys -> `null`

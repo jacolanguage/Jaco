@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <map>
+#include <mutex>
 #include <vector>
 
 #include "jaco/Value.hpp"
@@ -10,8 +11,16 @@ namespace Jaco {
 
 namespace {
 
-// The heap is process-wide (values can outlive a single VM through the C API
-// host handles). Entries are weak: the shared_ptr owners stay in charge.
+// The heap registry is process-wide (values can outlive a single VM through
+// the C API host handles) and several VMs - one per thread - may use it at
+// once, so every registry access takes this mutex. It does not make the heap
+// objects themselves thread-safe: a stop-the-world scheme is the later step.
+std::mutex& heap_mutex() {
+    static std::mutex mutex;
+    return mutex;
+}
+
+// Entries are weak: the shared_ptr owners stay in charge.
 std::vector<std::weak_ptr<Frame>>& frame_registry() {
     static std::vector<std::weak_ptr<Frame>> registry;
     return registry;
@@ -56,6 +65,7 @@ void track(std::vector<std::weak_ptr<T>>& registry, const std::shared_ptr<T>& ob
     if (!object) {
         return;
     }
+    std::lock_guard<std::mutex> lock(heap_mutex());
     registry.push_back(object);
     allocations_since_collection()++;
 }
@@ -197,24 +207,29 @@ void gc_track(const std::shared_ptr<ArrayObject>& object) { track(array_registry
 void gc_track(const std::shared_ptr<ClassObject>& object) { track(class_registry(), object); }
 
 int gc_add_root_provider(GcRootProvider provider) {
+    std::lock_guard<std::mutex> lock(heap_mutex());
     int id = next_root_id()++;
     root_providers()[id] = std::move(provider);
     return id;
 }
 
 void gc_remove_root_provider(int id) {
+    std::lock_guard<std::mutex> lock(heap_mutex());
     root_providers().erase(id);
 }
 
 bool gc_should_collect() {
+    std::lock_guard<std::mutex> lock(heap_mutex());
     return collection_requested() || allocations_since_collection() >= collection_threshold;
 }
 
 void gc_request_collection() {
+    std::lock_guard<std::mutex> lock(heap_mutex());
     collection_requested() = true;
 }
 
 void gc_collect() {
+    std::lock_guard<std::mutex> lock(heap_mutex());
     GcMarker marker;
     for (const auto& pair : root_providers()) {
         pair.second(marker);
@@ -229,6 +244,7 @@ void gc_collect() {
 }
 
 long long gc_live_objects() {
+    std::lock_guard<std::mutex> lock(heap_mutex());
     return count_live(frame_registry()) + count_live(function_registry()) +
            count_live(object_registry()) + count_live(array_registry()) +
            count_live(class_registry());
