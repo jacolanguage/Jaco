@@ -17,6 +17,7 @@ struct Token {
     __int128 int_value = 0;
     double float_value = 0;
     int line = 1;
+    int column = 1;
 };
 
 std::string preprocess(const std::string& source);

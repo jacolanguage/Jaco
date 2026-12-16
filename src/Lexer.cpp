@@ -437,18 +437,23 @@ std::vector<Token> tokenize(const std::string& source) {
     std::vector<Token> tokens;
     size_t index = 0;
     int line = 1;
+    size_t line_start = 0;
+    size_t token_start = 0;
     auto push = [&](TokenKind kind, const std::string& text) {
         Token tok;
         tok.kind = kind;
         tok.text = text;
         tok.line = line;
+        tok.column = static_cast<int>(token_start - line_start + 1);
         tokens.push_back(tok);
     };
     while (index < source.size()) {
+        token_start = index;
         char c = source[index];
         if (c == '\n') {
             line++;
             index++;
+            line_start = index;
             continue;
         }
         if (std::isspace(static_cast<unsigned char>(c))) {
@@ -469,6 +474,7 @@ std::vector<Token> tokenize(const std::string& source) {
             for (size_t pos = index; pos < end; pos++) {
                 if (source[pos] == '\n') {
                     line++;
+                    line_start = pos + 1;
                 }
             }
             index = end + 2;
@@ -542,6 +548,7 @@ std::vector<Token> tokenize(const std::string& source) {
             Token tok;
             tok.text = text;
             tok.line = line;
+            tok.column = static_cast<int>(token_start - line_start + 1);
             if (is_float) {
                 tok.kind = TokenKind::Float;
                 double parsed = std::strtod(clean.c_str(), nullptr);
@@ -632,6 +639,7 @@ std::vector<Token> tokenize(const std::string& source) {
     Token eof;
     eof.kind = TokenKind::Eof;
     eof.line = line;
+    eof.column = static_cast<int>(index - line_start + 1);
     tokens.push_back(eof);
     return tokens;
 }

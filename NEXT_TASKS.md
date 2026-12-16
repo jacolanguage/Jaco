@@ -901,3 +901,4 @@ and an enum table (member values when constant) for the native backend.
   C/C++'s. Making them exactly C++ is a language redesign (Value would need
   lvalue references, explicit copy/move, and the VM and native backend would
   both grow addressable slots); it is tracked here for a future session.
+- Parse errors report line and column now (--> file:line:column), the caret sits on the exact token, and --json includes column when known: tokens carry a column from the lexer. Compiler errors still only have a line (AST nodes store no column), so their caret keeps the quoted-name heuristic.

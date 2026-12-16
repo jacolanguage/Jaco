@@ -1,5 +1,6 @@
 #include "jaco/Diagnostics.hpp"
 
+#include <algorithm>
 #include <cctype>
 #include <cstdio>
 #include <cstdlib>
@@ -200,6 +201,7 @@ void report_diagnostic(const std::string& source_path, const std::string& messag
                        const std::string& label, const std::string& label_style,
                        const std::string& caret_style) {
     int line_number = 0;
+    int column_number = -1;
     std::string display = message;
     size_t marker = message.find("line ");
     if (marker == 0) {
@@ -208,21 +210,38 @@ void report_diagnostic(const std::string& source_path, const std::string& messag
         while (digits < message.size() && std::isdigit(static_cast<unsigned char>(message[digits]))) digits++;
         if (digits > index) {
             line_number = std::atoi(message.substr(index, digits - index).c_str());
-            if (digits < message.size() && message[digits] == ':') {
-                display = trim(message.substr(digits + 1));
+            size_t next = digits;
+            if (message.compare(next, 9, ", column ") == 0) {
+                size_t start = next + 9;
+                size_t end = start;
+                while (end < message.size() &&
+                       std::isdigit(static_cast<unsigned char>(message[end]))) {
+                    end++;
+                }
+                if (end > start) {
+                    column_number = std::atoi(message.substr(start, end - start).c_str());
+                }
+                next = end;
+            }
+            if (next < message.size() && message[next] == ':') {
+                display = trim(message.substr(next + 1));
             }
         }
     }
     if (JsonDiagnostics) {
         std::cerr << "{\"severity\":\"" << label << "\",\"message\":\"" << json_escape(display)
-                  << "\",\"file\":\"" << json_escape(source_path) << "\",\"line\":" << line_number
-                  << "}\n";
+                  << "\",\"file\":\"" << json_escape(source_path) << "\",\"line\":" << line_number;
+        if (column_number > 0) {
+            std::cerr << ",\"column\":" << column_number;
+        }
+        std::cerr << "}\n";
         return;
     }
     std::cerr << styled(label_style, label) << styled("bold", ": ") << display << "\n";
     if (!source_path.empty()) {
         std::cerr << styled("dim", "  --> ") << source_path;
         if (line_number > 0) std::cerr << ":" << line_number;
+        if (column_number > 0) std::cerr << ":" << column_number;
         std::cerr << "\n";
     }
     if (line_number <= 0 || source_path.empty()) {
@@ -241,9 +260,17 @@ void report_diagnostic(const std::string& source_path, const std::string& messag
         if (index == line_number) {
             int column = 0;
             while (column < static_cast<int>(current.size()) && std::isspace(static_cast<unsigned char>(current[column]))) column++;
-            QuotedName quoted = find_quoted_name(current, display);
-            if (quoted.column >= 0) {
-                column = quoted.column;
+            if (column_number > 0) {
+                // the exact token column
+                column = column_number - 1;
+                if (column > static_cast<int>(current.size())) {
+                    column = static_cast<int>(current.size());
+                }
+            } else {
+                QuotedName quoted = find_quoted_name(current, display);
+                if (quoted.column >= 0) {
+                    column = quoted.column;
+                }
             }
             std::string number = std::to_string(line_number);
             std::string gutter(number.size(), ' ');

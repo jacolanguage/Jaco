@@ -87,7 +87,8 @@ std::string Parser::expect_identifier(const std::string& what) {
 }
 
 void Parser::error(const std::string& message) const {
-    throw CompileError("line " + std::to_string(current().line) + ": " + message);
+    throw CompileError("line " + std::to_string(current().line) + ", column " +
+                       std::to_string(current().column) + ": " + message);
 }
 
 NodePtr Parser::parse_program() {
