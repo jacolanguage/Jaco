@@ -269,7 +269,7 @@ int link_native_output(const std::string& object_path, const std::string& exe_pa
         }
     }
     if (announce && !run_after) {
-        std::cout << "executable: " << exe_path << "\\n";
+        std::cout << "executable: " << exe_path << "\n";
     }
     if (run_after) {
         std::string run_target = exe_path;
