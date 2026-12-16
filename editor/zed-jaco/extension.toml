@@ -10,7 +10,7 @@ description = "Jaco support."
 # This points at the Jaco checkout itself and uses `path` to reach the grammar.
 # When the grammar is published, replace this with its git URL and drop `path`.
 repository = "file:///C:/Users/side_/Documents/GitHub/Jaco"
-rev = "eb31781241642fbef44d77c764c1d1b0110a87d9"
+rev = "3f5c2c44c77f4a1aa037e7b18ee48eb58a6b4b1f"
 path = "editor/tree-sitter-jaco"
 
 [language_servers.jaco]
