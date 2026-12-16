@@ -1,5 +1,7 @@
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
+#include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -22,7 +24,85 @@ namespace Jaco {
 namespace {
 
 std::string executable_directory;
+std::string executable_path;
 std::string active_source_path;
+
+// A Jaco executable is either native machine code or a copy of the jaco
+// binary with a VM payload appended: [exe][payload][length u64][magic].
+// `jaco build` falls back to the second form when the native backend cannot
+// compile a program, so a build never fails for a language feature the
+// native subset does not cover.
+const char embedded_magic[8] = {'J', 'A', 'C', 'O', 'E', 'M', 'B', '1'};
+
+std::string find_on_path(const std::string& program);
+
+std::string self_executable_path() {
+    if (executable_path.empty()) {
+        return "";
+    }
+    if (std::filesystem::path(executable_path).is_absolute()) {
+        return executable_path;
+    }
+    std::string found = find_on_path(executable_path);
+    if (found.empty()) {
+        found = find_on_path(executable_path + ".exe");
+    }
+    return found.empty() ? executable_path : found;
+}
+
+// the bytecode appended to this executable, empty when there is none
+std::string read_embedded_payload(const std::string& path) {
+    std::ifstream stream(path, std::ios::binary | std::ios::ate);
+    if (!stream) {
+        return "";
+    }
+    std::streamsize size = stream.tellg();
+    if (size < 16) {
+        return "";
+    }
+    stream.seekg(size - 8);
+    char magic[8] = {};
+    stream.read(magic, sizeof magic);
+    if (std::memcmp(magic, embedded_magic, sizeof magic) != 0) {
+        return "";
+    }
+    uint64_t length = 0;
+    stream.seekg(size - 16);
+    stream.read(reinterpret_cast<char*>(&length), sizeof length);
+    if (length == 0 || static_cast<uint64_t>(size) < length + 16) {
+        return "";
+    }
+    stream.seekg(size - 16 - static_cast<std::streamsize>(length));
+    std::string payload(static_cast<size_t>(length), '\0');
+    stream.read(payload.data(), static_cast<std::streamsize>(length));
+    return payload;
+}
+
+int write_embedded_executable(const Chunk& program, const std::string& output_path) {
+    std::string self = self_executable_path();
+    if (self.empty() || !std::filesystem::exists(self)) {
+        std::cerr << "jaco: cannot find my own executable to embed the VM\n";
+        return 1;
+    }
+    std::string payload = chunk_to_bytes(program);
+    std::filesystem::path parent = std::filesystem::path(output_path).parent_path();
+    if (!parent.empty()) {
+        std::filesystem::create_directories(parent);
+    }
+    std::filesystem::copy_file(self, output_path,
+                              std::filesystem::copy_options::overwrite_existing);
+    std::ofstream stream(output_path, std::ios::binary | std::ios::app);
+    if (!stream) {
+        std::cerr << "jaco: cannot write '" << output_path << "'\n";
+        return 1;
+    }
+    stream.write(payload.data(), static_cast<std::streamsize>(payload.size()));
+    uint64_t length = payload.size();
+    stream.write(reinterpret_cast<const char*>(&length), sizeof length);
+    stream.write(embedded_magic, sizeof embedded_magic);
+    std::cout << "executable: " << output_path << " (the VM is embedded)\n";
+    return 0;
+}
 
 void print_usage() {
     std::cout <<
@@ -141,6 +221,61 @@ std::string find_on_path(const std::string& program) {
     return "";
 }
 
+// Links a native object into an executable, copies the runtime libraries next
+// to it and optionally runs it. Shared by `jaco run` and `jaco build`.
+int link_native_output(const std::string& object_path, const std::string& exe_path,
+                       const NativeLinkInfo& link_info, bool run_after,
+                       const std::vector<std::string>& program_args) {
+    std::string c_compiler = find_on_path("clang");
+    if (c_compiler.empty()) c_compiler = find_on_path("gcc");
+    if (c_compiler.empty()) c_compiler = find_on_path("cc");
+    if (c_compiler.empty()) {
+        std::cerr << "jaco: no C compiler found to link the LLVM output\n";
+        return 1;
+    }
+    std::string compiler_name = std::filesystem::path(c_compiler).filename().string();
+    std::string command = compiler_name + " \"" + object_path + "\" -o \"" + exe_path + "\"";
+    for (const std::string& library : link_info.link_libraries) {
+        command += " \"" + library + "\"";
+    }
+#ifdef _WIN32
+    // an MSVC-based toolchain links the static CRT by default, which is
+    // most of a small executable's size; prefer the system's dynamic CRT
+    if (capture_command("\"" + c_compiler + "\" -dumpmachine").find("-msvc") != std::string::npos) {
+        command += " -Xlinker /NODEFAULTLIB:libcmt -Xlinker /DEFAULTLIB:msvcrt"
+                   " -Xlinker /DEFAULTLIB:legacy_stdio_definitions";
+    }
+#else
+    // math functions (pow, sin, ...) live in libm on Unix systems
+    command += " -lm";
+#endif
+    if (std::system(command.c_str()) != 0) {
+        std::cerr << "jaco: linking failed\n";
+        return 1;
+    }
+    std::filesystem::path exe_directory = std::filesystem::path(exe_path).parent_path();
+    if (exe_directory.empty()) {
+        exe_directory = ".";
+    }
+    for (const std::string& runtime_library : link_info.runtime_libraries) {
+        if (std::filesystem::exists(runtime_library)) {
+            std::filesystem::copy_file(
+                runtime_library,
+                exe_directory / std::filesystem::path(runtime_library).filename(),
+                std::filesystem::copy_options::overwrite_existing);
+        }
+    }
+    std::cout << "executable: " << exe_path << "\n";
+    if (run_after) {
+        std::string run_command = "\"" + exe_path + "\"";
+        for (const std::string& program_arg : program_args) {
+            run_command += " \"" + program_arg + "\"";
+        }
+        return std::system(run_command.c_str());
+    }
+    return 0;
+}
+
 int command_run(const std::vector<std::string>& args) {
     if (args.empty()) {
         std::cerr << "jaco: run needs a .ja file\n";
@@ -229,6 +364,19 @@ int command_run(const std::vector<std::string>& args) {
         // the native backend optimizes at O2 unless -O asks for something else
         int native_optimization = optimization_given ? optimization : 2;
         if (!emit_llvm_object(compiled, object_path, error, &link_info, native_optimization)) {
+            if (!output.empty() && output.size() >= 4 && output.substr(output.size() - 4) == ".exe") {
+                std::cerr << "jaco: " << error << "\n";
+                std::cerr << "jaco: the native backend covers a subset; embedding the VM instead\n";
+                int code = write_embedded_executable(compiled, output);
+                if (code == 0 && run_after) {
+                    std::string run_command = "\"" + output + "\"";
+                    for (const std::string& program_arg : program_args) {
+                        run_command += " \"" + program_arg + "\"";
+                    }
+                    return std::system(run_command.c_str());
+                }
+                return code;
+            }
             std::cerr << "jaco: " << error << "\n";
             return 1;
         }
@@ -236,55 +384,7 @@ int command_run(const std::vector<std::string>& args) {
         if (output.empty() || (output.size() >= 4 && output.substr(output.size() - 4) == ".obj")) {
             return 0;
         }
-        std::string exe_path = output;
-        std::string c_compiler = find_on_path("clang");
-        if (c_compiler.empty()) c_compiler = find_on_path("gcc");
-        if (c_compiler.empty()) c_compiler = find_on_path("cc");
-        if (c_compiler.empty()) {
-            std::cerr << "jaco: no C compiler found to link the LLVM output\n";
-            return 1;
-        }
-        std::string compiler_name = std::filesystem::path(c_compiler).filename().string();
-        std::string command = compiler_name + " \"" + object_path + "\" -o \"" + exe_path + "\"";
-        for (const std::string& library : link_info.link_libraries) {
-            command += " \"" + library + "\"";
-        }
-#ifdef _WIN32
-        // an MSVC-based toolchain links the static CRT by default, which is
-        // most of a small executable's size; prefer the system's dynamic CRT
-        if (capture_command("\"" + c_compiler + "\" -dumpmachine").find("-msvc") != std::string::npos) {
-            command += " -Xlinker /NODEFAULTLIB:libcmt -Xlinker /DEFAULTLIB:msvcrt"
-                       " -Xlinker /DEFAULTLIB:legacy_stdio_definitions";
-        }
-#else
-        // math functions (pow, sin, ...) live in libm on Unix systems
-        command += " -lm";
-#endif
-        if (std::system(command.c_str()) != 0) {
-            std::cerr << "jaco: linking failed\n";
-            return 1;
-        }
-        std::filesystem::path exe_directory = std::filesystem::path(exe_path).parent_path();
-        if (exe_directory.empty()) {
-            exe_directory = ".";
-        }
-        for (const std::string& runtime_library : link_info.runtime_libraries) {
-            if (std::filesystem::exists(runtime_library)) {
-                std::filesystem::copy_file(
-                    runtime_library,
-                    exe_directory / std::filesystem::path(runtime_library).filename(),
-                    std::filesystem::copy_options::overwrite_existing);
-            }
-        }
-        std::cout << "executable: " << exe_path << "\n";
-        if (run_after) {
-            std::string run_command = "\"" + exe_path + "\"";
-            for (const std::string& program_arg : program_args) {
-                run_command += " \"" + program_arg + "\"";
-            }
-            return std::system(run_command.c_str());
-        }
-        return 0;
+        return link_native_output(object_path, output, link_info, run_after, program_args);
     }
 
     std::cerr << "jaco: unknown backend '" << chosen << "' (use vm or llvm)\n";
@@ -412,12 +512,32 @@ int command_build(const std::vector<std::string>& args) {
     if (chosen_backend == "llvm") {
         std::string output = base + ".o";
         std::string error;
-        if (!emit_llvm_object(compiled, output, error)) {
+        NativeLinkInfo link_info;
+        if (!emit_llvm_object(compiled, output, error, &link_info)) {
             std::cerr << "jaco: " << error << "\n";
-            return 1;
+            std::cerr << "jaco: the native backend covers a subset; embedding the VM instead\n";
+#ifdef _WIN32
+            std::string embedded = base + ".exe";
+#else
+            std::string embedded = base;
+#endif
+            int code = write_embedded_executable(compiled, embedded);
+            if (code == 0 && run_after) {
+                std::string run_command = "\"" + embedded + "\"";
+                for (const std::string& program_arg : program_args) {
+                    run_command += " \"" + program_arg + "\"";
+                }
+                return std::system(run_command.c_str());
+            }
+            return code;
         }
         std::cout << "object: " << output << "\n";
-        return 0;
+#ifdef _WIN32
+        std::string executable = base + ".exe";
+#else
+        std::string executable = base;
+#endif
+        return link_native_output(output, executable, link_info, run_after, program_args);
     }
     std::cerr << "jaco: unknown backend '" << chosen_backend << "' (use vm or llvm)\n";
     return 1;
@@ -456,7 +576,8 @@ int command_format(const std::vector<std::string>& args) {
     return 0;
 }
 
-int command_init(const std::vector<std::string>& args) {    std::string directory = args.empty() ? "." : args[0];
+int command_init(const std::vector<std::string>& args) {
+    std::string directory = args.empty() ? "." : args[0];
     std::filesystem::create_directories(directory);
     std::string manifest = join_path(directory, "jaco.toml");
     std::string main_file = join_path(join_path(directory, "src"), "Main.ja");
@@ -668,7 +789,18 @@ int run_cli_unchecked(int argument_count, char** argument_values) {
         index++;
     }
     if (argument_count > 0 && argument_values[0]) {
+        executable_path = argument_values[0];
         executable_directory = directory_of(argument_values[0]);
+        // an executable produced by the VM fallback carries its bytecode
+        std::string payload = read_embedded_payload(self_executable_path());
+        if (!payload.empty()) {
+            Chunk program = chunk_from_bytes(payload);
+            std::vector<std::string> program_arguments = {argument_values[0]};
+            for (int index = 1; index < argument_count; index++) {
+                program_arguments.push_back(argument_values[index]);
+            }
+            return run_chunk(program, program_arguments);
+        }
     }
     if (args.empty()) {
         print_usage();

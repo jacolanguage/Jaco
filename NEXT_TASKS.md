@@ -731,3 +731,12 @@ and an enum table (member values when constant) for the native backend.
   paths, constructors, the match wildcard, the newer keywords). The C++ side
   gets `.clang-format`, `.clang-tidy`, `.editorconfig` and `.gitattributes`
   as conventions (nothing reformats the tree automatically).
+- Executable output falls back to an embedded VM: when the native backend
+  rejects a program (or LLVM is not built in), `jaco build --backend llvm`
+  and `jaco run -o app.exe --backend llvm` write a copy of the jaco binary
+  with the bytecode appended (`[exe][payload][length u64][magic]`) that runs
+  the payload at startup, instead of failing. The native path is tried first
+  (a scalar program stays a ~10 KB native exe) and the fallback is announced.
+  This reverses the earlier native-only decision because the user asked for
+  builds that never fail on an unsupported feature; the exe is the size of
+  jaco (~1.4 MB release) but runs the whole language with argv support.

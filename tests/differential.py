@@ -72,8 +72,12 @@ def main():
             failures += 1
             continue
         expected_error = case.with_suffix(".native_error")
-        if native_compile.returncode != 0:
-            message = normalize(native_compile.stdout + native_compile.stderr)
+        combined_output = normalize(native_compile.stdout + native_compile.stderr)
+        # when the native backend rejects the program the CLI embeds the VM
+        # instead of failing; the harness still treats that as a rejection
+        used_vm_fallback = "embedding the VM instead" in combined_output
+        if native_compile.returncode != 0 or used_vm_fallback:
+            message = combined_output
             if expected_error.exists():
                 want = normalize(expected_error.read_text()).strip()
                 if want and want not in message:

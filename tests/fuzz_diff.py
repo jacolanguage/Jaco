@@ -99,6 +99,10 @@ def main():
         exe = BUILD / f"fuzz_{iteration}.exe"
         native_compile = subprocess.run([jaco, "run", str(source), "-o", str(exe)], cwd=ROOT,
                                         capture_output=True, text=True, timeout=120)
+        if "embedding the VM instead" in (native_compile.stdout + native_compile.stderr):
+            print(f"FAIL {source.name}: the native backend fell back to the VM")
+            failures += 1
+            continue
         if native_compile.returncode != 0:
             print(f"FAIL {source.name}: native compile failed")
             print(program)

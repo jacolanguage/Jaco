@@ -16,8 +16,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 BUILD = ROOT / "build" / "docs"
 DOCUMENTS = ["LANGUAGE.md", "GETTING_STARTED.md", "README.md"]
-# these need a window or user input
-EXAMPLE_SKIPS = {"raylib_demo.ja"}
+# examples that open a window or wait for input cannot run unattended
+EXAMPLE_WINDOW_IMPORTS = ("raylib",)
 TIMEOUT = 30
 
 
@@ -96,7 +96,8 @@ def main():
                 print(normalize(result.stdout + result.stderr))
                 failures += 1
     for path in sorted((ROOT / "examples").glob("*.ja")):
-        if path.name in EXAMPLE_SKIPS:
+        example_source = path.read_text(encoding="utf-8", errors="replace")
+        if any(module in example_source for module in EXAMPLE_WINDOW_IMPORTS):
             skipped += 1
             continue
         relative = path.relative_to(ROOT).as_posix()
