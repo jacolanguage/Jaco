@@ -1,0 +1,4 @@
+fn main() -> i32 {
+    i64<f64> wrong = 0
+    return 0
+}

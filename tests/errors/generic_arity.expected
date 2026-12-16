@@ -1,0 +1,5 @@
+error: generic type 'Box' expects 1 type argument(s), got 2
+  --> tests/errors/generic_arity.ja:4
+  |
+4 |     Box<i64, f64> wrong = Box()
+  |     ^

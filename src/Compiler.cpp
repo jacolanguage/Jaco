@@ -224,6 +224,8 @@ void Compiler::collect_globals(const std::vector<NodePtr>& items, const std::str
                 if (item->kind == NodeKind::StructDecl || item->kind == NodeKind::ClassDecl) {
                     type_names.insert(item->name);
                     class_qualified[item->name] = prefix + item->name;
+                    generic_arity[item->name] = static_cast<int>(item->names.size());
+                    generic_arity[prefix + item->name] = static_cast<int>(item->names.size());
                     if (!item->text.empty()) {
                         class_parents[prefix + item->name] = prefix + item->text;
                         class_parents[item->name] = item->text;
@@ -256,9 +258,6 @@ void Compiler::collect_globals(const std::vector<NodePtr>& items, const std::str
                             }
                         }
                     }
-                }
-                for (const std::string& generic : item->names) {
-                    type_names.insert(generic);
                 }
                 break;
             case NodeKind::EnumDecl: {
@@ -301,13 +300,26 @@ void Compiler::check_type(const TypeRef& type, int line) {
     if (type.name.empty()) {
         return;
     }
-    if (!primitives.count(type.name) && !type_names.count(type.name)) {
+    if (!primitives.count(type.name) && !type_names.count(type.name) &&
+        !current_generics.count(type.name)) {
         std::string suggestion = suggest_name(type.name, true);
         std::string message = "line " + std::to_string(line) + ": unknown type '" + type.name + "'";
         if (!suggestion.empty()) {
             message += " (did you mean '" + suggestion + "'?)";
         }
         throw CompileError(message);
+    }
+    if (!type.arguments.empty()) {
+        auto arity = generic_arity.find(type.name);
+        if (arity == generic_arity.end()) {
+            throw CompileError("line " + std::to_string(line) + ": type '" + type.name +
+                               "' is not generic");
+        }
+        if (static_cast<int>(type.arguments.size()) != arity->second) {
+            throw CompileError("line " + std::to_string(line) + ": generic type '" + type.name +
+                               "' expects " + std::to_string(arity->second) +
+                               " type argument(s), got " + std::to_string(type.arguments.size()));
+        }
     }
     for (const TypeRef& argument : type.arguments) {
         check_type(argument, line);
@@ -2216,6 +2228,10 @@ void Compiler::compile_class(const NodePtr& Node, bool is_struct) {
     std::string qualified = qualified_name(Node->name);
     std::string saved_context = class_context;
     class_context = qualified;
+    std::set<std::string> saved_generics = current_generics;
+    for (const std::string& generic : Node->names) {
+        current_generics.insert(generic);
+    }
     emit(OpCode::MakeClass, string_constant(qualified));
     emit(OpCode::DefineGlobal, string_constant(qualified));
 
@@ -2340,6 +2356,7 @@ void Compiler::compile_class(const NodePtr& Node, bool is_struct) {
     }
     current_class = saved_class;
     class_context = saved_context;
+    current_generics = saved_generics;
 }
 
 std::string Compiler::extern_type_code(const TypeRef& type) {
@@ -2492,6 +2509,10 @@ int Compiler::compile_function(const NodePtr& fn, bool is_method, bool is_constr
     state.is_const_method = fn->text == "const";
     functions.push_back(state);
     size_t errors_before = collected_errors.size();
+    std::set<std::string> saved_generics = current_generics;
+    for (const std::string& generic : fn->names) {
+        current_generics.insert(generic);
+    }
     push_scope();
 
     int offset = 0;
@@ -2591,6 +2612,7 @@ int Compiler::compile_function(const NodePtr& fn, bool is_method, bool is_constr
 
     pop_scope();
     functions.pop_back();
+    current_generics = saved_generics;
     return proto_index;
 }
 

@@ -1,0 +1,5 @@
+error: type 'i64' is not generic
+  --> tests/errors/not_generic.ja:2
+  |
+2 |     i64<f64> wrong = 0
+  |     ^

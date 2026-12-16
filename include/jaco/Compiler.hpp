@@ -60,6 +60,8 @@ private:
     std::map<std::string, std::vector<std::string>> class_field_order;
     std::map<std::string, std::string> class_qualified;
     std::map<std::string, std::string> class_parents;
+    std::map<std::string, int> generic_arity;
+    std::set<std::string> current_generics;
     std::map<std::string, std::set<std::string>> private_members;
     std::map<std::string, std::set<std::string>> class_methods;
     std::map<std::string, std::set<std::string>> const_methods;

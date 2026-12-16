@@ -1,0 +1,6 @@
+struct Box<T> { T value; }
+
+fn main() -> i32 {
+    Box<i64, f64> wrong = Box()
+    return 0
+}
