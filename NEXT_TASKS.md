@@ -761,3 +761,17 @@ and an enum table (member values when constant) for the native backend.
   native classification, which is correct there. Verified with msvcrt `div`
   and raylib `Fade` / `CheckCollisionPointRec` (VM and native agree;
   `tests/diff/extern_structs.ja`).
+
+- Native object model stage 3 (global initialization): the module init
+  function is compiled like any other function and called at the start of the
+  C entry wrapper, before main. Global variables and enum members are plain
+  internal i64 globals (sanitized, numbered symbols) that init writes and
+  every function reads; GetGlobal falls back to a global slot when the name
+  is not a function, class or extern (an unknown name stays null, like the
+  VM). Class construction in the init (MakeClass/Inherit/Method/ClassField/
+  MarkStruct/Closure) keeps the VM's stack effects but only builds
+  compile-time tokens, and `__bind_extern` calls are no-ops because externs
+  resolve at compile time. The init is compiled first so later functions see
+  the value shapes of the globals it defines. Covered by
+  tests/diff/module_init.ja (enum constants, int/float/string/array/struct
+  globals, global mutation); enum_match, globals and skiparg now run natively.

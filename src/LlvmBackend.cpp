@@ -154,6 +154,11 @@ private:
     Function* malloc_function = nullptr;
     Function* strlen_function = nullptr;
     Function* strcmp_function = nullptr;
+    // one i64 slot per Jaco global variable (enum members included), written
+    // by the module init function and shared by every compiled function
+    std::map<std::string, GlobalVariable*> global_slots;
+    std::map<std::string, Meta> global_meta;
+    int global_symbol_count = 0;
 
     // class metadata from the chunk: static layouts for the native object model
     const ClassInfo* find_class(const std::string& name) const;
@@ -166,6 +171,7 @@ private:
     bool class_matches(const std::string& actual, const std::string& target) const;
 
     void collect_library(const std::string& library, const std::string& import_library);
+    GlobalVariable* global_slot(const std::string& name);
     bool compile_function(int proto_index, std::string& error);
     Function* declare_extern(const std::string& name);
     Type* extern_type(const ExternType& type);
@@ -379,8 +385,30 @@ Function* Emitter::declare_extern(const std::string& name) {
     return function;
 }
 
-void Emitter::collect_library(const std::string& library, const std::string& import_library) {
-    std::string resolved_runtime = resolve_existing(library);
+// a Jaco global variable's storage; the symbol is sanitized and numbered so a
+// global can never collide with a C symbol or another global
+GlobalVariable* Emitter::global_slot(const std::string& name) {
+    auto found = global_slots.find(name);
+    if (found != global_slots.end()) {
+        return found->second;
+    }
+    std::string symbol = "g_";
+    for (char character : name) {
+        symbol += (std::isalnum(static_cast<unsigned char>(character)) || character == '_' ||
+                   character == '.')
+            ? character
+            : '_';
+    }
+    symbol += "_" + std::to_string(global_symbol_count++);
+    Type* i64_type = Type::getInt64Ty(context);
+    GlobalVariable* slot = new GlobalVariable(
+        *module, i64_type, false, GlobalValue::InternalLinkage,
+        ConstantInt::get(i64_type, 0), symbol);
+    global_slots[name] = slot;
+    return slot;
+}
+
+void Emitter::collect_library(const std::string& library, const std::string& import_library) {    std::string resolved_runtime = resolve_existing(library);
     runtime_libraries.push_back(resolved_runtime.empty() ? library : resolved_runtime);
     if (!import_library.empty()) {
         std::string resolved_import = resolve_existing(import_library);
@@ -470,6 +498,12 @@ bool Emitter::emit(const Chunk& program, const std::string& path, std::string& e
                              "fn_" + std::to_string(index), module.get());
         }
     }
+    // the module init function defines globals (enum members, global
+    // variables, class metadata); compiling it first lets later functions see
+    // their value shapes
+    if (program.entry >= 0 && program.entry != main->second) {
+        queue.push_back(program.entry);
+    }
     queue.push_back(main->second);
     while (!queue.empty()) {
         int index = queue.front();
@@ -503,6 +537,11 @@ bool Emitter::emit(const Chunk& program, const std::string& path, std::string& e
     Value* argc = builder.CreateSExt(&*entry_function->arg_begin(), i64_type);
     Value* os_argv = &*(entry_function->arg_begin() + 1);
     Value* os_envp = &*(entry_function->arg_begin() + 2);
+    if (program.entry >= 0 && program.entry != main->second) {
+        // run the module init (global and enum constants) before main
+        builder.CreateCall(
+            module->getFunction("fn_" + std::to_string(program.entry)), {argc});
+    }
     // VM-style array: [count][capacity][element pointers...]
     auto build_string_array = [&](Value* count, Value* source) -> Value* {
         Value* memory = builder.CreateCall(
@@ -1027,6 +1066,7 @@ bool Emitter::compile_function(int proto_index, std::string& error) {
                     name == "__alloc" || name == "__free" || name == "__cstr" ||
                     name == "__os" || name == "__pow" || name == "__sin" || name == "__cos" ||
                     name == "__log" || name == "__exp" || name == "__tan" || name == "syscall" ||
+                    name == "__bind_extern" ||
                     name == "std.io.println" || name == "std.io.print") {
                     function_names[static_cast<size_t>(eval_depth)] = name;
                     meta[static_cast<size_t>(eval_depth)].kind = Kind::Int;
@@ -1040,8 +1080,60 @@ bool Emitter::compile_function(int proto_index, std::string& error) {
                     builder.CreateStore(ConstantInt::get(i64_type, 0), temp(eval_depth));
                     eval_depth++;
                 } else {
-                    return fail("global '" + name + "' is not supported");
+                    // a global variable or enum member, initialized by the
+                    // module init function (an unknown name stays null, as in
+                    // the VM)
+                    Meta stored = global_meta[name];
+                    push(builder.CreateLoad(i64_type, global_slot(name)), stored.kind);
+                    meta[static_cast<size_t>(eval_depth - 1)].unsigned_value =
+                        stored.unsigned_value;
+                    meta[static_cast<size_t>(eval_depth - 1)].class_name = stored.class_name;
                 }
+                break;
+            }
+            case OpCode::DefineGlobal: {
+                std::string name = constant_text(proto, inst.operand);
+                builder.CreateStore(load(eval_depth - 1), global_slot(name));
+                merge_meta(global_meta[name], meta[static_cast<size_t>(eval_depth - 1)]);
+                pop_meta();
+                break;
+            }
+            case OpCode::SetGlobal: {
+                std::string name = constant_text(proto, inst.operand);
+                builder.CreateStore(load(eval_depth - 1), global_slot(name));
+                merge_meta(global_meta[name], meta[static_cast<size_t>(eval_depth - 1)]);
+                break;
+            }
+            case OpCode::MakeClass: {
+                if (proto_index != program_chunk->entry) {
+                    return fail("class construction outside the module init");
+                }
+                Meta fresh;
+                fresh.kind = Kind::Class;
+                fresh.class_name = constant_text(proto, inst.operand);
+                builder.CreateStore(ConstantInt::get(i64_type, 0), temp(eval_depth));
+                meta[static_cast<size_t>(eval_depth)] = fresh;
+                eval_depth++;
+                break;
+            }
+            case OpCode::Inherit:
+                // the parent class is a compile-time token
+                pop_meta();
+                break;
+            case OpCode::Method:
+            case OpCode::ClassField:
+                pop_meta();
+                pop_meta();
+                break;
+            case OpCode::MarkStruct:
+                pop_meta();
+                break;
+            case OpCode::Closure: {
+                if (proto_index != program_chunk->entry) {
+                    return fail("closures are not supported");
+                }
+                // a function value is resolved by name at compile time
+                push(ConstantInt::get(i64_type, inst.operand), Kind::Int);
                 break;
             }
             case OpCode::Add: case OpCode::Sub: case OpCode::Mul:
@@ -1328,6 +1420,13 @@ bool Emitter::compile_function(int proto_index, std::string& error) {
                     builder.CreateStore(ConstantInt::get(i64_type, 0), temp(callee_index));
                     eval_depth = callee_index + 1;
                     meta[static_cast<size_t>(callee_index)].kind = Kind::Null;
+                    break;
+                }
+                if (name == "__bind_extern") {
+                    // the extern binding is resolved at compile time
+                    builder.CreateStore(ConstantInt::get(i64_type, 0), temp(callee_index));
+                    meta[static_cast<size_t>(callee_index)].kind = Kind::Null;
+                    eval_depth = callee_index + 1;
                     break;
                 }
                 if (name == "__new_array") {
