@@ -1126,19 +1126,21 @@ void Compiler::compile_statement(const NodePtr& statement) {
         case NodeKind::LetStmt: {
             check_type(statement->type, statement->line);
             check_shadowing(statement->name, statement->line);
-            int slot = add_local(statement->name);
-            current().slot_types[slot] = statement->type;
+            // the initializer is compiled before the new name enters scope, so
+            // `queue q = queue()` calls the class, not the half-declared local
             if (!statement->children.empty()) {
                 compile_expression(statement->children[0]);
-                if (statement->type.name == "auto") {
-                    // auto takes the type of the initializer when it is known
-                    std::optional<TypeRef> inferred = expression_type(statement->children[0]);
-                    if (inferred) {
-                        current().slot_types[slot] = *inferred;
-                    }
-                }
             } else {
                 emit(OpCode::Null);
+            }
+            int slot = add_local(statement->name);
+            current().slot_types[slot] = statement->type;
+            if (!statement->children.empty() && statement->type.name == "auto") {
+                // auto takes the type of the initializer when it is known
+                std::optional<TypeRef> inferred = expression_type(statement->children[0]);
+                if (inferred) {
+                    current().slot_types[slot] = *inferred;
+                }
             }
             emit_numeric_cast(statement->type);
             emit(OpCode::SetLocal, 0, slot);

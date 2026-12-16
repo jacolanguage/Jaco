@@ -62,7 +62,7 @@ namespace string {
     }
 
     fn chars(string s) -> string[] {
-        Vector result = Vector(s.Length)
+        vector result = vector(s.Length)
         for (i64 index = 0; index < s.Length; index++) {
             result.push(s[index])
         }
@@ -87,7 +87,7 @@ namespace string {
     fn contains(string s, string sub) -> bool { return find(s, sub) >= 0 }
 
     fn split(string s, string separator = "") -> string[] {
-        Vector result = Vector(8)
+        vector result = vector(8)
         if (separator == "") {
             string word = ""
             for (i64 index = 0; index < s.Length; index++) {

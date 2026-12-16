@@ -8,7 +8,7 @@ class Narrow {
     static i8 shared;
 }
 
-struct Pair { i8 left; i8 right; }
+struct pair { i8 left; i8 right; }
 
 i8 global_small = 300
 
@@ -51,7 +51,7 @@ fn main() -> i32 {
     narrow.small += 200
     std::io::println("fields:", narrow.small, narrow.tiny, narrow.short, narrow.wide)
 
-    Pair pair = Pair { left: 300, right: 200 }
+    pair pair = pair { left: 300, right: 200 }
     std::io::println("struct:", pair.left, pair.right)
 
     std::io::println("param:", wrap_param(300))

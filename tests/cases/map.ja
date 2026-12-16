@@ -1,7 +1,7 @@
 import std/map
 
 fn main() -> i32 {
-    Map m = Map()
+    map m = map()
     m.set("a", 1)
     m.set("b", 2)
     m.set("a", 3)

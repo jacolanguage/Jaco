@@ -1,7 +1,7 @@
 namespace std {
 // An insertion-ordered associative array. Lookup is a linear scan, which is
 // the right trade-off while arrays are the only container the VM has.
-class Map {
+class map {
 private:
     any[] keys;
     any[] values;

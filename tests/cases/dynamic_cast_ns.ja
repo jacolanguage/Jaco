@@ -2,13 +2,13 @@ import std/map
 import std/vector
 
 fn main() -> i32 {
-    any value = Map()
-    Map fields = dynamic_cast<Map>(value)
+    any value = map()
+    map fields = dynamic_cast<map>(value)
     __writeln(fields != null)
-    Vector items = dynamic_cast<Vector>(value)
+    vector items = dynamic_cast<vector>(value)
     __writeln(items == null)
     any number = 42
-    Map wrong = dynamic_cast<Map>(number)
+    map wrong = dynamic_cast<map>(number)
     __writeln(wrong == null)
     return 0
 }

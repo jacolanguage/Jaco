@@ -3,7 +3,7 @@ import std/map
 
 fn main() -> i32 {
     any document = std::json::parse("{\"name\": \"jaco\", \"version\": 1, \"ratio\": 2.5, \"ok\": true, \"none\": null, \"list\": [1, 2, 3]}")
-    Map fields = document
+    map fields = document
     __writeln(fields.get("name"))
     __writeln(fields.get("version") + 1)
     __writeln(fields.get("ratio"))
@@ -19,7 +19,7 @@ fn main() -> i32 {
     __writeln(std::json::parse("\"a\\nb\"").Length)
     __writeln(std::json::stringify(std::json::parse("\"a\\nb\"")))
     __writeln(std::json::stringify(std::json::parse("-0.5e1")))
-    Map empty = std::json::parse("{}")
+    map empty = std::json::parse("{}")
     __writeln(empty.length())
     return 0
 }

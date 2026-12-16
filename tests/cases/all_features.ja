@@ -254,7 +254,7 @@ fn main() -> i32 {
     values[1] = values[0] + values[2]
     io::println("arrays:", values[0], values[1], values[2])
 
-    Vector list = Vector(2)
+    vector list = vector(2)
     list.push(10)
     list.push(20)
     list.push(30)

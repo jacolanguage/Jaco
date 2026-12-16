@@ -84,7 +84,7 @@ namespace io {
 
     fn format_call(any[] values) -> string {
         if (values.Length == 0) { return "" }
-        Vector rest = Vector(values.Length)
+        vector rest = vector(values.Length)
         for (i64 index = 1; index < values.Length; index++) {
             rest.push(values[index])
         }

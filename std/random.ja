@@ -1,7 +1,7 @@
 namespace std {
 // A small deterministic PRNG (xorshift64), like <random> but reproducible:
 // the same seed always gives the same sequence.
-class Random {
+class random {
 private:
     i64 state;
 

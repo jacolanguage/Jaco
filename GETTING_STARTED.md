@@ -214,7 +214,7 @@ fn main() -> i32 {
 }
 ```
 
-JSON parses into ordinary dynamic values - `Map` for objects, arrays for
+JSON parses into ordinary dynamic values - `map` for objects, arrays for
 arrays, plus strings, integers, floats, booleans and `null`:
 
 ```ja
@@ -222,7 +222,7 @@ import std/json
 import std/map
 
 fn main() -> i32 {
-    Map user = std::json::parse("{\"name\": \"jaco\", \"tags\": [\"fast\", \"small\"]}")
+    map user = std::json::parse("{\"name\": \"jaco\", \"tags\": [\"fast\", \"small\"]}")
     __writeln(user.get("name"))
     __writeln(std::json::pretty(user))
     return 0

@@ -1,6 +1,6 @@
 namespace std {
 // LIFO stack, like C++ std::stack. Popped slots are reused by the next push.
-class Stack<T> {
+class stack<T> {
 private:
     T[] items;
     i64 size;

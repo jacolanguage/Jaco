@@ -2,7 +2,7 @@ import std/set
 import std/testing
 
 fn main() -> i32 {
-    Set seen = Set()
+    set seen = set()
     seen.add("a")
     seen.add("b")
     seen.add("a")

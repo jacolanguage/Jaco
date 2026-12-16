@@ -211,22 +211,22 @@ core (`__write`, `__input`, `__read_file`, `__os`, `__pow`, ... installed by the
 | `std/math` | `math::sqrt`, `abs`, `pow`, `floor`, `ceil`, `round`, `min`, `max`, `clamp`, `sign`, `sin`, `cos`, `tan`, `log`, `exp`, `random`, `pi` |
 | `std/string` | `string::upper`, `lower`, `trim`, `split`, `join`, `replace`, `contains`, `find`, `starts_with`, `ends_with`, `repeat`, `chars`, `parse_int`, `parse_float`, `format`, `type_name`, `to_text` |
 | `std/array` | `array::range`, `sum`, `map`, `filter`, `each`, `reverse`, `contains` |
-| `std/map` | `Map` class: `set`, `get`, `has`, `remove`, `clear`, `length`, `is_empty`, `all_keys`, `all_values` |
-| `std/set` | `Set` class: `add`, `remove`, `has`, `clear`, `length`, `is_empty`, `all_items` |
+| `std/map` | `map` class: `set`, `get`, `has`, `remove`, `clear`, `length`, `is_empty`, `all_keys`, `all_values` |
+| `std/set` | `set` class: `add`, `remove`, `has`, `clear`, `length`, `is_empty`, `all_items` |
 | `std/testing` | `testing::assert`, `assert_equal`, `assert_not_equal` (a failure throws with a message) |
-| `std/json` | `json::parse`, `json::stringify`, `json::pretty` (objects are `Map`, arrays `any[]`) |
+| `std/json` | `json::parse`, `json::stringify`, `json::pretty` (objects are `map`, arrays `any[]`) |
 | `std/time` | `time::millis`, `time::seconds`, `time::sleep`, `time::elapsed` |
-| `std/vector` | `Vector` class: growable `push`, `get`, `set`, `pop`, `length`, `capacity`, `clear`, `to_array` |
+| `std/vector` | `vector` class: growable `push`, `get`, `set`, `pop`, `length`, `capacity`, `clear`, `to_array` |
 | `std/functional` | `functional::map`, `filter`, `reduce`, `each`, `any_match`, `all_match`, `none_match`, `find`, `count`, `zip`, `enumerate`, `take`, `drop`, `flatten`, `compose`, `identity` |
 | `std/algorithm` | `algorithm::sort`, `sort_by`, `is_sorted`, `reverse`, `min`, `max`, `min_element`, `max_element`, `binary_search`, `count_if`, `find_if`, `any_of`, `all_of`, `none_of` |
-| `std/pair` | `Pair<T, U>` class with `first`, `second`, `swap` |
-| `std/optional` | `Optional<T>` class: `has_value`, `value`, `value_or`, `reset` |
-| `std/result` | `Result<T>` class: `is_ok`, `is_error`, `error`, `value`, `value_or` |
-| `std/queue` | `Queue<T>` class: FIFO `push`, `pop`, `peek`, `length`, `is_empty`, `clear`, `to_array` |
-| `std/stack` | `Stack<T>` class: LIFO `push`, `pop`, `peek`, `length`, `is_empty`, `clear` |
+| `std/pair` | `pair<T, U>` class with `first`, `second`, `swap` |
+| `std/optional` | `optional<T>` class: `has_value`, `value`, `value_or`, `reset` |
+| `std/result` | `result<T>` class: `is_ok`, `is_error`, `error`, `value`, `value_or` |
+| `std/queue` | `queue<T>` class: FIFO `push`, `pop`, `peek`, `length`, `is_empty`, `clear`, `to_array` |
+| `std/stack` | `stack<T>` class: LIFO `push`, `pop`, `peek`, `length`, `is_empty`, `clear` |
 | `std/char` | `character::is_digit`, `is_alpha`, `is_alnum`, `is_space`, `is_upper`, `is_lower`, `to_upper`, `to_lower`, `code`, `from_code` |
 | `std/hash` | `hash::string_hash`, `combine`, `index` |
-| `std/random` | `Random` class: `next`, `below`, `between`, `fraction`, `chance`, `choice` |
+| `std/random` | `random` class: `next`, `below`, `between`, `fraction`, `chance`, `choice` |
 | `std/fs` | `fs::read_file`, `fs::write_file`, `fs::exists` |
 | `std/os` | `os::name`, `os::is_windows`, `os::is_linux`, `os::is_macos` |
 

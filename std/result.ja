@@ -1,7 +1,7 @@
 namespace std {
 // A value or an error message, like C++ std::expected. An empty message
 // means success.
-class Result<T> {
+class result<T> {
 private:
     T item;
     string problem;

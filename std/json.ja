@@ -65,7 +65,7 @@ fn parse_number(string raw) -> f64 {
     return value
 }
 
-class Parser {
+class parser {
 private:
     string text;
     i64 position;
@@ -201,9 +201,9 @@ private:
         return items
     }
 
-    fn object_value() -> Map {
+    fn object_value() -> map {
         this->expect("{")
-        Map fields = Map()
+        map fields = map()
         this->skip_space()
         if (this->peek() == "}") {
             this->advance()
@@ -249,11 +249,11 @@ public:
     }
 }
 
-// Parses one JSON document. Objects become std.Map, arrays any[],
+// Parses one JSON document. Objects become std.map, arrays any[],
 // numbers i64 (or f64 when they have a fraction/exponent), plus string,
 // bool and null. Throws a runtime error on malformed input.
 fn parse(string text) -> any {
-    Parser parser = Parser(text)
+    parser parser = parser(text)
     any result = parser.value()
     parser.finish()
     return result
@@ -301,7 +301,7 @@ fn stringify_value(any value, bool pretty, i64 depth) -> string {
         return result + "]"
     }
     if (kind == "object") {
-        Map fields = dynamic_cast<Map>(value)
+        map fields = dynamic_cast<map>(value)
         if (fields == null) { return "{}" }
         any[] keys = fields.all_keys()
         if (keys.Length == 0) { return "{}" }

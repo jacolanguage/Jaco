@@ -1,6 +1,6 @@
 namespace std {
 // FIFO queue, like C++ std::queue. The head index avoids shifting.
-class Queue<T> {
+class queue<T> {
 private:
     T[] items;
     i64 head;

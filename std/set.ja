@@ -1,13 +1,13 @@
 import std/map
 
 namespace std {
-// A set of values backed by Map; membership has the same linear lookup cost.
-class Set {
+// A set of values backed by map; membership has the same linear lookup cost.
+class set {
 private:
-    Map entries;
+    map entries;
 
 public:
-    constructor() { this->entries = Map() }
+    constructor() { this->entries = map() }
 
     fn add(any value) -> void { this->entries.set(value, true) }
     fn remove(any value) -> bool { return this->entries.remove(value) }

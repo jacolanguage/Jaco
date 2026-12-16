@@ -850,3 +850,17 @@ and an enum table (member values when constant) for the native backend.
   re-checks them out). Still open from the build wishlist: `jaco publish`
   (needs a registry upload endpoint or a packaging format), defines passed
   on the command line, and a build script with real logic.
+
+- Stdlib classes are snake_case now (user decision), matching the
+  functions around them: map, set, vector, optional, pair, result, queue,
+  stack, random and json's parser. The raylib bindings keep the C names
+  (Vector2, Color, ...) because they mirror the library headers.
+- `let`/`var` declarations: the initializer is compiled before the new name
+  enters scope, so `queue q = queue()` calls the class constructor instead
+  of the half-declared local (which used to shadow it and give null). This is
+  what makes the snake_case names usable as both type and constructor.
+- Zed extension fix: the grammar was pinned to an old commit whose compiled
+  parser lacked the `volatile` token the highlights query references, so Zed
+  refused to load the language ("Invalid node type volatile" in its log).
+  The rev now points at the current commit and the stale grammar cache
+  (editor/zed-jaco/grammars) was cleared so Zed recompiles it.

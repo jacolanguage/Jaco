@@ -1,6 +1,6 @@
 namespace std {
 // A two-element tuple, like C++ std::pair.
-class Pair<T, U> {
+class pair<T, U> {
     T first;
     U second;
 
@@ -9,6 +9,6 @@ class Pair<T, U> {
         this->second = b
     }
 
-    fn swap() -> Pair<U, T> { return Pair(this->second, this->first) }
+    fn swap() -> pair<U, T> { return pair(this->second, this->first) }
 }
 }

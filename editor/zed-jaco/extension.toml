@@ -2,15 +2,15 @@ id = "jaco"
 name = "Jaco"
 version = "0.1.0"
 schema_version = 1
-authors = ["Jaco contributors"]
-description = "Jaco language support: syntax highlighting and the jaco language server."
+authors = ["Jaco Extension Contributors"]
+description = "Jaco support."
 
 [grammars.jaco]
 # Local development: Zed accepts a file:// URL for the grammar repository.
 # This points at the Jaco checkout itself and uses `path` to reach the grammar.
 # When the grammar is published, replace this with its git URL and drop `path`.
 repository = "file:///C:/Users/side_/Documents/GitHub/Jaco"
-rev = "bbc8bf03c8e9af55e87ecb5a61f9434baab66fc8"
+rev = "eb31781241642fbef44d77c764c1d1b0110a87d9"
 path = "editor/tree-sitter-jaco"
 
 [language_servers.jaco]

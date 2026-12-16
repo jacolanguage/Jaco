@@ -5,7 +5,7 @@ import std/optional
 import std/result
 
 fn main() -> i32 {
-    Queue queue = Queue()
+    queue queue = queue()
     queue.push(1)
     queue.push(2)
     queue.push(3)
@@ -15,30 +15,30 @@ fn main() -> i32 {
     __writeln(queue.length())
     __writeln(queue.is_empty())
 
-    Stack stack = Stack()
+    stack stack = stack()
     stack.push("a")
     stack.push("b")
     __writeln(stack.pop())
     __writeln(stack.peek())
     __writeln(stack.length())
 
-    Pair pair = Pair(1, "one")
+    pair pair = pair(1, "one")
     __writeln(pair.first)
     __writeln(pair.second)
-    Pair swapped = pair.swap()
+    pair swapped = pair.swap()
     __writeln(swapped.first)
 
-    Optional maybe = Optional(42)
+    optional maybe = optional(42)
     __writeln(maybe.has_value())
     __writeln(maybe.value_or(0))
-    Optional empty = Optional(null)
+    optional empty = optional(null)
     __writeln(empty.has_value())
     __writeln(empty.value_or(7))
 
-    Result good = Result(10)
+    result good = result(10)
     __writeln(good.is_ok())
     __writeln(good.value_or(0))
-    Result bad = Result(0, "boom")
+    result bad = result(0, "boom")
     __writeln(bad.is_error())
     __writeln(bad.error())
     __writeln(bad.value_or(-1))
