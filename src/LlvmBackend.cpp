@@ -318,9 +318,11 @@ std::string Emitter::field_declared_type(const std::string& class_name,
 
 Meta Emitter::meta_for_declared_type(const std::string& type) const {
     Meta result;
-    // a reference slot holds the address of the caller's slot
+    // a reference slot holds the address of the caller's slot (`i64&`); a `&`
+    // inside a function type or generic arguments is not a reference shape
     size_t ampersand = type.find('&');
-    if (ampersand != std::string::npos) {
+    if (ampersand != std::string::npos && type.find('<') == std::string::npos &&
+        type.compare(0, 3, "fn(") != 0) {
         Meta pointee = meta_for_declared_type(
             type.substr(0, ampersand) + type.substr(ampersand + 1));
         result.kind = Kind::Int;

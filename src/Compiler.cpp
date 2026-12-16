@@ -1582,12 +1582,22 @@ void Compiler::compile_expression(const NodePtr& expression) {
             }
             compile_expression(expression->children[0]);
             std::vector<TypeRef>* parameter_types = call_param_types(expression->children[0]);
+            if (!parameter_types && callee_type && callee_type->is_function) {
+                // a call through a function-typed value knows its parameters
+                parameter_types = &callee_type->parameters;
+            }
             for (size_t index = 1; index < expression->children.size(); index++) {
                 size_t parameter = index - 1;
                 if (parameter_types && parameter < parameter_types->size() &&
                     (*parameter_types)[parameter].is_reference) {
                     compile_reference(expression->children[index]);
                 } else {
+                    if (parameter_types && parameter < parameter_types->size() &&
+                        (*parameter_types)[parameter].is_function) {
+                        check_function_argument((*parameter_types)[parameter],
+                                                expression->children[index],
+                                                expression->line);
+                    }
                     compile_expression(expression->children[index]);
                 }
             }
@@ -1994,6 +2004,49 @@ void Compiler::compile_reference(const NodePtr& target) {
     }
     throw CompileError("line " + std::to_string(target->line) +
                        ": a reference argument must be a variable");
+}
+
+// A function value passed where a function type is expected: the parameter
+// shapes must agree on which arguments are references (the call ABI differs -
+// a reference is the address of a slot, a value is the value).
+void Compiler::check_function_argument(const TypeRef& expected, const NodePtr& argument,
+                                       int line) {
+    std::vector<TypeRef> given;
+    bool known = false;
+    if (argument->kind == NodeKind::Lambda) {
+        for (const Param& parameter : argument->params) {
+            given.push_back(parameter.type);
+        }
+        known = true;
+    } else if (argument->kind == NodeKind::Ident) {
+        ResolvedName resolved = resolve_name(argument->name);
+        if (resolved.kind_value == ResolvedKind::Global) {
+            auto found = function_param_types.find(resolved.global_name);
+            if (found != function_param_types.end()) {
+                given = found->second;
+                known = true;
+            }
+        } else if (resolved.kind_value == ResolvedKind::Local) {
+            TypeRef* declared = variable_type(resolved);
+            if (declared && declared->is_function) {
+                given = declared->parameters;
+                known = true;
+            }
+        }
+    }
+    if (!known) {
+        return;
+    }
+    for (size_t index = 0; index < expected.parameters.size() && index < given.size();
+         index++) {
+        if (expected.parameters[index].is_reference != given[index].is_reference) {
+            throw CompileError(
+                "line " + std::to_string(line) + ": parameter " +
+                std::to_string(index + 1) + " of the function type '" +
+                expected.to_string() + "' does not match '" + given[index].to_string() +
+                "' (reference and value parameters are not interchangeable)");
+        }
+    }
 }
 
 void Compiler::compile_assign(const NodePtr& Node) {

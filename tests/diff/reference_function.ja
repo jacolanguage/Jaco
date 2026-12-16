@@ -1,0 +1,15 @@
+fn stuff(fn(i64&) -> i64 op, i64& orig) -> i64 {
+    orig = op(orig);
+    return orig;
+}
+
+fn square(i64& v) -> i64 {
+    return v * v;
+}
+
+fn main() -> i32 {
+    i64 x = 10;
+    stuff(square, x);
+    __writeln(x)
+    return 0
+}

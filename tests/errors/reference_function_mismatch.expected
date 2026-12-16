@@ -1,0 +1,5 @@
+error: parameter 1 of the function type 'fn(i64) -> i64' does not match 'i64&' (reference and value parameters are not interchangeable)
+  --> tests/errors/reference_function_mismatch.ja:11
+   |
+11 |     return apply(square, x)
+   |     ^

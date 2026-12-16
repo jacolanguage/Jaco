@@ -128,6 +128,7 @@ private:
     void compile_assign(const NodePtr& Node);
     void compile_reference(const NodePtr& target);
     std::vector<TypeRef>* call_param_types(const NodePtr& callee);
+    void check_function_argument(const TypeRef& expected, const NodePtr& argument, int line);
     void check_mutation(const NodePtr& target, int line);
     void compile_inc_dec(const NodePtr& Node);
     void compile_member(const NodePtr& Node);
