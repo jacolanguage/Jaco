@@ -795,3 +795,24 @@ and an enum table (member values when constant) for the native backend.
   instead of being misreported as an "indirect call". Array elements still
   carry no element kind (the documented limitation), so an `any[]` element is
   assumed int.
+
+- Dynamic values in the native backend: a value that flows through `any` is
+  a tagged box - a heap pair [tag, payload], with 0 for null. The tag names
+  the kind; object tags are 100 + class id (every instance stores its runtime
+  class id in a hidden slot after its fields, so inherited overrides dispatch
+  right) and a bound method is 10000 + proto index. Arguments to `any`
+  parameters and `any...` packs are boxed at the call site with their static
+  kind; `__type`, method lookup (`value.to_string`), calling the result and
+  `(string)value` dispatch on the tag at run time. `any` returns are boxed at
+  `Return`, printing a box dispatches to text, and arithmetic on a box reads
+  its integer payload. An `any[]` is only trusted for the variadic pack
+  (`<any>` marker); other arrays passed to `any[]` are a documented limit.
+  Formatted text is heap-allocated (a stack buffer would dangle once the
+  callee returned - that was a real bug found by the Vec3 example).
+- Executable builds are native again (user decision): when the LLVM backend
+  rejects a program, `jaco build`/`jaco run -o` now reports the backend's
+  error and fails, instead of writing a VM-embedded exe. This reverses the
+  earlier "builds never fail" decision - the native backend is expected to
+  cover the language, and a silent VM fallback hid the gaps. The embed writer
+  stays available internally for anyone who wants it on purpose, and old
+  embedded exes still run.

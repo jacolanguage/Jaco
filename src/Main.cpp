@@ -79,7 +79,8 @@ std::string read_embedded_payload(const std::string& path) {
     return payload;
 }
 
-int write_embedded_executable(const Chunk& program, const std::string& output_path) {
+// kept for anyone who wants to embed the VM on purpose; builds no longer do it
+[[maybe_unused]] int write_embedded_executable(const Chunk& program, const std::string& output_path) {
     std::string self = self_executable_path();
     if (self.empty() || !std::filesystem::exists(self)) {
         std::cerr << "jaco: cannot find my own executable to embed the VM\n";
@@ -365,19 +366,6 @@ int command_run(const std::vector<std::string>& args) {
         // the native backend optimizes at O2 unless -O asks for something else
         int native_optimization = optimization_given ? optimization : 2;
         if (!emit_llvm_object(compiled, object_path, error, &link_info, native_optimization)) {
-            if (!output.empty() && output.size() >= 4 && output.substr(output.size() - 4) == ".exe") {
-                std::cerr << "jaco: " << error << "\n";
-                std::cerr << "jaco: the native backend covers a subset; embedding the VM instead\n";
-                int code = write_embedded_executable(compiled, output);
-                if (code == 0 && run_after) {
-                    std::string run_command = "\"" + output + "\"";
-                    for (const std::string& program_arg : program_args) {
-                        run_command += " \"" + program_arg + "\"";
-                    }
-                    return std::system(run_command.c_str());
-                }
-                return code;
-            }
             std::cerr << "jaco: " << error << "\n";
             return 1;
         }
@@ -516,21 +504,7 @@ int command_build(const std::vector<std::string>& args) {
         NativeLinkInfo link_info;
         if (!emit_llvm_object(compiled, output, error, &link_info)) {
             std::cerr << "jaco: " << error << "\n";
-            std::cerr << "jaco: the native backend covers a subset; embedding the VM instead\n";
-#ifdef _WIN32
-            std::string embedded = base + ".exe";
-#else
-            std::string embedded = base;
-#endif
-            int code = write_embedded_executable(compiled, embedded);
-            if (code == 0 && run_after) {
-                std::string run_command = "\"" + embedded + "\"";
-                for (const std::string& program_arg : program_args) {
-                    run_command += " \"" + program_arg + "\"";
-                }
-                return std::system(run_command.c_str());
-            }
-            return code;
+            return 1;
         }
         std::cout << "object: " << output << "\n";
 #ifdef _WIN32

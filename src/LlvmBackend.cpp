@@ -47,7 +47,7 @@ using namespace llvm;
 // method (the slot keeps the receiver); Meta::class_name carries the class
 // (or "Point[]" for an array with known element class) and Meta::method_name
 // the method of a Method value.
-enum class Kind { Int, Float, String, StringArray, Bool, Null, Class, Object, Method, Array };
+enum class Kind { Int, Float, String, StringArray, Bool, Null, Class, Object, Method, Array, Box };
 
 struct Meta {
     Kind kind = Kind::Int;
@@ -177,6 +177,10 @@ private:
     std::map<std::string, int> method_protos;
     std::map<int, std::string> method_owners;
     std::map<std::string, GlobalVariable*> field_default_slots;
+    // runtime class ids: a boxed object's tag names its class, and every
+    // instance stores its own id so inherited overrides dispatch right
+    std::map<std::string, int> class_ids;
+    std::vector<std::string> class_names;
 
     // class metadata from the chunk: static layouts for the native object model
     const ClassInfo* find_class(const std::string& name) const;
@@ -188,6 +192,7 @@ private:
     bool class_matches(const std::string& actual, const std::string& target) const;
     std::string find_method_owner(const std::string& class_name, const std::string& method) const;
     GlobalVariable* default_slot(const std::string& key);
+    int class_id_of(const std::string& name) const;
 
     void collect_library(const std::string& library, const std::string& import_library);
     GlobalVariable* global_slot(const std::string& name);
@@ -271,9 +276,20 @@ std::string Emitter::field_declared_type(const std::string& class_name,
 Meta Emitter::meta_for_declared_type(const std::string& type) const {
     Meta result;
     result.kind = kind_of_declared_type(type);
-    // `any` and a bare generic parameter have no static kind
     std::string base = base_type_name(type);
-    if (base == "any" || (base.size() == 1 && std::isupper(static_cast<unsigned char>(base[0])))) {
+    // `any` is a tagged box; `any[]` is the variadic pack of boxes
+    if (base == "any") {
+        result.dynamic = true;
+        if (type.find('[') != std::string::npos) {
+            result.kind = Kind::Array;
+            result.class_name = "<any>";
+        } else {
+            result.kind = Kind::Box;
+        }
+        return result;
+    }
+    // a bare generic parameter has no static kind
+    if (base.size() == 1 && std::isupper(static_cast<unsigned char>(base[0]))) {
         result.dynamic = true;
     }
     const ClassInfo* klass = find_class(base);
@@ -446,6 +462,15 @@ std::string Emitter::find_method_owner(const std::string& class_name,
     return "";
 }
 
+int Emitter::class_id_of(const std::string& name) const {
+    const ClassInfo* klass = find_class(name);
+    if (!klass) {
+        return -1;
+    }
+    auto found = class_ids.find(klass->name);
+    return found == class_ids.end() ? -1 : found->second;
+}
+
 void Emitter::collect_library(const std::string& library, const std::string& import_library) {
     std::string resolved_runtime = resolve_existing(library);
     runtime_libraries.push_back(resolved_runtime.empty() ? library : resolved_runtime);
@@ -483,6 +508,10 @@ bool Emitter::emit(const Chunk& program, const std::string& path, std::string& e
     const std::string triple_text = sys::getDefaultTargetTriple();
     const Triple triple(triple_text);
     microsoft_abi = triple.isOSWindows() && triple.getArch() == Triple::x86_64;
+    for (const ClassInfo& klass : program.classes) {
+        class_ids[klass.name] = static_cast<int>(class_names.size());
+        class_names.push_back(klass.name);
+    }
     const FunctionProto& entry = *program.functions[static_cast<size_t>(program.entry)];
     for (size_t index = 0; index + 1 < entry.code.size(); index++) {
         if (entry.code[index].op == OpCode::Closure && entry.code[index + 1].op == OpCode::DefineGlobal) {
@@ -805,8 +834,16 @@ bool Emitter::compile_function(int proto_index, std::string& error) {
     // the variadic parameter collects the rest of the arguments as an array
     if (proto.variadic_index >= 0 &&
         this_offset + static_cast<size_t>(proto.variadic_index) < slot_meta.size()) {
-        slot_meta[this_offset + static_cast<size_t>(proto.variadic_index)] = Meta{};
-        slot_meta[this_offset + static_cast<size_t>(proto.variadic_index)].kind = Kind::Array;
+        size_t slot = this_offset + static_cast<size_t>(proto.variadic_index);
+        slot_meta[slot] = Meta{};
+        slot_meta[slot].kind = Kind::Array;
+        // an `any...` pack holds one box per argument
+        if (static_cast<size_t>(proto.variadic_index) < proto.param_types.size() &&
+            base_type_name(proto.param_types[static_cast<size_t>(proto.variadic_index)]) ==
+                "any") {
+            slot_meta[slot].class_name = "<any>";
+            slot_meta[slot].dynamic = true;
+        }
     }
     std::map<size_t, std::string> function_names;
 
@@ -991,10 +1028,11 @@ bool Emitter::compile_function(int proto_index, std::string& error) {
         }
         return nullptr;
     };
-    // a fresh instance: layout-sized block with the field defaults applied
+    // a fresh instance: layout-sized block with the field defaults applied;
+    // one hidden slot after the fields stores the runtime class id
     auto allocate_instance = [&](const std::string& class_name) -> Value* {
         std::vector<std::string> layout = class_layout(class_name);
-        size_t slots = layout.empty() ? 1 : layout.size();
+        size_t slots = layout.size() + 1;
         Value* memory = builder.CreateCall(
             malloc_function,
             {ConstantInt::get(i64_type, static_cast<long long>(slots * 8))});
@@ -1006,12 +1044,76 @@ bool Emitter::compile_function(int proto_index, std::string& error) {
                 builder.CreateGEP(i64_type, memory,
                                   ConstantInt::get(i64_type, static_cast<long long>(index))));
         }
+        builder.CreateStore(
+            ConstantInt::get(i64_type, class_id_of(class_name)),
+            builder.CreateGEP(i64_type, memory,
+                              ConstantInt::get(i64_type, static_cast<long long>(layout.size()))));
         return builder.CreatePtrToInt(memory, i64_type);
     };
     // the arguments (not the receiver) of a method or constructor call, with
     // the VM's parameter binding conversions, plus the trailing argc
+    // Dynamic values: a box is a heap pair [tag, payload]; a null pointer is
+    // null. The tag names the kind, object tags are 100 + class id and a
+    // bound method is 10000 + proto index.
+    auto make_box = [&](Value* tag, Value* payload) -> Value* {
+        Value* memory = builder.CreateCall(malloc_function, {ConstantInt::get(i64_type, 16)});
+        builder.CreateStore(tag, memory);
+        builder.CreateStore(payload,
+                            builder.CreateGEP(i64_type, memory, ConstantInt::get(i64_type, 1)));
+        return builder.CreatePtrToInt(memory, i64_type);
+    };
+    auto box_value = [&](Value* raw, const Meta& value) -> Value* {
+        if (value.kind == Kind::Box) {
+            return raw;   // already tagged
+        }
+        if (value.kind == Kind::Null) {
+            return ConstantInt::get(i64_type, 0);
+        }
+        switch (value.kind) {
+            case Kind::Object: {
+                // the instance knows its runtime class, so inherited
+                // overrides dispatch right; a null object is a null box
+                BasicBlock* before = builder.GetInsertBlock();
+                BasicBlock* nonnull = BasicBlock::Create(context, "box", function);
+                BasicBlock* done = BasicBlock::Create(context, "box_done", function);
+                builder.CreateCondBr(
+                    builder.CreateICmpNE(raw, ConstantInt::get(i64_type, 0)), nonnull, done);
+                builder.SetInsertPoint(nonnull);
+                Value* stored = builder.CreateLoad(
+                    i64_type,
+                    builder.CreateGEP(
+                        i64_type, builder.CreateIntToPtr(raw, PointerType::get(context, 0)),
+                        ConstantInt::get(
+                            i64_type,
+                            static_cast<long long>(class_layout(value.class_name).size()))));
+                Value* boxed = make_box(
+                    builder.CreateAdd(stored, ConstantInt::get(i64_type, 100)), raw);
+                BasicBlock* nonnull_end = builder.GetInsertBlock();
+                builder.CreateBr(done);
+                builder.SetInsertPoint(done);
+                PHINode* result = builder.CreatePHI(i64_type, 2, "boxed");
+                result->addIncoming(ConstantInt::get(i64_type, 0), before);
+                result->addIncoming(boxed, nonnull_end);
+                return result;
+            }
+            case Kind::Bool:
+                return make_box(ConstantInt::get(i64_type, 1), raw);
+            case Kind::Int:
+                return make_box(ConstantInt::get(i64_type, 2), raw);
+            case Kind::Float:
+                return make_box(ConstantInt::get(i64_type, 3), raw);
+            case Kind::String:
+                return make_box(ConstantInt::get(i64_type, 4), raw);
+            case Kind::Method:
+                return make_box(ConstantInt::get(i64_type, 7), raw);
+            default:
+                // arrays, classes and string arrays have no dynamic operations
+                return nullptr;
+        }
+    };
+
     // a VM-style [count][capacity][elements] array from stack slots
-    auto pack_array = [&](int base_slot, int count) -> Value* {
+    auto pack_array = [&](int base_slot, int count, bool box_elements) -> Value* {
         Value* memory = builder.CreateCall(
             malloc_function,
             {ConstantInt::get(i64_type, static_cast<long long>((count + 2) * 8))});
@@ -1020,22 +1122,37 @@ bool Emitter::compile_function(int proto_index, std::string& error) {
         builder.CreateStore(ConstantInt::get(i64_type, count),
                             builder.CreateGEP(i64_type, memory, ConstantInt::get(i64_type, 1)));
         for (int index = 0; index < count; index++) {
+            Value* element = load(base_slot + index);
+            if (box_elements) {
+                element = box_value(element, meta[static_cast<size_t>(base_slot + index)]);
+                if (!element) {
+                    return nullptr;
+                }
+            }
             builder.CreateStore(
-                load(base_slot + index),
+                element,
                 builder.CreateGEP(i64_type, memory, ConstantInt::get(i64_type, index + 2)));
         }
         return builder.CreatePtrToInt(memory, i64_type);
     };
     auto marshal_args = [&](const FunctionProto& callee_proto, int callee_index,
-                            int arg_count) {
+                            int arg_count) -> std::vector<Value*> {
         std::vector<Value*> call_args;
         for (size_t index = 0; index < callee_proto.params.size(); index++) {
             if (callee_proto.variadic_index >= 0 &&
                 static_cast<int>(index) == callee_proto.variadic_index) {
-                // the variadic slot collects the remaining arguments
+                // the variadic slot collects the remaining arguments; an
+                // `any...` pack boxes each element with its static kind
                 int extra = arg_count - static_cast<int>(index);
-                call_args.push_back(pack_array(
-                    callee_index + 1 + static_cast<int>(index), extra > 0 ? extra : 0));
+                bool box_elements = index < callee_proto.param_types.size() &&
+                    base_type_name(callee_proto.param_types[index]) == "any";
+                Value* packed = pack_array(
+                    callee_index + 1 + static_cast<int>(index), extra > 0 ? extra : 0,
+                    box_elements);
+                if (!packed) {
+                    return {};
+                }
+                call_args.push_back(packed);
                 continue;
             }
             if (static_cast<int>(index) >= arg_count) {
@@ -1044,14 +1161,27 @@ bool Emitter::compile_function(int proto_index, std::string& error) {
             }
             int slot = callee_index + 1 + static_cast<int>(index);
             Value* raw = load(slot);
+            bool dynamic_destination = index < callee_proto.param_types.size() &&
+                base_type_name(callee_proto.param_types[index]) == "any" &&
+                !is_aggregate_type(callee_proto.param_types[index]);
             Kind wanted = index < callee_proto.param_types.size()
                 ? kind_of_declared_type(callee_proto.param_types[index])
                 : Kind::Int;
             Kind argument = meta[static_cast<size_t>(slot)].kind;
-            if (wanted == Kind::Float && argument != Kind::Float) {
-                raw = builder.CreateBitCast(builder.CreateSIToFP(raw, double_type), i64_type);
-            } else if (wanted != Kind::Float && argument == Kind::Float) {
-                raw = builder.CreateFPToSI(builder.CreateBitCast(raw, double_type), i64_type);
+            if (!dynamic_destination) {
+                if (wanted == Kind::Float && argument != Kind::Float) {
+                    raw = builder.CreateBitCast(builder.CreateSIToFP(raw, double_type), i64_type);
+                } else if (wanted != Kind::Float && argument == Kind::Float) {
+                    raw = builder.CreateFPToSI(builder.CreateBitCast(raw, double_type), i64_type);
+                }
+            }
+            // an `any` destination gets a tagged box
+            if (dynamic_destination) {
+                Value* boxed = box_value(raw, meta[static_cast<size_t>(slot)]);
+                if (!boxed) {
+                    return {};
+                }
+                raw = boxed;
             }
             call_args.push_back(raw);
         }
@@ -1079,13 +1209,97 @@ bool Emitter::compile_function(int proto_index, std::string& error) {
         }
         return result;
     };
+    // the integer a tagged box holds (0 for the other kinds), for arithmetic
+    auto dynamic_int = [&](Value* raw) -> Value* {
+        Type* pointer_type = PointerType::get(context, 0);
+        BasicBlock* before = builder.GetInsertBlock();
+        BasicBlock* loaded = BasicBlock::Create(context, "int_load", function);
+        BasicBlock* done = BasicBlock::Create(context, "int_done", function);
+        builder.CreateCondBr(
+            builder.CreateICmpNE(raw, ConstantInt::get(i64_type, 0)), loaded, done);
+        builder.SetInsertPoint(loaded);
+        Value* pointer = builder.CreateIntToPtr(raw, pointer_type);
+        Value* tag = builder.CreateLoad(i64_type, pointer);
+        Value* payload = builder.CreateLoad(
+            i64_type,
+            builder.CreateGEP(i64_type, pointer, ConstantInt::get(i64_type, 1)));
+        Value* as_bool = builder.CreateZExt(
+            builder.CreateICmpNE(payload, ConstantInt::get(i64_type, 0)), i64_type);
+        Value* result = builder.CreateSelect(
+            builder.CreateICmpEQ(tag, ConstantInt::get(i64_type, 2)), payload,
+            builder.CreateSelect(
+                builder.CreateICmpEQ(tag, ConstantInt::get(i64_type, 1)), as_bool,
+                ConstantInt::get(i64_type, 0)));
+        BasicBlock* loaded_end = builder.GetInsertBlock();
+        builder.CreateBr(done);
+        builder.SetInsertPoint(done);
+        PHINode* phi = builder.CreatePHI(i64_type, 2);
+        phi->addIncoming(ConstantInt::get(i64_type, 0), before);
+        phi->addIncoming(result, loaded_end);
+        return phi;
+    };
+
+    // a tagged box as a C string, by its runtime tag
+    auto dynamic_text = [&](Value* raw) -> Value* {
+        Type* pointer_type = PointerType::get(context, 0);
+        BasicBlock* before = builder.GetInsertBlock();
+        BasicBlock* loaded = BasicBlock::Create(context, "text_load", function);
+        BasicBlock* done = BasicBlock::Create(context, "text_done", function);
+        builder.CreateCondBr(
+            builder.CreateICmpNE(raw, ConstantInt::get(i64_type, 0)), loaded, done);
+        builder.SetInsertPoint(loaded);
+        Value* pointer = builder.CreateIntToPtr(raw, pointer_type);
+        Value* tag = builder.CreateLoad(i64_type, pointer);
+        Value* payload = builder.CreateLoad(
+            i64_type, builder.CreateGEP(i64_type, pointer, ConstantInt::get(i64_type, 1)));
+        Value* text = builder.CreateGlobalString("null");
+        auto choose = [&](Value* condition, Value* candidate) {
+            text = builder.CreateSelect(condition, candidate, text);
+        };
+        auto number_text = [&](const std::string& format, Value* argument) -> Value* {
+            // heap, so the text survives this frame like a VM string
+            Value* buffer = builder.CreateCall(
+                malloc_function, {ConstantInt::get(i64_type, 64)});
+            std::vector<Value*> call_args = {
+                buffer, ConstantInt::get(i64_type, 64),
+                builder.CreateGlobalString(format), argument};
+            builder.CreateCall(snprintf_function, call_args);
+            return buffer;
+        };
+        choose(builder.CreateICmpEQ(tag, ConstantInt::get(i64_type, 1)),
+               builder.CreateSelect(
+                   builder.CreateICmpNE(payload, ConstantInt::get(i64_type, 0)),
+                   builder.CreateGlobalString("true"),
+                   builder.CreateGlobalString("false")));
+        choose(builder.CreateICmpEQ(tag, ConstantInt::get(i64_type, 2)),
+               number_text("%lld", payload));
+        choose(builder.CreateICmpEQ(tag, ConstantInt::get(i64_type, 3)),
+               number_text("%.15g", builder.CreateBitCast(payload, double_type)));
+        choose(builder.CreateICmpEQ(tag, ConstantInt::get(i64_type, 4)),
+               builder.CreateIntToPtr(payload, pointer_type));
+        for (size_t id = 0; id < class_names.size(); id++) {
+            choose(builder.CreateICmpEQ(
+                       tag, ConstantInt::get(i64_type, 100 + static_cast<long long>(id))),
+                   builder.CreateGlobalString("<Object " + class_names[id] + ">"));
+        }
+        BasicBlock* loaded_end = builder.GetInsertBlock();
+        builder.CreateBr(done);
+        builder.SetInsertPoint(done);
+        PHINode* text_phi = builder.CreatePHI(pointer_type, 2);
+        text_phi->addIncoming(builder.CreateGlobalString("null"), before);
+        text_phi->addIncoming(text, loaded_end);
+        return text_phi;
+    };
+
     // a value as the C string the VM's to_string would produce
     auto to_text = [&](Value* raw, Kind kind, const std::string& class_name,
                        bool unsigned_value) -> Value* {
         Type* i8_type = Type::getInt8Ty(context);
         auto format_into_scratch = [&](const std::string& format, Value* argument) -> Value* {
-            AllocaInst* buffer = entry_builder.CreateAlloca(
-                i8_type, ConstantInt::get(i64_type, 64), "text");
+            // a heap string: the result outlives this frame (the VM's strings
+            // are heap values too)
+            Value* buffer = builder.CreateCall(
+                malloc_function, {ConstantInt::get(i64_type, 64)});
             std::vector<Value*> call_args = {
                 buffer, ConstantInt::get(i64_type, 64), builder.CreateGlobalString(format)};
             if (argument) {
@@ -1097,6 +1311,8 @@ bool Emitter::compile_function(int proto_index, std::string& error) {
         switch (kind) {
             case Kind::String:
                 return raw;
+            case Kind::Box:
+                return builder.CreatePtrToInt(dynamic_text(raw), i64_type);
             case Kind::Float:
                 return format_into_scratch("%.15g", builder.CreateBitCast(raw, double_type));
             case Kind::Bool:
@@ -1332,6 +1548,7 @@ bool Emitter::compile_function(int proto_index, std::string& error) {
                 meta[static_cast<size_t>(eval_depth - 1)].unsigned_value = stored.unsigned_value;
                 meta[static_cast<size_t>(eval_depth - 1)].dynamic = stored.dynamic;
                 meta[static_cast<size_t>(eval_depth - 1)].class_name = stored.class_name;
+                meta[static_cast<size_t>(eval_depth - 1)].method_name = stored.method_name;
                 break;
             }
             case OpCode::SetLocal: {
@@ -1478,6 +1695,12 @@ bool Emitter::compile_function(int proto_index, std::string& error) {
                     push(builder.CreateBitCast(result, i64_type), Kind::Float);
                     break;
                 }
+                if (left == Kind::Box) {
+                    a = dynamic_int(a);
+                }
+                if (right == Kind::Box) {
+                    b = dynamic_int(b);
+                }
                 Value* result = inst.op == OpCode::Add ? builder.CreateAdd(a, b)
                                : inst.op == OpCode::Sub ? builder.CreateSub(a, b)
                                : inst.op == OpCode::Mul ? builder.CreateMul(a, b)
@@ -1566,7 +1789,12 @@ bool Emitter::compile_function(int proto_index, std::string& error) {
                 Value* a = load(eval_depth);
                 Value* b = load(eval_depth + 1);
                 Value* condition = nullptr;
-                if ((left == Kind::Null || right == Kind::Null) &&
+                if ((left == Kind::Box && right == Kind::Null) ||
+                    (left == Kind::Null && right == Kind::Box)) {
+                    // a null box is the integer 0
+                    condition = builder.CreateICmp(
+                        inst.op == OpCode::Eq ? CmpInst::ICMP_EQ : CmpInst::ICMP_NE, a, b);
+                } else if ((left == Kind::Null || right == Kind::Null) &&
                     (inst.op == OpCode::Eq || inst.op == OpCode::Ne)) {
                     // null only equals null, even though it is stored as 0
                     bool equal = left == Kind::Null && right == Kind::Null;
@@ -1665,9 +1893,12 @@ bool Emitter::compile_function(int proto_index, std::string& error) {
                             *program_chunk->functions[static_cast<size_t>(target)];
                         std::vector<Value*> call_args;
                         call_args.push_back(allocate_instance(class_name));
-                        for (Value* argument : marshal_args(callee_proto, callee_index, arg_count)) {
-                            call_args.push_back(argument);
+                        std::vector<Value*> marshalled =
+                            marshal_args(callee_proto, callee_index, arg_count);
+                        if (marshalled.empty()) {
+                            return fail("cannot pass this value to a dynamically typed parameter");
                         }
+                        call_args.insert(call_args.end(), marshalled.begin(), marshalled.end());
                         queue.push_back(target);
                         Function* callee = module->getFunction("fn_" + std::to_string(target));
                         if (!callee) {
@@ -1737,6 +1968,104 @@ bool Emitter::compile_function(int proto_index, std::string& error) {
                     eval_depth = callee_index + 1;
                     break;
                 }
+                if (meta[static_cast<size_t>(callee_index)].kind == Kind::Box) {
+                    std::string method = meta[static_cast<size_t>(callee_index)].method_name;
+                    if (method.empty()) {
+                        return fail("calling a dynamically typed value is only supported for "
+                                    "bound methods");
+                    }
+                    // every implementation the box could hold
+                    std::vector<int> candidates;
+                    for (const std::string& class_name : class_names) {
+                        std::string owner = find_method_owner(class_name, method);
+                        if (owner.empty()) {
+                            continue;
+                        }
+                        auto found_proto = method_protos.find(owner + "::" + method);
+                        if (found_proto != method_protos.end() &&
+                            std::find(candidates.begin(), candidates.end(), found_proto->second) ==
+                                candidates.end()) {
+                            candidates.push_back(found_proto->second);
+                        }
+                    }
+                    if (candidates.empty()) {
+                        // nothing implements it: the VM gives null
+                        builder.CreateStore(ConstantInt::get(i64_type, 0), temp(callee_index));
+                        meta[static_cast<size_t>(callee_index)] = Meta{};
+                        meta[static_cast<size_t>(callee_index)].kind = Kind::Null;
+                        eval_depth = callee_index + 1;
+                        break;
+                    }
+                    Type* pointer_type = PointerType::get(context, 0);
+                    Value* raw = load(callee_index);
+                    BasicBlock* after = BasicBlock::Create(context, "dynamic_done", function);
+                    BasicBlock* dispatch = BasicBlock::Create(context, "dynamic_call", function);
+                    std::vector<std::pair<BasicBlock*, Value*>> incoming;
+                    BasicBlock* null_end = builder.GetInsertBlock();
+                    builder.CreateCondBr(
+                        builder.CreateICmpNE(raw, ConstantInt::get(i64_type, 0)), dispatch, after);
+                    incoming.push_back({null_end, ConstantInt::get(i64_type, 0)});
+                    builder.SetInsertPoint(dispatch);
+                    Value* pointer = builder.CreateIntToPtr(raw, pointer_type);
+                    Value* tag = builder.CreateLoad(i64_type, pointer);
+                    Value* receiver = builder.CreateLoad(
+                        i64_type,
+                        builder.CreateGEP(i64_type, pointer, ConstantInt::get(i64_type, 1)));
+                    Meta call_meta;
+                    bool first_candidate = true;
+                    for (int candidate : candidates) {
+                        const FunctionProto& candidate_proto =
+                            *program_chunk->functions[static_cast<size_t>(candidate)];
+                        BasicBlock* call_block = BasicBlock::Create(
+                            context, "dynamic_impl_" + std::to_string(candidate), function);
+                        BasicBlock* next = BasicBlock::Create(context, "dynamic_next", function);
+                        builder.CreateCondBr(
+                            builder.CreateICmpEQ(
+                                tag, ConstantInt::get(i64_type, 10000 + candidate)),
+                            call_block, next);
+                        builder.SetInsertPoint(call_block);
+                        std::vector<Value*> call_args;
+                        call_args.push_back(receiver);
+                        std::vector<Value*> marshalled =
+                            marshal_args(candidate_proto, callee_index, arg_count);
+                        if (marshalled.empty()) {
+                            return fail("cannot pass this value to a dynamically typed parameter");
+                        }
+                        call_args.insert(call_args.end(), marshalled.begin(), marshalled.end());
+                        queue.push_back(candidate);
+                        Function* callee =
+                            module->getFunction("fn_" + std::to_string(candidate));
+                        if (!callee) {
+                            return fail("internal: dynamic method was not declared");
+                        }
+                        Value* called = builder.CreateCall(callee, call_args);
+                        BasicBlock* call_end = builder.GetInsertBlock();
+                        builder.CreateBr(after);
+                        incoming.push_back({call_end, called});
+                        Meta candidate_meta =
+                            result_meta_for(candidate_proto, callee_index, arg_count);
+                        if (first_candidate) {
+                            call_meta = candidate_meta;
+                            first_candidate = false;
+                        } else if (call_meta.kind != candidate_meta.kind) {
+                            call_meta = Meta{};
+                        }
+                        builder.SetInsertPoint(next);
+                    }
+                    BasicBlock* default_end = builder.GetInsertBlock();
+                    builder.CreateBr(after);
+                    incoming.push_back({default_end, ConstantInt::get(i64_type, 0)});
+                    builder.SetInsertPoint(after);
+                    PHINode* result_phi = builder.CreatePHI(
+                        i64_type, static_cast<unsigned>(incoming.size()));
+                    for (const auto& entry : incoming) {
+                        result_phi->addIncoming(entry.second, entry.first);
+                    }
+                    builder.CreateStore(result_phi, temp(callee_index));
+                    meta[static_cast<size_t>(callee_index)] = call_meta;
+                    eval_depth = callee_index + 1;
+                    break;
+                }
                 auto stored_name = function_names.find(static_cast<size_t>(callee_index));
                 if (stored_name == function_names.end()) {
                     return fail("indirect calls are not supported (argc=" +
@@ -1754,7 +2083,10 @@ bool Emitter::compile_function(int proto_index, std::string& error) {
                         std::string suffix = index + 1 < arg_count ? " " : (is_println ? "\n" : "");
                         std::vector<Value*> call_args;
                         std::string format;
-                        if (argument == Kind::Float) {
+                        if (argument == Kind::Box) {
+                            format = "%s" + suffix;
+                            call_args.push_back(dynamic_text(raw));
+                        } else if (argument == Kind::Float) {
                             format = "%.15g" + suffix;
                             call_args.push_back(builder.CreateBitCast(raw, double_type));
                         } else if (argument == Kind::String) {
@@ -1873,6 +2205,49 @@ bool Emitter::compile_function(int proto_index, std::string& error) {
                         return fail("__type needs one argument");
                     }
                     Kind argument = meta[static_cast<size_t>(callee_index + 1)].kind;
+                    if (argument == Kind::Box) {
+                        // a tagged box: switch on its tag
+                        Type* pointer_type = PointerType::get(context, 0);
+                        Value* raw = load(callee_index + 1);
+                        BasicBlock* before = builder.GetInsertBlock();
+                        BasicBlock* loaded = BasicBlock::Create(context, "type_load", function);
+                        BasicBlock* done = BasicBlock::Create(context, "type_done", function);
+                        builder.CreateCondBr(
+                            builder.CreateICmpNE(raw, ConstantInt::get(i64_type, 0)),
+                            loaded, done);
+                        builder.SetInsertPoint(loaded);
+                        Value* tag = builder.CreateLoad(
+                            i64_type, builder.CreateIntToPtr(raw, pointer_type));
+                        BasicBlock* loaded_end = builder.GetInsertBlock();
+                        builder.CreateBr(done);
+                        builder.SetInsertPoint(done);
+                        PHINode* tag_phi = builder.CreatePHI(i64_type, 2);
+                        tag_phi->addIncoming(ConstantInt::get(i64_type, 0), before);
+                        tag_phi->addIncoming(tag, loaded_end);
+                        Value* text = builder.CreateGlobalString("null");
+                        auto choose = [&](Value* condition, const std::string& name) {
+                            text = builder.CreateSelect(
+                                condition, builder.CreateGlobalString(name), text);
+                        };
+                        choose(builder.CreateICmpEQ(tag_phi, ConstantInt::get(i64_type, 1)), "bool");
+                        choose(builder.CreateICmpEQ(tag_phi, ConstantInt::get(i64_type, 2)), "int");
+                        choose(builder.CreateICmpEQ(tag_phi, ConstantInt::get(i64_type, 3)), "float");
+                        choose(builder.CreateICmpEQ(tag_phi, ConstantInt::get(i64_type, 4)), "string");
+                        choose(builder.CreateICmpEQ(tag_phi, ConstantInt::get(i64_type, 5)), "array");
+                        choose(builder.CreateICmpEQ(tag_phi, ConstantInt::get(i64_type, 6)), "class");
+                        choose(builder.CreateICmpEQ(tag_phi, ConstantInt::get(i64_type, 7)), "function");
+                        choose(builder.CreateAnd(
+                                   builder.CreateICmpSGE(tag_phi, ConstantInt::get(i64_type, 100)),
+                                   builder.CreateICmpSLT(tag_phi, ConstantInt::get(i64_type, 10000))),
+                               "object");
+                        choose(builder.CreateICmpSGE(tag_phi, ConstantInt::get(i64_type, 10000)),
+                               "function");
+                        builder.CreateStore(builder.CreatePtrToInt(text, i64_type),
+                                            temp(callee_index));
+                        meta[static_cast<size_t>(callee_index)].kind = Kind::String;
+                        eval_depth = callee_index + 1;
+                        break;
+                    }
                     std::string type_name;
                     switch (argument) {
                         case Kind::Null: type_name = "null"; break;
@@ -2254,10 +2629,18 @@ bool Emitter::compile_function(int proto_index, std::string& error) {
                 for (size_t index = 0; index < parameter_count; index++) {
                     if (callee_proto.variadic_index >= 0 &&
                         static_cast<int>(index) == callee_proto.variadic_index) {
-                        // the variadic slot collects the remaining arguments
+                        // the variadic slot collects the remaining arguments;
+                        // an `any...` pack boxes each element
                         int extra = arg_count - static_cast<int>(index);
-                        call_args.push_back(pack_array(
-                            callee_index + 1 + static_cast<int>(index), extra > 0 ? extra : 0));
+                        bool box_elements = index < callee_proto.param_types.size() &&
+                            base_type_name(callee_proto.param_types[index]) == "any";
+                        Value* packed = pack_array(
+                            callee_index + 1 + static_cast<int>(index), extra > 0 ? extra : 0,
+                            box_elements);
+                        if (!packed) {
+                            return fail("cannot pass this value to a dynamically typed parameter");
+                        }
+                        call_args.push_back(packed);
                         continue;
                     }
                     if (index >= static_cast<size_t>(arg_count)) {
@@ -2266,18 +2649,32 @@ bool Emitter::compile_function(int proto_index, std::string& error) {
                     }
                     int slot = callee_index + 1 + static_cast<int>(index);
                     Value* raw = load(slot);
-                    // match what the VM's parameter binding does: a float
-                    // destination converts an integer and vice versa
+                    // an `any` destination takes the value as it is (boxed
+                    // below); otherwise match the VM's parameter binding:
+                    // a float destination converts an integer and vice versa
+                    bool dynamic_destination = index < callee_proto.param_types.size() &&
+                        base_type_name(callee_proto.param_types[index]) == "any" &&
+                        !is_aggregate_type(callee_proto.param_types[index]);
                     Kind wanted = index < callee_proto.param_types.size()
                         ? kind_of_declared_type(callee_proto.param_types[index])
                         : Kind::Int;
                     Kind argument = meta[static_cast<size_t>(slot)].kind;
-                    if (wanted == Kind::Float && argument != Kind::Float) {
-                        raw = builder.CreateBitCast(
-                            builder.CreateSIToFP(raw, double_type), i64_type);
-                    } else if (wanted != Kind::Float && argument == Kind::Float) {
-                        raw = builder.CreateFPToSI(
-                            builder.CreateBitCast(raw, double_type), i64_type);
+                    if (!dynamic_destination) {
+                        if (wanted == Kind::Float && argument != Kind::Float) {
+                            raw = builder.CreateBitCast(
+                                builder.CreateSIToFP(raw, double_type), i64_type);
+                        } else if (wanted != Kind::Float && argument == Kind::Float) {
+                            raw = builder.CreateFPToSI(
+                                builder.CreateBitCast(raw, double_type), i64_type);
+                        }
+                    }
+                    // an `any` destination gets a tagged box
+                    if (dynamic_destination) {
+                        Value* boxed = box_value(raw, meta[static_cast<size_t>(slot)]);
+                        if (!boxed) {
+                            return fail("cannot pass this value to a dynamically typed parameter");
+                        }
+                        raw = boxed;
                     }
                     call_args.push_back(raw);
                 }
@@ -2445,6 +2842,10 @@ bool Emitter::compile_function(int proto_index, std::string& error) {
                 Kind container_kind = meta[static_cast<size_t>(eval_depth)].kind;
                 if (container_kind == Kind::String || container_kind == Kind::StringArray) {
                     result_meta.kind = Kind::String;
+                } else if (meta[static_cast<size_t>(eval_depth)].class_name == "<any>") {
+                    // elements of an `any...` pack are boxes
+                    result_meta.kind = Kind::Box;
+                    result_meta.dynamic = true;
                 } else {
                     const std::string& container_class =
                         meta[static_cast<size_t>(eval_depth)].class_name;
@@ -2625,6 +3026,60 @@ bool Emitter::compile_function(int proto_index, std::string& error) {
                     meta[static_cast<size_t>(eval_depth - 1)].method_name = name;
                     break;
                 }
+                if (source.kind == Kind::Box) {
+                    // dynamic member: a method of the runtime class, else null
+                    for (const std::string& class_name : class_names) {
+                        if (field_index(class_name, name) >= 0) {
+                            return fail("field access on a dynamically typed value is not "
+                                        "supported ('" + name + "')");
+                        }
+                    }
+                    if (name == "Class") {
+                        return fail("'.Class' on a dynamically typed value is not supported");
+                    }
+                    Type* pointer_type = PointerType::get(context, 0);
+                    Value* raw = load(eval_depth - 1);
+                    BasicBlock* before = builder.GetInsertBlock();
+                    BasicBlock* loaded = BasicBlock::Create(context, "member_load", function);
+                    BasicBlock* done = BasicBlock::Create(context, "member_done", function);
+                    builder.CreateCondBr(
+                        builder.CreateICmpNE(raw, ConstantInt::get(i64_type, 0)), loaded, done);
+                    builder.SetInsertPoint(loaded);
+                    Value* pointer = builder.CreateIntToPtr(raw, pointer_type);
+                    Value* tag = builder.CreateLoad(i64_type, pointer);
+                    Value* payload = builder.CreateLoad(
+                        i64_type,
+                        builder.CreateGEP(i64_type, pointer, ConstantInt::get(i64_type, 1)));
+                    Value* bound = ConstantInt::get(i64_type, 0);
+                    for (size_t id = 0; id < class_names.size(); id++) {
+                        std::string owner = find_method_owner(class_names[id], name);
+                        if (owner.empty()) {
+                            continue;
+                        }
+                        auto found_proto = method_protos.find(owner + "::" + name);
+                        if (found_proto == method_protos.end()) {
+                            continue;
+                        }
+                        bound = builder.CreateSelect(
+                            builder.CreateICmpEQ(
+                                tag, ConstantInt::get(i64_type, 100 + static_cast<long long>(id))),
+                            make_box(ConstantInt::get(i64_type, 10000 + found_proto->second),
+                                     payload),
+                            bound);
+                    }
+                    BasicBlock* loaded_end = builder.GetInsertBlock();
+                    builder.CreateBr(done);
+                    builder.SetInsertPoint(done);
+                    PHINode* result_phi = builder.CreatePHI(i64_type, 2);
+                    result_phi->addIncoming(ConstantInt::get(i64_type, 0), before);
+                    result_phi->addIncoming(bound, loaded_end);
+                    builder.CreateStore(result_phi, temp(eval_depth - 1));
+                    meta[static_cast<size_t>(eval_depth - 1)] = Meta{};
+                    meta[static_cast<size_t>(eval_depth - 1)].kind = Kind::Box;
+                    meta[static_cast<size_t>(eval_depth - 1)].method_name = name;
+                    meta[static_cast<size_t>(eval_depth - 1)].dynamic = true;
+                    break;
+                }
                 if (source.kind == Kind::Null) {
                     // null has no members; the VM returns null
                     builder.CreateStore(ConstantInt::get(i64_type, 0), temp(eval_depth - 1));
@@ -2732,9 +3187,22 @@ bool Emitter::compile_function(int proto_index, std::string& error) {
                     meta[static_cast<size_t>(eval_depth - 1)].kind = Kind::Float;
                     break;
                 }
+                if (base == "string" && operand != Kind::String && operand != Kind::Box) {
+                    // the VM's cast is to_string; it must run before the
+                    // numeric conversions below (a float would become an int)
+                    Meta operand_meta = meta[static_cast<size_t>(eval_depth - 1)];
+                    raw = to_text(raw, operand, operand_meta.class_name,
+                                  operand_meta.unsigned_value);
+                    builder.CreateStore(raw, temp(eval_depth - 1));
+                    meta[static_cast<size_t>(eval_depth - 1)].kind = Kind::String;
+                    break;
+                }
                 if (operand == Kind::Float) {
                     Value* as_double = builder.CreateBitCast(raw, double_type);
                     raw = builder.CreateFPToSI(as_double, i64_type);
+                }
+                if (operand == Kind::Box && base != "string") {
+                    raw = dynamic_int(raw);
                 }
                 if (base == "bool") {
                     Value* nonzero = builder.CreateICmpNE(raw, ConstantInt::get(i64_type, 0));
@@ -2774,12 +3242,17 @@ bool Emitter::compile_function(int proto_index, std::string& error) {
                                                           ConstantInt::get(i64_type, 1)));
                     raw = builder.CreatePtrToInt(memory, i64_type);
                     meta[static_cast<size_t>(eval_depth - 1)].kind = Kind::String;
-                } else if (base == "string" && operand != Kind::String) {
-                    // the VM's cast is to_string
-                    Meta operand_meta = meta[static_cast<size_t>(eval_depth - 1)];
-                    raw = to_text(raw, operand, operand_meta.class_name,
-                                  operand_meta.unsigned_value);
+                }
+                if (base == "string" && operand == Kind::Box) {
+                    builder.CreateStore(
+                        builder.CreatePtrToInt(dynamic_text(raw), i64_type),
+                        temp(eval_depth - 1));
                     meta[static_cast<size_t>(eval_depth - 1)].kind = Kind::String;
+                    break;
+                }
+                if (base == "string" && operand != Kind::String && operand != Kind::Box) {
+                    // handled above
+                    break;
                 }
                 builder.CreateStore(raw, temp(eval_depth - 1));
                 break;
@@ -2788,6 +3261,18 @@ bool Emitter::compile_function(int proto_index, std::string& error) {
                 Value* result = eval_depth > 0
                     ? static_cast<Value*>(load(eval_depth - 1))
                     : static_cast<Value*>(ConstantInt::get(i64_type, 0));
+                // an `any` return is always a tagged box, so callers can rely
+                // on the declared type
+                if (eval_depth > 0 &&
+                    base_type_name(proto.return_type) == "any" &&
+                    !is_aggregate_type(proto.return_type) &&
+                    meta[static_cast<size_t>(eval_depth - 1)].kind != Kind::Box) {
+                    Value* boxed = box_value(result, meta[static_cast<size_t>(eval_depth - 1)]);
+                    if (!boxed) {
+                        return fail("cannot return this value as 'any'");
+                    }
+                    result = boxed;
+                }
                 builder.CreateRet(result);
                 eval_depth = 0;
                 reachable = false;

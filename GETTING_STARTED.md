@@ -58,16 +58,16 @@ jaco disasm hello.ja             # inspect bytecode
 jaco check hello.ja              # compile only
 ```
 
-The native executable path uses the LLVM backend, which supports a numeric
-subset of the language (integers, control flow, direct calls, printing,
-arrays, externs). When a program needs the full language, the build does not
-fail: it produces an executable with the VM and the bytecode embedded
-(`jaco build` says so), so classes, closures and the full stdlib run in the
-resulting exe. A scalar program stays a small native binary. Programs can
-also run on the VM path (`jaco hello.ja`); hosts that want to run bytecode
-themselves can link the `jaco_runtime` library (`include/jaco/Embed.hpp`).
-The backend rejects unsupported constructs at compile time instead of
-miscompiling them.
+The native executable path uses the LLVM backend, which now covers most of
+the language (scalars, arrays, strings, control flow, externs including
+struct-by-value, classes and structs with fields and methods, constructors,
+inheritance, `any` values with dynamic dispatch). A program the backend
+cannot compile fails with the backend's message naming the construct -
+executables are always native, never a VM stub. A scalar program stays a
+small native binary. Programs can also run on the VM path (`jaco hello.ja`);
+hosts that want to run bytecode themselves can link the `jaco_runtime`
+library (`include/jaco/Embed.hpp`). The backend rejects unsupported
+constructs at compile time instead of miscompiling them.
 
 ## 4. Variables and types
 

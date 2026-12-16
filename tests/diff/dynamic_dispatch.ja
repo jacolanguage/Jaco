@@ -1,0 +1,19 @@
+class Thing {
+    i64 n;
+    fn to_string() -> string { return "thing:" + this->n }
+}
+
+fn describe(any value) -> string {
+    if (__type(value) == "object") {
+        any formatter = value.to_string
+        if (formatter != null) { return formatter() }
+    }
+    return (string)value
+}
+
+fn main() -> i32 {
+    __writeln(describe(42))
+    __writeln(describe("text"))
+    __writeln(describe(Thing { n: 7 }))
+    return 0
+}

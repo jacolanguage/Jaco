@@ -1,1 +1,1 @@
-indirect calls are not supported
+calling a dynamically typed value is only supported for bound methods
