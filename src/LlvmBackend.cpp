@@ -763,9 +763,6 @@ bool Emitter::compile_function(int proto_index, std::string& error) {
         error = "LLVM backend: " + message + " in function '" + proto.name + "'";
         return false;
     };
-    if (proto.variadic_index >= 0) {
-        return fail("variadic functions are not supported yet");
-    }
     if (proto.params.size() > 100) {
         return fail("too many parameters");
     }
@@ -811,6 +808,12 @@ bool Emitter::compile_function(int proto_index, std::string& error) {
         if (this_offset + index < slot_meta.size()) {
             slot_meta[this_offset + index] = meta_for_declared_type(proto.param_types[index]);
         }
+    }
+    // the variadic parameter collects the rest of the arguments as an array
+    if (proto.variadic_index >= 0 &&
+        this_offset + static_cast<size_t>(proto.variadic_index) < slot_meta.size()) {
+        slot_meta[this_offset + static_cast<size_t>(proto.variadic_index)] = Meta{};
+        slot_meta[this_offset + static_cast<size_t>(proto.variadic_index)].kind = Kind::Array;
     }
     std::map<size_t, std::string> function_names;
 
@@ -1014,10 +1017,34 @@ bool Emitter::compile_function(int proto_index, std::string& error) {
     };
     // the arguments (not the receiver) of a method or constructor call, with
     // the VM's parameter binding conversions, plus the trailing argc
+    // a VM-style [count][capacity][elements] array from stack slots
+    auto pack_array = [&](int base_slot, int count) -> Value* {
+        Value* memory = builder.CreateCall(
+            malloc_function,
+            {ConstantInt::get(i64_type, static_cast<long long>((count + 2) * 8))});
+        builder.CreateStore(ConstantInt::get(i64_type, count),
+                            builder.CreateGEP(i64_type, memory, ConstantInt::get(i64_type, 0)));
+        builder.CreateStore(ConstantInt::get(i64_type, count),
+                            builder.CreateGEP(i64_type, memory, ConstantInt::get(i64_type, 1)));
+        for (int index = 0; index < count; index++) {
+            builder.CreateStore(
+                load(base_slot + index),
+                builder.CreateGEP(i64_type, memory, ConstantInt::get(i64_type, index + 2)));
+        }
+        return builder.CreatePtrToInt(memory, i64_type);
+    };
     auto marshal_args = [&](const FunctionProto& callee_proto, int callee_index,
                             int arg_count) {
         std::vector<Value*> call_args;
         for (size_t index = 0; index < callee_proto.params.size(); index++) {
+            if (callee_proto.variadic_index >= 0 &&
+                static_cast<int>(index) == callee_proto.variadic_index) {
+                // the variadic slot collects the remaining arguments
+                int extra = arg_count - static_cast<int>(index);
+                call_args.push_back(pack_array(
+                    callee_index + 1 + static_cast<int>(index), extra > 0 ? extra : 0));
+                continue;
+            }
             if (static_cast<int>(index) >= arg_count) {
                 call_args.push_back(ConstantInt::get(i64_type, 0));
                 continue;
@@ -1121,6 +1148,7 @@ bool Emitter::compile_function(int proto_index, std::string& error) {
     };
 
     // the VM's string + string (either side stringifies the other)
+
     auto concat_strings = [&](Value* first, Value* second) -> Value* {
         Type* i8_type = Type::getInt8Ty(context);
         Type* pointer_type = PointerType::get(context, 0);
@@ -2199,6 +2227,14 @@ bool Emitter::compile_function(int proto_index, std::string& error) {
                     *program_chunk->functions[static_cast<size_t>(target->second)];
                 size_t parameter_count = callee_proto.params.size();
                 for (size_t index = 0; index < parameter_count; index++) {
+                    if (callee_proto.variadic_index >= 0 &&
+                        static_cast<int>(index) == callee_proto.variadic_index) {
+                        // the variadic slot collects the remaining arguments
+                        int extra = arg_count - static_cast<int>(index);
+                        call_args.push_back(pack_array(
+                            callee_index + 1 + static_cast<int>(index), extra > 0 ? extra : 0));
+                        continue;
+                    }
                     if (index >= static_cast<size_t>(arg_count)) {
                         call_args.push_back(ConstantInt::get(i64_type, 0));
                         continue;
@@ -2714,7 +2750,11 @@ bool Emitter::compile_function(int proto_index, std::string& error) {
                     raw = builder.CreatePtrToInt(memory, i64_type);
                     meta[static_cast<size_t>(eval_depth - 1)].kind = Kind::String;
                 } else if (base == "string" && operand != Kind::String) {
-                    return fail("casting a runtime value to string is not supported");
+                    // the VM's cast is to_string
+                    Meta operand_meta = meta[static_cast<size_t>(eval_depth - 1)];
+                    raw = to_text(raw, operand, operand_meta.class_name,
+                                  operand_meta.unsigned_value);
+                    meta[static_cast<size_t>(eval_depth - 1)].kind = Kind::String;
                 }
                 builder.CreateStore(raw, temp(eval_depth - 1));
                 break;
