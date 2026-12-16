@@ -547,12 +547,20 @@ JsonValue completions(const DocumentIndex& index, const std::string& line_prefix
     return context.items;
 }
 
-// Go to definition: the word under the cursor, resolved through locals,
-// globals, class members and the using namespaces.
-JsonValue definition(const DocumentIndex& index, const std::string& uri,
-                     const std::vector<std::string>& lines, int line, int character) {
+// The word under the cursor resolved through locals, globals, class members
+// and the using namespaces; `line` stays 0 when nothing is known.
+struct WordTarget {
+    std::string word;
+    int line = 0;
+    size_t start = 0;
+    size_t end = 0;
+};
+
+WordTarget resolve_word(const DocumentIndex& index, const std::vector<std::string>& lines,
+                        int line, int character) {
+    WordTarget target;
     if (line < 0 || line >= static_cast<int>(lines.size())) {
-        return JsonValue();
+        return target;
     }
     const std::string& text = lines[static_cast<size_t>(line)];
     size_t position = static_cast<size_t>(std::max(character, 0));
@@ -563,9 +571,12 @@ JsonValue definition(const DocumentIndex& index, const std::string& uri,
     size_t end = position;
     while (start > 0 && is_word_char(text[start - 1])) start--;
     while (end < text.size() && is_word_char(text[end])) end++;
-    std::string word = text.substr(start, end - start);
+    const std::string word = text.substr(start, end - start);
+    target.word = word;
+    target.start = start;
+    target.end = end;
     if (word.empty()) {
-        return JsonValue();
+        return target;
     }
 
     // the dotted path before the word: a.b. or Ns::Sub::
@@ -593,22 +604,21 @@ JsonValue definition(const DocumentIndex& index, const std::string& uri,
         receiver += (receiver.empty() ? "" : ".") + segment;
     }
 
-    int target_line = 0;
     if (receiver.empty()) {
         for (auto entry = index.locals.rbegin(); entry != index.locals.rend(); ++entry) {
             if (entry->name == word && entry->line <= index.cursor_line) {
-                target_line = entry->line;
+                target.line = entry->line;
                 break;
             }
         }
-        if (target_line == 0) {
+        if (target.line == 0) {
             std::string path = resolve_prefix(index, word);
             if (path.empty()) {
                 path = word;
             }
             auto found = index.global_lines.find(path);
             if (found != index.global_lines.end()) {
-                target_line = found->second;
+                target.line = found->second;
             }
         }
     } else {
@@ -616,38 +626,44 @@ JsonValue definition(const DocumentIndex& index, const std::string& uri,
         if (!path.empty()) {
             auto found = index.global_lines.find(path + "." + word);
             if (found != index.global_lines.end()) {
-                target_line = found->second;
+                target.line = found->second;
             }
         }
         std::string current = resolve_receiver(index, receiver);
-        for (int depth = 0; depth < 32 && !current.empty() && target_line == 0; depth++) {
+        for (int depth = 0; depth < 32 && !current.empty() && target.line == 0; depth++) {
             auto found = index.classes.find(current);
             if (found == index.classes.end()) {
                 break;
             }
             for (const MemberInfo& field : found->second.fields) {
                 if (field.name == word) {
-                    target_line = field.line;
+                    target.line = field.line;
                     break;
                 }
             }
             for (const MemberInfo& method : found->second.methods) {
                 if (method.name == word) {
-                    target_line = method.line;
+                    target.line = method.line;
                     break;
                 }
             }
             current = found->second.parent;
         }
     }
-    if (target_line == 0) {
+    return target;
+}
+
+// Go to definition: the declaration of the word under the cursor.
+JsonValue definition(const DocumentIndex& index, const std::string& uri,
+                     const std::vector<std::string>& lines, int line, int character) {
+    WordTarget target = resolve_word(index, lines, line, character);
+    if (target.line == 0) {
         return JsonValue();
     }
-
-    int target_index = target_line - 1;
+    int target_index = target.line - 1;
     std::string target_text = target_index >= 0 && target_index < static_cast<int>(lines.size())
         ? lines[static_cast<size_t>(target_index)] : "";
-    size_t column = target_text.find(word);
+    size_t column = target_text.find(target.word);
     if (column == std::string::npos) {
         column = 0;
     }
@@ -656,7 +672,7 @@ JsonValue definition(const DocumentIndex& index, const std::string& uri,
     start_position.set("character", JsonValue::integer(static_cast<long long>(column)));
     JsonValue end_position = JsonValue::object();
     end_position.set("line", JsonValue::integer(target_index));
-    end_position.set("character", JsonValue::integer(static_cast<long long>(column + word.size())));
+    end_position.set("character", JsonValue::integer(static_cast<long long>(column + target.word.size())));
     JsonValue range = JsonValue::object();
     range.set("start", start_position);
     range.set("end", end_position);
@@ -664,6 +680,38 @@ JsonValue definition(const DocumentIndex& index, const std::string& uri,
     location.set("uri", JsonValue::string(uri));
     location.set("range", range);
     return location;
+}
+
+// Hover: the declaration of the word under the cursor as a code block.
+JsonValue hover(const DocumentIndex& index, const std::vector<std::string>& lines,
+                int line, int character) {
+    WordTarget target = resolve_word(index, lines, line, character);
+    int target_index = target.line - 1;
+    if (target.line == 0 || target_index < 0 || target_index >= static_cast<int>(lines.size())) {
+        return JsonValue();
+    }
+    std::string declaration = lines[static_cast<size_t>(target_index)];
+    size_t first = declaration.find_first_not_of(" \t");
+    size_t last = declaration.find_last_not_of(" \t\r");
+    if (first != std::string::npos && last != std::string::npos) {
+        declaration = declaration.substr(first, last - first + 1);
+    }
+    JsonValue contents = JsonValue::object();
+    contents.set("kind", JsonValue::string("markdown"));
+    contents.set("value", JsonValue::string("```jaco\n" + declaration + "\n```"));
+    JsonValue start_position = JsonValue::object();
+    start_position.set("line", JsonValue::integer(line));
+    start_position.set("character", JsonValue::integer(static_cast<long long>(target.start)));
+    JsonValue end_position = JsonValue::object();
+    end_position.set("line", JsonValue::integer(line));
+    end_position.set("character", JsonValue::integer(static_cast<long long>(target.end)));
+    JsonValue range = JsonValue::object();
+    range.set("start", start_position);
+    range.set("end", end_position);
+    JsonValue result = JsonValue::object();
+    result.set("contents", contents);
+    result.set("range", range);
+    return result;
 }
 
 std::string balance_source(const std::string& text) {
@@ -831,6 +879,7 @@ int run_language_server() {
             completion.set("triggerCharacters", triggers);
             capabilities.set("completionProvider", completion);
             capabilities.set("definitionProvider", JsonValue::boolean(true));
+    capabilities.set("hoverProvider", JsonValue::boolean(true));
             capabilities.set("documentFormattingProvider", JsonValue::boolean(true));
             JsonValue server_info = JsonValue::object();
             server_info.set("name", JsonValue::string("jaco"));
@@ -905,6 +954,18 @@ int run_language_server() {
                 std::vector<std::string> lines = split_lines(found->second);
                 DocumentIndex index = build_index(uri, found->second, line);
                 send_response(id, definition(index, uri, lines, line, character));
+            }
+        } else if (method == "textDocument/hover") {
+            std::string uri = message.at("params").at("textDocument").at("uri").as_string();
+            int line = static_cast<int>(message.at("params").at("position").at("line").as_integer());
+            int character = static_cast<int>(message.at("params").at("position").at("character").as_integer());
+            auto found = documents.find(uri);
+            if (found == documents.end()) {
+                send_response(id, JsonValue());
+            } else {
+                std::vector<std::string> lines = split_lines(found->second);
+                DocumentIndex index = build_index(uri, found->second, line);
+                send_response(id, hover(index, lines, line, character));
             }
         } else if (method == "textDocument/formatting") {
             std::string uri = message.at("params").at("textDocument").at("uri").as_string();

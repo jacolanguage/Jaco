@@ -172,7 +172,6 @@ private:
     std::map<std::string, int> method_protos;
     std::map<int, std::string> method_owners;
     std::map<std::string, GlobalVariable*> field_default_slots;
-    std::map<std::string, Meta> field_default_meta;
 
     // class metadata from the chunk: static layouts for the native object model
     const ClassInfo* find_class(const std::string& name) const;
@@ -180,7 +179,6 @@ private:
     int field_index(const std::string& class_name, const std::string& field) const;
     std::string field_declared_type(const std::string& class_name, const std::string& field) const;
     Meta meta_for_declared_type(const std::string& type) const;
-    bool class_has_defaults(const std::string& name) const;
     bool class_has_constructor(const std::string& name) const;
     bool class_matches(const std::string& actual, const std::string& target) const;
     std::string find_method_owner(const std::string& class_name, const std::string& method) const;
@@ -279,21 +277,6 @@ Meta Emitter::meta_for_declared_type(const std::string& type) const {
         result.class_name = klass->name + "[]";
     }
     return result;
-}
-
-bool Emitter::class_has_defaults(const std::string& name) const {
-    std::string current = name;
-    for (int depth = 0; depth < 32 && !current.empty(); depth++) {
-        const ClassInfo* klass = find_class(current);
-        if (!klass) {
-            break;
-        }
-        if (klass->has_field_defaults) {
-            return true;
-        }
-        current = klass->parent;
-    }
-    return false;
 }
 
 bool Emitter::class_has_constructor(const std::string& name) const {
@@ -1416,7 +1399,6 @@ bool Emitter::compile_function(int proto_index, std::string& error) {
             case OpCode::ClassField: {
                 // remember the default so instances start from it
                 std::string name = constant_text(proto, inst.operand);
-                Meta initial = meta[static_cast<size_t>(eval_depth - 1)];
                 Meta klass = meta[static_cast<size_t>(eval_depth - 2)];
                 std::string class_name;
                 if (klass.kind == Kind::Class) {
@@ -1426,7 +1408,6 @@ bool Emitter::compile_function(int proto_index, std::string& error) {
                 if (!class_name.empty()) {
                     std::string key = class_name + "::" + name;
                     builder.CreateStore(load(eval_depth - 1), default_slot(key));
-                    field_default_meta[key] = initial;
                 }
                 pop_meta();
                 pop_meta();

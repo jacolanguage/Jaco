@@ -70,6 +70,13 @@ class Client:
         })
         return response["result"]
 
+    def hover(self, uri, line, character):
+        response = self.request(500 + line, "textDocument/hover", {
+            "textDocument": {"uri": uri},
+            "position": {"line": line, "character": character},
+        })
+        return response["result"]
+
     def items(self, uri, line, character):
         response = self.request(100 + line, "textDocument/completion", {
             "textDocument": {"uri": uri},
@@ -234,6 +241,19 @@ def main():
     missing = client.definition(uri, 7, 4)
     if missing is not None:
         print("FAIL expected no definition", missing)
+        failures += 1
+
+    hovered = client.hover(uri, 6, 10)
+    if hovered is None or "struct Point" not in hovered["contents"]["value"]:
+        print("FAIL member hover", hovered)
+        failures += 1
+    hovered = client.hover(uri, 6, 15)
+    if hovered is None or "fn helper" not in hovered["contents"]["value"]:
+        print("FAIL function hover", hovered)
+        failures += 1
+    hovered = client.hover(uri, 7, 4)
+    if hovered is not None:
+        print("FAIL expected no hover", hovered)
         failures += 1
 
     if client.shutdown() != 0:
