@@ -60,9 +60,12 @@ module.exports = grammar({
       $.generic_type,
       $.pointer_type,
       $.array_type,
+      $.function_type,
     ),
     generic_type: $ => prec(-1, seq(field('name', $.identifier), '<',
                                   commaSep1($.type), '>')),
+    function_type: $ => prec.right(1, seq('fn', '(', optional(commaSep1($.type)), ')',
+                                   optional(seq('->', $.type)))),
     pointer_type: $ => prec(1, seq(field('base', $.type), choice('*', '**'))),
     array_type: $ => prec(1, seq(field('base', $.type), '[', ']')),
 
