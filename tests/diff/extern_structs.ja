@@ -1,0 +1,31 @@
+#ifdef JACO_OS_WINDOWS
+#define C_LIBRARY "msvcrt.dll"
+#elif JACO_OS_MACOS
+#define C_LIBRARY "libSystem.B.dylib"
+#else
+#define C_LIBRARY "libc.so.6"
+#endif
+
+#define RAYLIB_LIBRARY "test_ports/raylib.dll"
+#define RAYLIB_IMPORT_LIBRARY "test_ports/raylibdll.lib"
+
+struct DivT { i32 quot; i32 rem; }
+struct Vector2 { f32 x; f32 y; }
+
+extern "C" from C_LIBRARY {
+    DivT div(i32 numerator, i32 denominator);
+}
+
+extern "C" from RAYLIB_LIBRARY using RAYLIB_IMPORT_LIBRARY {
+    Vector2 Vector2Add(Vector2 v1, Vector2 v2);
+}
+
+fn main() -> i32 {
+    DivT result = div(7, 2)
+    __writeln(result.quot)
+    __writeln(result.rem)
+    Vector2 sum = Vector2Add(Vector2 { x: 1.5, y: 2.5 }, Vector2 { x: 10, y: 20 })
+    __writeln(sum.x)
+    __writeln(sum.y)
+    return 0
+}

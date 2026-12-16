@@ -5,6 +5,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
+#include <functional>
 #include <map>
 #include <memory>
 #include <set>
@@ -134,6 +135,10 @@ public:
 private:
     const Chunk* program_chunk = nullptr;
     int optimization_level = 2;
+    // the MS x64 ABI passes structs of 8 bytes or less as integers and larger
+    // ones by reference (LLVM's own aggregate lowering classifies them
+    // differently, so the frontend has to coerce like clang does)
+    bool microsoft_abi = false;
     LLVMContext context;
     std::unique_ptr<Module> module;
     std::map<std::string, int> function_indices;
@@ -303,6 +308,18 @@ Type* Emitter::extern_type(const ExternType& type) {
             return type.bits == 32 ? Type::getFloatTy(context) : Type::getDoubleTy(context);
         case ExternKind::Pointer:
         case ExternKind::String: return PointerType::get(context, 0);
+        case ExternKind::Struct: {
+            // the C aggregate: one LLVM element per field, in layout order
+            std::vector<Type*> elements;
+            for (const auto& field : type.fields) {
+                Type* element = extern_type(field.second);
+                if (!element) {
+                    return nullptr;
+                }
+                elements.push_back(element);
+            }
+            return StructType::get(context, elements);
+        }
         default: return nullptr;
     }
 }
@@ -316,19 +333,39 @@ Function* Emitter::declare_extern(const std::string& name) {
     if (signature == extern_signatures.end()) {
         return nullptr;
     }
+    Type* i64_type = Type::getInt64Ty(context);
+    Type* pointer_type = PointerType::get(context, 0);
+    const ExternSignature& declared = signature->second;
+    bool return_by_pointer = microsoft_abi &&
+        declared.result.kind == ExternType::Kind::Struct && declared.result.size() > 8;
     std::vector<Type*> params;
-    for (const ExternType& parameter : signature->second.params) {
+    if (return_by_pointer) {
+        params.push_back(pointer_type);
+    }
+    for (const ExternType& parameter : declared.params) {
+        if (microsoft_abi && parameter.kind == ExternType::Kind::Struct) {
+            // <= 8 bytes travels in one integer register, larger by reference
+            params.push_back(parameter.size() > 8 ? pointer_type : i64_type);
+            continue;
+        }
         Type* type = extern_type(parameter);
         if (!type) {
             return nullptr;
         }
         params.push_back(type);
     }
-    Type* result = extern_type(signature->second.result);
+    Type* result = nullptr;
+    if (return_by_pointer) {
+        result = Type::getVoidTy(context);
+    } else if (microsoft_abi && declared.result.kind == ExternType::Kind::Struct) {
+        result = i64_type;
+    } else {
+        result = extern_type(declared.result);
+    }
     if (!result) {
         return nullptr;
     }
-    FunctionType* type = FunctionType::get(result, params, signature->second.variadic);
+    FunctionType* type = FunctionType::get(result, params, declared.variadic);
     auto symbol = extern_symbols.find(name);
     std::string linkage_name = symbol == extern_symbols.end() || symbol->second.empty()
         ? name
@@ -376,6 +413,9 @@ bool Emitter::emit(const Chunk& program, const std::string& path, std::string& e
     program_chunk = &program;
     this->optimization_level = optimization_level;
     module = std::make_unique<Module>("jaco", context);
+    const std::string triple_text = sys::getDefaultTargetTriple();
+    const Triple triple(triple_text);
+    microsoft_abi = triple.isOSWindows() && triple.getArch() == Triple::x86_64;
     const FunctionProto& entry = *program.functions[static_cast<size_t>(program.entry)];
     for (size_t index = 0; index + 1 < entry.code.size(); index++) {
         if (entry.code[index].op == OpCode::Closure && entry.code[index + 1].op == OpCode::DefineGlobal) {
@@ -540,10 +580,8 @@ bool Emitter::emit(const Chunk& program, const std::string& path, std::string& e
         module->print(ir_stream, nullptr);
     }
 
-    std::string triple_text = sys::getDefaultTargetTriple();
-    Triple triple(triple_text);
-    module->setTargetTriple(triple);
     std::string lookup_error;
+    module->setTargetTriple(triple);
     const Target* target = TargetRegistry::lookupTarget(triple, lookup_error);
     if (!target) {
         error = "LLVM backend: " + lookup_error;
@@ -688,6 +726,135 @@ bool Emitter::compile_function(int proto_index, std::string& error) {
             return builder.CreateBitCast(raw, double_type);
         }
         return builder.CreateSIToFP(raw, double_type);
+    };
+
+    // i64 slot -> C aggregate element (the VM reads object fields by name and
+    // writes them with the field's declared C type)
+    std::function<Value*(const ExternType&, Value*, const std::string&)> pack_extern;
+    pack_extern = [&](const ExternType& type, Value* raw,
+                      const std::string& class_name) -> Value* {
+        using ExternKind = ExternType::Kind;
+        switch (type.kind) {
+            case ExternKind::Struct: {
+                StructType* aggregate_type = cast<StructType>(extern_type(type));
+                // a null object argument packs as a zero aggregate, like the
+                // VM's missing fields; the field loads only run when non-null
+                BasicBlock* before = builder.GetInsertBlock();
+                BasicBlock* packed = BasicBlock::Create(context, "pack", function);
+                BasicBlock* done = BasicBlock::Create(context, "pack_done", function);
+                builder.CreateCondBr(
+                    builder.CreateICmpNE(raw, ConstantInt::get(i64_type, 0)), packed, done);
+                builder.SetInsertPoint(packed);
+                std::vector<Value*> elements;
+                for (const auto& field : type.fields) {
+                    int index = class_name.empty() ? -1 : field_index(class_name, field.first);
+                    Value* field_raw = ConstantInt::get(i64_type, 0);
+                    std::string field_class;
+                    if (index >= 0) {
+                        field_raw = builder.CreateLoad(
+                            i64_type,
+                            builder.CreateGEP(
+                                i64_type, builder.CreateIntToPtr(raw, PointerType::get(context, 0)),
+                                ConstantInt::get(i64_type, index)));
+                        Meta declared =
+                            meta_for_declared_type(field_declared_type(class_name, field.first));
+                        if (declared.kind == Kind::Object) {
+                            field_class = declared.class_name;
+                        }
+                    }
+                    elements.push_back(pack_extern(field.second, field_raw, field_class));
+                }
+                Value* aggregate = UndefValue::get(aggregate_type);
+                for (size_t index = 0; index < elements.size(); index++) {
+                    aggregate = builder.CreateInsertValue(aggregate, elements[index], index);
+                }
+                BasicBlock* packed_end = builder.GetInsertBlock();
+                builder.CreateBr(done);
+                builder.SetInsertPoint(done);
+                PHINode* result = builder.CreatePHI(aggregate_type, 2);
+                result->addIncoming(llvm::Constant::getNullValue(aggregate_type), before);
+                result->addIncoming(aggregate, packed_end);
+                return result;
+            }
+            case ExternKind::Float: {
+                Value* as_double = builder.CreateBitCast(raw, double_type);
+                return type.bits == 32
+                    ? builder.CreateFPTrunc(as_double, Type::getFloatTy(context))
+                    : as_double;
+            }
+            case ExternKind::Bool:
+                return builder.CreateTrunc(raw, Type::getInt8Ty(context));
+            case ExternKind::Int: {
+                int bits = std::min(std::max(type.bits, 8), 64);
+                return builder.CreateTrunc(
+                    raw, Type::getIntNTy(context, static_cast<unsigned>(bits)));
+            }
+            case ExternKind::Pointer:
+            case ExternKind::String:
+                return builder.CreateIntToPtr(raw, PointerType::get(context, 0));
+            default:
+                return ConstantInt::get(i64_type, 0);
+        }
+    };
+
+    // C aggregate element -> i64 slot; a struct field becomes a fresh object
+    std::function<Value*(const ExternType&, Value*, const std::string&)> unpack_extern;
+    unpack_extern = [&](const ExternType& type, Value* element,
+                        const std::string& field_name) -> Value* {
+        using ExternKind = ExternType::Kind;
+        switch (type.kind) {
+            case ExternKind::Struct: {
+                const ClassInfo* klass = find_class(type.name);
+                if (!klass) {
+                    return nullptr;
+                }
+                std::vector<std::string> layout = class_layout(klass->name);
+                size_t slots = layout.empty() ? 1 : layout.size();
+                Value* memory = builder.CreateCall(
+                    malloc_function,
+                    {ConstantInt::get(i64_type, static_cast<long long>(slots * 8))});
+                for (size_t index = 0; index < slots; index++) {
+                    builder.CreateStore(
+                        ConstantInt::get(i64_type, 0),
+                        builder.CreateGEP(i64_type, memory,
+                                          ConstantInt::get(i64_type,
+                                                           static_cast<long long>(index))));
+                }
+                for (size_t index = 0; index < type.fields.size(); index++) {
+                    const auto& field = type.fields[index];
+                    int slot = field_index(klass->name, field.first);
+                    if (slot < 0) {
+                        continue;
+                    }
+                    Value* field_value = unpack_extern(
+                        field.second, builder.CreateExtractValue(element, index), field.first);
+                    if (!field_value) {
+                        return nullptr;
+                    }
+                    builder.CreateStore(
+                        field_value,
+                        builder.CreateGEP(i64_type, memory, ConstantInt::get(i64_type, slot)));
+                }
+                return builder.CreatePtrToInt(memory, i64_type);
+            }
+            case ExternKind::Float: {
+                Value* as_double = type.bits == 32
+                    ? builder.CreateFPExt(element, double_type)
+                    : element;
+                return builder.CreateBitCast(as_double, i64_type);
+            }
+            case ExternKind::Bool:
+                return builder.CreateZExt(element, i64_type);
+            case ExternKind::Int: {
+                return type.is_signed ? builder.CreateSExt(element, i64_type)
+                                      : builder.CreateZExt(element, i64_type);
+            }
+            case ExternKind::Pointer:
+            case ExternKind::String:
+                return builder.CreatePtrToInt(element, i64_type);
+            default:
+                return ConstantInt::get(i64_type, 0);
+        }
     };
 
     {
@@ -1447,6 +1614,17 @@ bool Emitter::compile_function(int proto_index, std::string& error) {
                         return fail("cannot declare external function '" + name + "'");
                     }
                     std::vector<Value*> call_args;
+                    const ExternSignature& signature = external->second;
+                    bool return_by_pointer = microsoft_abi &&
+                        signature.result.kind == ExternType::Kind::Struct &&
+                        signature.result.size() > 8;
+                    AllocaInst* sret_buffer = nullptr;
+                    if (return_by_pointer) {
+                        // the hidden first argument, where the callee writes
+                        sret_buffer = entry_builder.CreateAlloca(
+                            extern_type(signature.result), nullptr, "sret");
+                        call_args.push_back(sret_buffer);
+                    }
                     int extern_total = std::max<int>(arg_count, static_cast<int>(external->second.params.size()));
                     for (int index = 0; index < extern_total; index++) {
                         ExternType type;
@@ -1473,6 +1651,40 @@ bool Emitter::compile_function(int proto_index, std::string& error) {
                                     raw, Type::getIntNTy(context, static_cast<unsigned>(bits))));
                                 break;
                             }
+                            case ExternType::Kind::Struct: {
+                                std::string class_name;
+                                if (index < arg_count &&
+                                    meta[static_cast<size_t>(callee_index + 1 + index)].kind ==
+                                        Kind::Object) {
+                                    class_name = meta[static_cast<size_t>(
+                                        callee_index + 1 + index)].class_name;
+                                }
+                                if (class_name.empty()) {
+                                    const ClassInfo* klass = find_class(type.name);
+                                    if (klass) {
+                                        class_name = klass->name;
+                                    }
+                                }
+                                Value* packed = pack_extern(type, raw, class_name);
+                                if (!microsoft_abi) {
+                                    call_args.push_back(packed);
+                                } else if (type.size() > 8) {
+                                    // larger structs travel by reference: the
+                                    // caller's copy is the argument
+                                    AllocaInst* buffer = entry_builder.CreateAlloca(
+                                        packed->getType(), nullptr, "struct_arg");
+                                    builder.CreateStore(packed, buffer);
+                                    call_args.push_back(buffer);
+                                } else {
+                                    // 8 bytes or less is one integer register
+                                    AllocaInst* buffer = entry_builder.CreateAlloca(
+                                        i64_type, nullptr, "struct_arg");
+                                    builder.CreateStore(ConstantInt::get(i64_type, 0), buffer);
+                                    builder.CreateStore(packed, buffer);
+                                    call_args.push_back(builder.CreateLoad(i64_type, buffer));
+                                }
+                                break;
+                            }
                             default:
                                 call_args.push_back(builder.CreateIntToPtr(
                                     raw, PointerType::get(context, 0)));
@@ -1482,6 +1694,7 @@ bool Emitter::compile_function(int proto_index, std::string& error) {
                     Value* called = builder.CreateCall(declared, call_args);
                     Value* result = ConstantInt::get(i64_type, 0);
                     Kind result_kind = Kind::Int;
+                    std::string result_class;
                     const ExternType& returned = external->second.result;
                     if (returned.kind == ExternType::Kind::Float) {
                         Value* as_double = called;
@@ -1502,9 +1715,32 @@ bool Emitter::compile_function(int proto_index, std::string& error) {
                             ? Kind::String : Kind::Int;
                     } else if (returned.kind == ExternType::Kind::Void) {
                         result_kind = Kind::Null;
+                    } else if (returned.kind == ExternType::Kind::Struct) {
+                        Value* aggregate = called;
+                        if (microsoft_abi) {
+                            if (return_by_pointer) {
+                                aggregate = builder.CreateLoad(
+                                    extern_type(returned), sret_buffer);
+                            } else {
+                                // the callee wrote the bytes into rax
+                                AllocaInst* buffer = entry_builder.CreateAlloca(
+                                    i64_type, nullptr, "struct_ret");
+                                builder.CreateStore(called, buffer);
+                                aggregate = builder.CreateLoad(extern_type(returned), buffer);
+                            }
+                        }
+                        result = unpack_extern(returned, aggregate, "");
+                        if (!result) {
+                            return fail("cannot build struct '" + returned.name +
+                                        "': the class is not defined");
+                        }
+                        result_kind = Kind::Object;
+                        const ClassInfo* klass = find_class(returned.name);
+                        result_class = klass ? klass->name : returned.name;
                     }
                     builder.CreateStore(result, temp(callee_index));
                     meta[static_cast<size_t>(callee_index)].kind = result_kind;
+                    meta[static_cast<size_t>(callee_index)].class_name = result_class;
                     eval_depth = callee_index + 1;
                     break;
                 }

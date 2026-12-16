@@ -137,10 +137,12 @@ The rest of the polish list:
      `SetField`/`GetField` become GEP + store/load, object literals and
      positional constructors work, and slot metadata records the class name
      (so `.Length` and `.field` are distinguishable). No GC - the native
-     subset can leak and say so.
+     subset can leak and say so. **Done.**
   2. Struct-by-value extern calls: build LLVM struct types from the layout,
      pack objects into aggregates for arguments and unpack aggregate returns
      into fresh objects; LLVM implements the platform ABI (registers, sret).
+     **Done, with an explicit MS x64 coercion** (LLVM's own aggregate
+     lowering does not follow the Microsoft rules; see the decision log).
   3. Global initialization: compile the module init function and call it
      before `main`, so enum constants (`Color::Red`), library globals and
      global variables exist natively.
@@ -740,3 +742,22 @@ and an enum table (member values when constant) for the native backend.
   This reverses the earlier native-only decision because the user asked for
   builds that never fail on an unsupported feature; the exe is the size of
   jaco (~1.4 MB release) but runs the whole language with argv support.
+
+- Native object model stage 1: instance values are malloc'd blocks of i64
+  field slots laid out by the bytecode class table (ancestors first).
+  `NewInstance`, positional construction and `GetField`/`SetField` index that
+  layout, `.Class` and object printing work, `dynamic_cast` checks the parent
+  chain, and parameters, returns and array elements carry their class name.
+  No GC - native objects leak, which the documented subset accepts.
+- Native object model stage 2 (struct-by-value externs): the extern signature
+  already carries the C struct layout, so the backend builds one LLVM
+  aggregate per struct, packs object fields into it by name and unpacks
+  aggregate returns into a fresh object. The Microsoft x64 ABI is coerced
+  explicitly because LLVM's IR-level aggregate lowering does not follow it:
+  structs of 8 bytes or less travel as one integer register (even all-float
+  ones, which LLVM would split across xmm registers), larger ones by
+  reference (the caller's copy), and returns of more than 8 bytes use the
+  hidden sret pointer in the first argument register. SysV builds keep LLVM's
+  native classification, which is correct there. Verified with msvcrt `div`
+  and raylib `Fade` / `CheckCollisionPointRec` (VM and native agree;
+  `tests/diff/extern_structs.ja`).
