@@ -1,0 +1,12 @@
+struct P { i64 x; }
+
+fn main() -> i32 {
+    __writeln(__type(1))
+    __writeln(__type("s"))
+    __writeln(__type(1.5))
+    __writeln(__type(true))
+    __writeln(__type([1, 2]))
+    __writeln(__type(P { x: 1 }))
+    __writeln(__type(null))
+    return 0
+}

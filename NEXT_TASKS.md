@@ -785,3 +785,13 @@ and an enum table (member values when constant) for the native backend.
   files is the whole registry. `ProjectConfig::registry_index` is parsed by
   the same TOML subset. Tested in tests/project_test.py against a local index
   and a local git package repository.
+
+- `__type` in the native backend: lowered when the value's kind is static
+  (string, float, bool, null, array, object, class, function, and plain int),
+  rejected with a clear message when the slot is dynamically typed. A new
+  `Meta::dynamic` flag marks values whose static kind is not trusted - `any`
+  parameters and bare generic `T` - and it is sticky through merges, so
+  `__type(value)` in std.string.to_text now says exactly what it cannot do
+  instead of being misreported as an "indirect call". Array elements still
+  carry no element kind (the documented limitation), so an `any[]` element is
+  assumed int.

@@ -54,6 +54,9 @@ struct Meta {
     bool unsigned_value = false;
     bool is_constant = false;
     long long constant_value = 0;
+    // the slot may hold any kind at run time (an `any` parameter or a
+    // generic `T`), so kind-dependent decisions must be rejected
+    bool dynamic = false;
     std::string class_name;
     std::string method_name;
 };
@@ -61,6 +64,7 @@ struct Meta {
 // What a slot stores: adopt the incoming shape unless the two disagree, in
 // which case the slot is only known to be an integer.
 void merge_meta(Meta& stored, const Meta& incoming) {
+    bool was_dynamic = stored.dynamic;
     if (stored.kind == Kind::Int && stored.class_name.empty()) {
         stored.kind = incoming.kind;
         stored.unsigned_value = incoming.unsigned_value;
@@ -72,6 +76,7 @@ void merge_meta(Meta& stored, const Meta& incoming) {
     } else if (stored.unsigned_value != incoming.unsigned_value) {
         stored.unsigned_value = false;
     }
+    stored.dynamic = was_dynamic || incoming.dynamic;
 }
 
 long long bits_of(double value) {
@@ -266,7 +271,12 @@ std::string Emitter::field_declared_type(const std::string& class_name,
 Meta Emitter::meta_for_declared_type(const std::string& type) const {
     Meta result;
     result.kind = kind_of_declared_type(type);
-    const ClassInfo* klass = find_class(base_type_name(type));
+    // `any` and a bare generic parameter have no static kind
+    std::string base = base_type_name(type);
+    if (base == "any" || (base.size() == 1 && std::isupper(static_cast<unsigned char>(base[0])))) {
+        result.dynamic = true;
+    }
+    const ClassInfo* klass = find_class(base);
     if (!klass) {
         return result;
     }
@@ -1062,6 +1072,7 @@ bool Emitter::compile_function(int proto_index, std::string& error) {
                     Meta given = meta[static_cast<size_t>(callee_index + 1 + static_cast<int>(index))];
                     result.kind = given.kind;
                     result.class_name = given.class_name;
+                    result.dynamic = given.dynamic;
                     break;
                 }
             }
@@ -1319,6 +1330,7 @@ bool Emitter::compile_function(int proto_index, std::string& error) {
                 push(builder.CreateLoad(i64_type, local_slots[static_cast<size_t>(inst.operand2)]),
                      stored.kind);
                 meta[static_cast<size_t>(eval_depth - 1)].unsigned_value = stored.unsigned_value;
+                meta[static_cast<size_t>(eval_depth - 1)].dynamic = stored.dynamic;
                 meta[static_cast<size_t>(eval_depth - 1)].class_name = stored.class_name;
                 break;
             }
@@ -1338,7 +1350,7 @@ bool Emitter::compile_function(int proto_index, std::string& error) {
                     name == "__alloc" || name == "__free" || name == "__cstr" ||
                     name == "__os" || name == "__pow" || name == "__sin" || name == "__cos" ||
                     name == "__log" || name == "__exp" || name == "__tan" || name == "syscall" ||
-                    name == "__bind_extern" ||
+                    name == "__bind_extern" || name == "__type" ||
                     name == "std.io.println" || name == "std.io.print") {
                     function_names[static_cast<size_t>(eval_depth)] = name;
                     meta[static_cast<size_t>(eval_depth)].kind = Kind::Int;
@@ -1360,6 +1372,7 @@ bool Emitter::compile_function(int proto_index, std::string& error) {
                     meta[static_cast<size_t>(eval_depth - 1)].unsigned_value =
                         stored.unsigned_value;
                     meta[static_cast<size_t>(eval_depth - 1)].class_name = stored.class_name;
+                    meta[static_cast<size_t>(eval_depth - 1)].dynamic = stored.dynamic;
                 }
                 break;
             }
@@ -1851,6 +1864,37 @@ bool Emitter::compile_function(int proto_index, std::string& error) {
                         return fail("__cstr needs one argument");
                     }
                     builder.CreateStore(load(callee_index + 1), temp(callee_index));
+                    meta[static_cast<size_t>(callee_index)].kind = Kind::String;
+                    eval_depth = callee_index + 1;
+                    break;
+                }
+                if (name == "__type") {
+                    if (arg_count != 1) {
+                        return fail("__type needs one argument");
+                    }
+                    Kind argument = meta[static_cast<size_t>(callee_index + 1)].kind;
+                    std::string type_name;
+                    switch (argument) {
+                        case Kind::Null: type_name = "null"; break;
+                        case Kind::Bool: type_name = "bool"; break;
+                        case Kind::Float: type_name = "float"; break;
+                        case Kind::String: type_name = "string"; break;
+                        case Kind::Array:
+                        case Kind::StringArray: type_name = "array"; break;
+                        case Kind::Object: type_name = "object"; break;
+                        case Kind::Class: type_name = "class"; break;
+                        case Kind::Method: type_name = "function"; break;
+                        default:
+                            if (meta[static_cast<size_t>(callee_index + 1)].dynamic) {
+                                // an `any` may hold any kind at run time
+                                return fail("__type of a dynamically typed value is not supported");
+                            }
+                            type_name = "int";
+                            break;
+                    }
+                    builder.CreateStore(
+                        builder.CreatePtrToInt(builder.CreateGlobalString(type_name), i64_type),
+                        temp(callee_index));
                     meta[static_cast<size_t>(callee_index)].kind = Kind::String;
                     eval_depth = callee_index + 1;
                     break;
