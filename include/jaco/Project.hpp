@@ -26,6 +26,14 @@ struct ProjectConfig {
     std::vector<std::string> sources;
     std::string output = "build";
     std::string target = "vm";
+    // where each artifact goes; empty means <output>/dist, <output>/obj and
+    // <output> itself
+    std::string bin_output;
+    std::string obj_output;
+    std::string bc_output;
+    // everything listed here is built (llvm and/or bytecode); `target` is the
+    // old single-target setting still honored when this is empty
+    std::vector<std::string> targets;
     std::vector<DependencyConfig> dependencies;
     // where `jaco add <name>` looks a package up: a directory of <name>.toml
     // files, or a git URL cloned into deps/.index ([registry] index)

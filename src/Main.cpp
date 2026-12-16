@@ -2,6 +2,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <cstdint>
+#include <algorithm>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -227,7 +228,7 @@ std::string find_on_path(const std::string& program) {
 // to it and optionally runs it. Shared by `jaco run` and `jaco build`.
 int link_native_output(const std::string& object_path, const std::string& exe_path,
                        const NativeLinkInfo& link_info, bool run_after,
-                       const std::vector<std::string>& program_args) {
+                       const std::vector<std::string>& program_args, bool announce = true) {
     std::string c_compiler = find_on_path("clang");
     if (c_compiler.empty()) c_compiler = find_on_path("gcc");
     if (c_compiler.empty()) c_compiler = find_on_path("cc");
@@ -267,11 +268,15 @@ int link_native_output(const std::string& object_path, const std::string& exe_pa
                 std::filesystem::copy_options::overwrite_existing);
         }
     }
-    if (!run_after) {
-        std::cout << "executable: " << exe_path << "\n";
+    if (announce && !run_after) {
+        std::cout << "executable: " << exe_path << "\\n";
     }
     if (run_after) {
-        std::string run_command = "\"" + exe_path + "\"";
+        std::string run_target = exe_path;
+#ifdef _WIN32
+        std::replace(run_target.begin(), run_target.end(), '/', '\\');
+#endif
+        std::string run_command = "\"" + run_target + "\"";
         for (const std::string& program_arg : program_args) {
             run_command += " \"" + program_arg + "\"";
         }
@@ -459,12 +464,18 @@ int command_build(const std::vector<std::string>& args) {
     std::string manifest;
     std::string backend;
     bool run_after = false;
+    bool no_llvm = false;
+    bool no_bytecode = false;
     std::vector<std::string> program_args;
     for (size_t index = 0; index < args.size(); index++) {
         if (args[index] == "--backend" && index + 1 < args.size()) {
             backend = args[++index];
         } else if (args[index] == "--run") {
             run_after = true;
+        } else if (args[index] == "--no_llvm" || args[index] == "--no-llvm") {
+            no_llvm = true;
+        } else if (args[index] == "--no_bytecode" || args[index] == "--no-bytecode") {
+            no_bytecode = true;
         } else if (args[index] == "--") {
             program_args = tail(args, index + 1);
             break;
@@ -495,47 +506,100 @@ int command_build(const std::vector<std::string>& args) {
     NodePtr program = load_program(config.main, project_sources);
     Chunk compiled = compile_with_warnings(program);
     std::filesystem::create_directories(config.output);
-    // executables go to <output>/dist and objects to <output>/obj by default
-    std::string base = join_path(config.output, config.name);
-    std::string object_base = join_path(join_path(config.output, "obj"), config.name);
-    std::string executable_base = join_path(join_path(config.output, "dist"), config.name);
-    std::filesystem::create_directories(join_path(config.output, "obj"));
-    std::filesystem::create_directories(join_path(config.output, "dist"));
-    std::string chosen_backend = backend.empty() ? config.target : backend;
+    // each artifact has its own directory; old manifests only set `output`
+    std::string bin_dir = config.bin_output.empty()
+        ? join_path(config.output, "dist") : config.bin_output;
+    std::string obj_dir = config.obj_output.empty()
+        ? join_path(config.output, "obj") : config.obj_output;
+    std::string bc_dir = config.bc_output.empty() ? config.output : config.bc_output;
+    std::filesystem::create_directories(bin_dir);
+    std::filesystem::create_directories(obj_dir);
+    std::filesystem::create_directories(bc_dir);
 
-    if (chosen_backend == "vm") {
-        std::string output = base + ".jbc";
-        save_chunk(compiled, output);
-        if (!run_after) {
-            std::cout << "bytecode: " << output << "\n";
+    // what to build: --backend picks one, otherwise every listed target (or
+    // the old single `target`); the --no_* flags remove one
+    std::vector<std::string> targets = config.targets;
+    if (!backend.empty()) {
+        targets = {backend};
+    } else if (targets.empty()) {
+        targets = {config.target.empty() ? "vm" : config.target};
+    }
+    for (std::string& target : targets) {
+        if (target == "vm") {
+            target = "bytecode";
         }
-        if (run_after) {
-            std::vector<std::string> full_arguments = {config.main};
-            full_arguments.insert(full_arguments.end(), program_args.begin(), program_args.end());
+    }
+    auto drop_target = [&targets](const std::string& name) {
+        targets.erase(std::remove(targets.begin(), targets.end(), name), targets.end());
+    };
+    if (no_llvm) {
+        drop_target("llvm");
+    }
+    if (no_bytecode) {
+        drop_target("bytecode");
+    }
+    if (targets.empty()) {
+        std::cerr << "jaco: nothing to build (every target was disabled)\n";
+        return 1;
+    }
+
+    std::string built_executable;
+    for (const std::string& target : targets) {
+        if (target == "bytecode") {
+            std::string output = join_path(bc_dir, config.name + ".jbc");
+            save_chunk(compiled, output);
+            if (!run_after) {
+                std::cout << "bytecode: " << output << "\n";
+            }
+            continue;
+        }
+        if (target == "llvm") {
+            std::string output = join_path(obj_dir, config.name + ".o");
+            std::string error;
+            NativeLinkInfo link_info;
+            if (!emit_llvm_object(compiled, output, error, &link_info)) {
+                std::cerr << "jaco: " << error << "\n";
+                return 1;
+            }
+            if (!run_after) {
+                std::cout << "object: " << output << "\n";
+            }
+#ifdef _WIN32
+            std::string executable = join_path(bin_dir, config.name + ".exe");
+#else
+            std::string executable = join_path(bin_dir, config.name);
+#endif
+            int code = link_native_output(output, executable, link_info, false, program_args,
+                                        !run_after);
+            if (code != 0) {
+                return code;
+            }
+            built_executable = executable;
+            continue;
+        }
+        std::cerr << "jaco: unknown target '" << target
+                  << "' (use llvm or bytecode)\n";
+        return 1;
+    }
+
+    if (run_after) {
+        std::vector<std::string> full_arguments = {config.main};
+        full_arguments.insert(full_arguments.end(), program_args.begin(), program_args.end());
+        if (built_executable.empty()) {
             return run_chunk(compiled, full_arguments);
         }
-        return 0;
-    }
-    if (chosen_backend == "llvm") {
-        std::string output = object_base + ".o";
-        std::string error;
-        NativeLinkInfo link_info;
-        if (!emit_llvm_object(compiled, output, error, &link_info)) {
-            std::cerr << "jaco: " << error << "\n";
-            return 1;
-        }
-        if (!run_after) {
-            std::cout << "object: " << output << "\n";
-        }
+        std::string run_target = built_executable;
 #ifdef _WIN32
-        std::string executable = executable_base + ".exe";
-#else
-        std::string executable = executable_base;
+        // cmd.exe does not accept forward slashes in a program path
+        std::replace(run_target.begin(), run_target.end(), '/', '\\');
 #endif
-        return link_native_output(output, executable, link_info, run_after, program_args);
+        std::string run_command = "\"" + run_target + "\"";
+        for (const std::string& argument : program_args) {
+            run_command += " \"" + argument + "\"";
+        }
+        return std::system(run_command.c_str());
     }
-    std::cerr << "jaco: unknown backend '" << chosen_backend << "' (use vm or llvm)\n";
-    return 1;
+    return 0;
 }
 
 int command_format(const std::vector<std::string>& args) {
@@ -575,19 +639,26 @@ int command_init(const std::vector<std::string>& args) {
     std::string directory = args.empty() ? "." : args[0];
     std::filesystem::create_directories(directory);
     std::string manifest = join_path(directory, "jaco.toml");
-    std::string main_file = join_path(join_path(directory, "src"), "Main.ja");
+    std::string main_file = join_path(join_path(directory, "source"), "main.ja");
     if (std::filesystem::exists(manifest)) {
         std::cerr << "jaco: " << manifest << " already exists\n";
         return 1;
     }
+    std::string project_name = std::filesystem::path(
+        std::filesystem::absolute(directory)).filename().string();
+    if (project_name.empty()) {
+        project_name = "HelloWorld";
+    }
     write_text_file(manifest,
                   "[package]\n"
-                  "name = \"HelloWorld\"\n"
+                  "name = \"" + project_name + "\"\n"
                   "version = \"0.1.0\"\n"
-                  "main = \"src/Main.ja\"\n"
-                  "sources = [\"src\"]\n"
-                  "output = \"build\"\n"
-                  "target = \"vm\"\n"
+                  "main = \"source/main.ja\"\n"
+                  "sources = [\"source\"]\n"
+                  "bin_output = \"build/dist\"\n"
+                  "obj_output = \"build/obj\"\n"
+                  "bc_output = \"build/bc\"\n"
+                  "targets = [\"llvm\", \"bytecode\"]\n"
                   "\n"
                   "[dependencies]\n");
     write_text_file(main_file,

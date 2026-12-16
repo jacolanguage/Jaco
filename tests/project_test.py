@@ -164,6 +164,28 @@ def main():
     check(result.returncode != 0 and "not in the index" in (result.stdout + result.stderr),
           "an unknown package is reported", result.stdout + result.stderr)
 
+    # targets: every listed backend is built, --no_* skips one
+    dual = BUILD / "dual"
+    write(dual / "jaco.toml",
+          "[package]\nname = \"dual\"\nmain = \"source/main.ja\"\nsources = [\"source\"]\n"
+          "bin_output = \"build/dist\"\nobj_output = \"build/obj\"\nbc_output = \"build/bc\"\n"
+          "targets = [\"llvm\", \"bytecode\"]\n")
+    write(dual / "source" / "main.ja", "fn main() -> i32 { return 0 }\n")
+    result = run([jaco, "build", "--no_llvm"], dual)
+    check(result.returncode == 0 and (dual / "build" / "bc" / "dual.jbc").exists(),
+          "no_llvm still builds the bytecode", result.stdout + result.stderr)
+    check(not (dual / "build" / "dist").exists() or
+          not any((dual / "build" / "dist").iterdir()),
+          "no_llvm skips the executable", result.stdout + result.stderr)
+    result = run([jaco, "build"], dual)
+    if "LLVM support was not compiled in" not in (result.stdout + result.stderr):
+        executable = dual / "build" / "dist" / "dual.exe"
+        if not executable.exists():
+            executable = dual / "build" / "dist" / "dual"
+        check(result.returncode == 0 and executable.exists()
+              and (dual / "build" / "obj" / "dual.o").exists(),
+              "both targets build", result.stdout + result.stderr)
+
     if failures:
         print(f"{failures} failure(s)")
         return 1

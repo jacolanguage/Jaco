@@ -826,3 +826,14 @@ and an enum table (member values when constant) for the native backend.
   PATH, and rebuilding a -Dllvm=disabled tree used to overwrite it with a
   compiler that has no native backend (reported by the user). The no-LLVM
   build still runs the VM and its tests, it just never touches dist/.
+
+- Manifest layout and targets: `[package]` now takes `bin_output`,
+  `obj_output`, `bc_output` and `targets = ["llvm", "bytecode"]` - every
+  listed backend is built (objects in obj_output, executables in
+  bin_output, bytecode in bc_output). `--no_llvm` / `--no_bytecode` skip one
+  (`--no-llvm` / `--no-bytecode` are accepted too), `--backend` builds only
+  that one, and `--run` runs the native executable when one was built, the
+  VM otherwise. The older `output` and `target` keys still work: their
+  defaults place artifacts in `<output>/obj` and `<output>/dist` and build
+  the single `target`. `jaco init` writes the new layout with `source/`
+  (instead of `src/`) and names the package after the directory.

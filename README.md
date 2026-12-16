@@ -129,20 +129,26 @@ and `use_tabs`. The language server offers the same formatting
 [package]
 name = "HelloApp"
 version = "0.1.0"
-main = "src/Main.ja"
-sources = ["src"]
-output = "build"
-target = "vm"
+main = "source/main.ja"
+sources = ["source"]              # directories on the import search path
+bin_output = "build/dist"         # executables
+obj_output = "build/obj"          # object files
+bc_output = "build/bc"            # bytecode
+targets = ["llvm", "bytecode"]     # everything listed is built
 
 [dependencies]
 util = { path = "../util" }
 # shapes = { git = "https://github.com/you/shapes", tag = "v1.0" }
 ```
 
-`target` (or `--backend`) selects the backend: `vm` or `llvm`. With `llvm`,
-the object goes to `<output>/obj` and the executable to `<output>/dist`
-(`build/obj/HelloApp.o`, `build/dist/HelloApp.exe` with the manifest above);
-`jaco build --run` runs it without printing those paths.
+`sources` is where `import foo` looks for `foo.ja` in this project (each
+dependency's directory and `src/` are added on top). `targets` builds every
+listed backend - `jaco build --no_llvm` or `--no_bytecode` skips one, and
+`--backend llvm|vm` builds only that one. With `llvm`, the object goes to
+`obj_output` and the executable to `bin_output` (the defaults are
+`<output>/obj` and `<output>/dist` when these keys are absent); `jaco build
+--run` runs it without printing the paths. The older `output` and `target`
+keys are still read when the newer ones are absent.
 
 Dependencies put their directory and `src/` on the import search path, so with
 the manifest above `import util` finds `../util/src/util.ja`. `jaco fetch`

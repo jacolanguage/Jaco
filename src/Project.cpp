@@ -291,6 +291,17 @@ ProjectConfig load_project(const std::string& path) {
         config.main = text_field("main", config.main);
         config.output = text_field("output", config.output);
         config.target = text_field("target", config.target);
+        config.bin_output = text_field("bin_output", config.bin_output);
+        config.obj_output = text_field("obj_output", config.obj_output);
+        config.bc_output = text_field("bc_output", config.bc_output);
+        const TomlValue* targets = table.find("targets");
+        if (targets && targets->is_array()) {
+            for (const TomlValue& entry : targets->items()) {
+                if (entry.is_string()) {
+                    config.targets.push_back(entry.as_string());
+                }
+            }
+        }
         const TomlValue* sources = table.find("sources");
         if (sources && sources->is_array()) {
             for (const TomlValue& entry : sources->items()) {
