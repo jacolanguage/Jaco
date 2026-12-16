@@ -2288,7 +2288,9 @@ void Compiler::compile_class(const NodePtr& Node, bool is_struct) {
             if (!member->children.empty()) {
                 class_info.has_field_defaults = true;
             }
-        } else if (member->kind == NodeKind::Constructor) {
+        } else if (member->kind == NodeKind::Constructor ||
+                   (member->kind == NodeKind::FnDecl && member->name == "constructor")) {
+            // both `Class(...)` and `fn constructor(...)` are constructors
             class_info.has_constructor = true;
         }
     }

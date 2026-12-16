@@ -269,7 +269,10 @@ Value Vm::get_field(Value object, const std::string& name) {
         return null_value();
     }
     if (object.kind == ValueKind::Class) {
-        return find_method(object.class_data, name);
+        // static methods get the class value as `this`, like instance
+        // methods get the object (their first local slot is `this` too)
+        Value method = find_method(object.class_data, name);
+        return bind_method(method, object);
     }
     if (object.kind == ValueKind::Array) {
         if (name == "Length" || name == "len") {

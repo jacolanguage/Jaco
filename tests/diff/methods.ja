@@ -1,0 +1,37 @@
+class Animal {
+    i32 legs = 4;
+    fn speak() -> i32 { return 1 }
+    fn describe() -> string { return "animal" }
+}
+
+class Dog : Animal {
+    i32 tricks = 2;
+    fn speak() -> i32 { return 2 }
+    fn describe() -> string { return "dog with " + super->describe() }
+}
+
+class Counter {
+    i32 value;
+    static i32 created = 0;
+    constructor(i32 start) { this->value = start; Counter::created++; }
+    fn bump(i32 by) -> i32 { this->value = this->value + by; return this->value }
+    static fn twice(i32 n) -> i32 { return n * 2 }
+}
+
+fn main() -> i32 {
+    Animal animal = Animal()
+    __writeln(animal.legs)
+    __writeln(animal.speak())
+    Dog dog = Dog()
+    __writeln(dog.legs)
+    __writeln(dog.tricks)
+    __writeln(dog.speak())
+    __writeln(dog.describe())
+    Counter counter = Counter(10)
+    __writeln(Counter::created)
+    __writeln(counter.bump(5))
+    __writeln(Counter::twice(21))
+    Animal plain = Animal { legs: 8 }
+    __writeln(plain.legs)
+    return 0
+}
