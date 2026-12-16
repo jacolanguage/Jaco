@@ -1,0 +1,6 @@
+# Formatting for `jaco fmt` and the language server, like .clang-format.
+# Searched from the file's directory upward; the nearest file wins.
+
+indent_width = 4      # spaces per block level (1..16)
+max_blank_lines = 1   # empty lines kept in a row (0..9)
+use_tabs = false      # indent with tabs instead of spaces

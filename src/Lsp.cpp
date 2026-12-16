@@ -18,6 +18,7 @@
 #include "jaco/Common.hpp"
 #include "jaco/Compiler.hpp"
 #include "jaco/Diagnostics.hpp"
+#include "jaco/Formatter.hpp"
 #include "jaco/Json.hpp"
 #include "jaco/Parser.hpp"
 #include "jaco/Project.hpp"
@@ -830,6 +831,7 @@ int run_language_server() {
             completion.set("triggerCharacters", triggers);
             capabilities.set("completionProvider", completion);
             capabilities.set("definitionProvider", JsonValue::boolean(true));
+            capabilities.set("documentFormattingProvider", JsonValue::boolean(true));
             JsonValue server_info = JsonValue::object();
             server_info.set("name", JsonValue::string("jaco"));
             server_info.set("version", JsonValue::string("0.1.0"));
@@ -904,6 +906,33 @@ int run_language_server() {
                 DocumentIndex index = build_index(uri, found->second, line);
                 send_response(id, definition(index, uri, lines, line, character));
             }
+        } else if (method == "textDocument/formatting") {
+            std::string uri = message.at("params").at("textDocument").at("uri").as_string();
+            auto found = documents.find(uri);
+            JsonValue edits = JsonValue::array();
+            if (found != documents.end()) {
+                std::string document_path = uri_to_path(uri);
+                FormatOptions options = document_path.empty()
+                    ? FormatOptions() : load_format_options(document_path);
+                std::string formatted = format_source(found->second, options);
+                if (formatted != found->second) {
+                    std::vector<std::string> lines = split_lines(found->second);
+                    JsonValue start = JsonValue::object();
+                    start.set("line", JsonValue::integer(0));
+                    start.set("character", JsonValue::integer(0));
+                    JsonValue end = JsonValue::object();
+                    end.set("line", JsonValue::integer(static_cast<long long>(lines.size())));
+                    end.set("character", JsonValue::integer(0));
+                    JsonValue range = JsonValue::object();
+                    range.set("start", start);
+                    range.set("end", end);
+                    JsonValue edit = JsonValue::object();
+                    edit.set("range", range);
+                    edit.set("newText", JsonValue::string(formatted));
+                    edits.push(edit);
+                }
+            }
+            send_response(id, edits);
         } else if (is_request) {
             send_error(id, -32601, "method not supported: " + method);
         }

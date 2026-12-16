@@ -438,7 +438,7 @@ int command_format(const std::vector<std::string>& args) {
         return 1;
     }
     std::string source = read_text_file(path);
-    std::string formatted = format_source(source);
+    std::string formatted = format_source(source, load_format_options(path));
     if (check_only) {
         if (formatted != source) {
             std::cout << path << " is not formatted\n";

@@ -135,6 +135,17 @@ def main():
         print("FAIL operator methods produced diagnostics", diagnostics)
         failures += 1
 
+    unformatted = "fn main() -> i32 {\nreturn 0\n}\n"
+    client.diagnostics(uri, unformatted, 43)
+    response = client.request(400, "textDocument/formatting", {
+        "textDocument": {"uri": uri},
+        "options": {"tabSize": 4, "insertSpaces": True},
+    })
+    edits = response["result"]
+    if len(edits) != 1 or edits[0]["newText"] != "fn main() -> i32 {\n    return 0\n}\n":
+        print("FAIL formatting", edits)
+        failures += 1
+
     with_import = "import std/io\n\nfn main() -> i32 {\n    std::io::println(\"ok\")\n    return 0\n}\n"
     diagnostics = client.diagnostics(uri, with_import, 4)
     if diagnostics:

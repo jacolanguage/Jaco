@@ -101,6 +101,19 @@ def main():
         print("FAIL an unformatted file should fail --check")
         failures += 1
 
+    # the nearest .jaformat wins over the repository one
+    config = WORK / ".jaformat"
+    config.write_text("indent_width = 2\nmax_blank_lines = 0\nuse_tabs = true\n",
+                      encoding="utf-8")
+    path.write_text(INPUT, encoding="utf-8")
+    subprocess.run([jaco, "fmt", str(path)], capture_output=True, text=True)
+    actual = path.read_text(encoding="utf-8").replace("\r\n", "\n")
+    config.unlink()
+    if "\n\tclass   Point{" not in actual or "\n\n" in actual:
+        print("FAIL .jaformat options were not applied")
+        print(actual)
+        failures += 1
+
     if failures:
         print(f"{failures} failure(s)")
         return 1

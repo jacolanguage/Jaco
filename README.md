@@ -116,6 +116,11 @@ Any command accepts `--json` (before a `--`): diagnostics become one JSON
 object per line on stderr, e.g.
 `{"severity":"error","message":"undefined name 'x'","file":"app.ja","line":3}`.
 
+`jaco fmt` reads `.jaformat` from the file's directory (or the nearest parent),
+like `.clang-format`: a small TOML file with `indent_width`, `max_blank_lines`
+and `use_tabs`. The language server offers the same formatting
+(`textDocument/formatting`), so editors can format on save.
+
 ## Project files
 
 `jaco.toml` is the project manifest, TOML like Cargo's. `jaco init` writes one:
