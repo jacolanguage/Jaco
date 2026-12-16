@@ -1,1 +1,1 @@
-calling a dynamically typed value is only supported for bound methods
+closures are not supported

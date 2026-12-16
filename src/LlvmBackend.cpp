@@ -177,6 +177,8 @@ private:
     std::map<std::string, int> method_protos;
     std::map<int, std::string> method_owners;
     std::map<std::string, GlobalVariable*> field_default_slots;
+    // one uniform-signature forwarder per function used as a value
+    std::map<int, Function*> function_thunks;
     // runtime class ids: a boxed object's tag names its class, and every
     // instance stores its own id so inherited overrides dispatch right
     std::map<std::string, int> class_ids;
@@ -193,6 +195,7 @@ private:
     std::string find_method_owner(const std::string& class_name, const std::string& method) const;
     GlobalVariable* default_slot(const std::string& key);
     int class_id_of(const std::string& name) const;
+    Function* function_thunk(int proto_index);
 
     void collect_library(const std::string& library, const std::string& import_library);
     GlobalVariable* global_slot(const std::string& name);
@@ -286,6 +289,12 @@ Meta Emitter::meta_for_declared_type(const std::string& type) const {
         } else {
             result.kind = Kind::Box;
         }
+        return result;
+    }
+    // a function type is a tagged box too (the tag names the function)
+    if (type.compare(0, 3, "fn(") == 0) {
+        result.kind = Kind::Box;
+        result.dynamic = true;
         return result;
     }
     // a bare generic parameter has no static kind
@@ -469,6 +478,41 @@ int Emitter::class_id_of(const std::string& name) const {
     }
     auto found = class_ids.find(klass->name);
     return found == class_ids.end() ? -1 : found->second;
+}
+
+// A forwarder with one uniform signature - (i64 x 8, i64 argc) -> i64 - so a
+// function value can be called without knowing which function it is at
+// compile time. The box stores this pointer; the real function is called with
+// its own signature here.
+Function* Emitter::function_thunk(int proto_index) {
+    auto found = function_thunks.find(proto_index);
+    if (found != function_thunks.end()) {
+        return found->second;
+    }
+    const FunctionProto& proto = *program_chunk->functions[static_cast<size_t>(proto_index)];
+    if (proto.is_method || proto.variadic_index >= 0 || proto.params.size() > 8) {
+        return nullptr;
+    }
+    Type* i64_type = Type::getInt64Ty(context);
+    FunctionType* thunk_type = FunctionType::get(i64_type, std::vector<Type*>(9, i64_type), false);
+    Function* thunk = Function::Create(thunk_type, Function::InternalLinkage,
+                                      "thunk_" + std::to_string(proto_index), module.get());
+    BasicBlock* block = BasicBlock::Create(context, "entry", thunk);
+    IRBuilder<> builder(block);
+    std::vector<Value*> call_args;
+    auto argument = thunk->arg_begin();
+    for (size_t index = 0; index < proto.params.size(); index++) {
+        call_args.push_back(&*(argument + static_cast<long>(index)));
+    }
+    call_args.push_back(&*(argument + 8));   // argc
+    queue.push_back(proto_index);
+    Function* callee = module->getFunction("fn_" + std::to_string(proto_index));
+    if (!callee) {
+        return nullptr;
+    }
+    builder.CreateRet(builder.CreateCall(callee, call_args));
+    function_thunks[proto_index] = thunk;
+    return thunk;
 }
 
 void Emitter::collect_library(const std::string& library, const std::string& import_library) {
@@ -1112,6 +1156,25 @@ bool Emitter::compile_function(int proto_index, std::string& error) {
         }
     };
 
+    // a function value passed as an argument: a box whose tag names the proto
+    // and whose payload is the uniform-signature thunk
+    auto box_function = [&](int slot) -> Value* {
+        auto token = function_names.find(static_cast<size_t>(slot));
+        if (token == function_names.end()) {
+            return nullptr;
+        }
+        auto target = function_indices.find(token->second);
+        if (target == function_indices.end()) {
+            return nullptr;
+        }
+        Function* thunk = function_thunk(target->second);
+        if (!thunk) {
+            return nullptr;
+        }
+        return make_box(ConstantInt::get(i64_type, 10000 + target->second),
+                        builder.CreatePtrToInt(thunk, i64_type));
+    };
+
     // a VM-style [count][capacity][elements] array from stack slots
     auto pack_array = [&](int base_slot, int count, bool box_elements) -> Value* {
         Value* memory = builder.CreateCall(
@@ -1178,6 +1241,16 @@ bool Emitter::compile_function(int proto_index, std::string& error) {
             // an `any` destination gets a tagged box
             if (dynamic_destination) {
                 Value* boxed = box_value(raw, meta[static_cast<size_t>(slot)]);
+                if (!boxed) {
+                    return {};
+                }
+                raw = boxed;
+            }
+            // a function type takes a boxed function value
+            if (index < callee_proto.param_types.size() &&
+                callee_proto.param_types[index].compare(0, 3, "fn(") == 0 &&
+                meta[static_cast<size_t>(slot)].kind != Kind::Box) {
+                Value* boxed = box_function(slot);
                 if (!boxed) {
                     return {};
                 }
@@ -1970,25 +2043,23 @@ bool Emitter::compile_function(int proto_index, std::string& error) {
                 }
                 if (meta[static_cast<size_t>(callee_index)].kind == Kind::Box) {
                     std::string method = meta[static_cast<size_t>(callee_index)].method_name;
-                    if (method.empty()) {
-                        return fail("calling a dynamically typed value is only supported for "
-                                    "bound methods");
-                    }
                     // every implementation the box could hold
                     std::vector<int> candidates;
-                    for (const std::string& class_name : class_names) {
-                        std::string owner = find_method_owner(class_name, method);
-                        if (owner.empty()) {
-                            continue;
-                        }
-                        auto found_proto = method_protos.find(owner + "::" + method);
-                        if (found_proto != method_protos.end() &&
-                            std::find(candidates.begin(), candidates.end(), found_proto->second) ==
-                                candidates.end()) {
-                            candidates.push_back(found_proto->second);
+                    if (!method.empty()) {
+                        for (const std::string& class_name : class_names) {
+                            std::string owner = find_method_owner(class_name, method);
+                            if (owner.empty()) {
+                                continue;
+                            }
+                            auto found_proto = method_protos.find(owner + "::" + method);
+                            if (found_proto != method_protos.end() &&
+                                std::find(candidates.begin(), candidates.end(),
+                                          found_proto->second) == candidates.end()) {
+                                candidates.push_back(found_proto->second);
+                            }
                         }
                     }
-                    if (candidates.empty()) {
+                    if (!method.empty() && candidates.empty()) {
                         // nothing implements it: the VM gives null
                         builder.CreateStore(ConstantInt::get(i64_type, 0), temp(callee_index));
                         meta[static_cast<size_t>(callee_index)] = Meta{};
@@ -2012,49 +2083,69 @@ bool Emitter::compile_function(int proto_index, std::string& error) {
                         i64_type,
                         builder.CreateGEP(i64_type, pointer, ConstantInt::get(i64_type, 1)));
                     Meta call_meta;
-                    bool first_candidate = true;
-                    for (int candidate : candidates) {
-                        const FunctionProto& candidate_proto =
-                            *program_chunk->functions[static_cast<size_t>(candidate)];
-                        BasicBlock* call_block = BasicBlock::Create(
-                            context, "dynamic_impl_" + std::to_string(candidate), function);
-                        BasicBlock* next = BasicBlock::Create(context, "dynamic_next", function);
-                        builder.CreateCondBr(
-                            builder.CreateICmpEQ(
-                                tag, ConstantInt::get(i64_type, 10000 + candidate)),
-                            call_block, next);
-                        builder.SetInsertPoint(call_block);
-                        std::vector<Value*> call_args;
-                        call_args.push_back(receiver);
-                        std::vector<Value*> marshalled =
-                            marshal_args(candidate_proto, callee_index, arg_count);
-                        if (marshalled.empty()) {
-                            return fail("cannot pass this value to a dynamically typed parameter");
+                    if (method.empty()) {
+                        // a plain function value: the box holds a thunk with
+                        // one uniform signature, so there are no per-function
+                        // branches here
+                        Value* thunk_pointer = builder.CreateIntToPtr(receiver, pointer_type);
+                        std::vector<Value*> thunk_args;
+                        for (int index = 0; index < 8; index++) {
+                            thunk_args.push_back(index < arg_count
+                                ? load(callee_index + 1 + index)
+                                : static_cast<Value*>(ConstantInt::get(i64_type, 0)));
                         }
-                        call_args.insert(call_args.end(), marshalled.begin(), marshalled.end());
-                        queue.push_back(candidate);
-                        Function* callee =
-                            module->getFunction("fn_" + std::to_string(candidate));
-                        if (!callee) {
-                            return fail("internal: dynamic method was not declared");
-                        }
-                        Value* called = builder.CreateCall(callee, call_args);
+                        thunk_args.push_back(ConstantInt::get(i64_type, arg_count));
+                        FunctionType* thunk_type = FunctionType::get(
+                            i64_type, std::vector<Type*>(9, i64_type), false);
+                        Value* called = builder.CreateCall(thunk_type, thunk_pointer, thunk_args);
                         BasicBlock* call_end = builder.GetInsertBlock();
                         builder.CreateBr(after);
                         incoming.push_back({call_end, called});
-                        Meta candidate_meta =
-                            result_meta_for(candidate_proto, callee_index, arg_count);
-                        if (first_candidate) {
-                            call_meta = candidate_meta;
-                            first_candidate = false;
-                        } else if (call_meta.kind != candidate_meta.kind) {
-                            call_meta = Meta{};
+                    } else {
+                        bool first_candidate = true;
+                        for (int candidate : candidates) {
+                            const FunctionProto& candidate_proto =
+                                *program_chunk->functions[static_cast<size_t>(candidate)];
+                            BasicBlock* call_block = BasicBlock::Create(
+                                context, "dynamic_impl_" + std::to_string(candidate), function);
+                            BasicBlock* next = BasicBlock::Create(context, "dynamic_next", function);
+                            builder.CreateCondBr(
+                                builder.CreateICmpEQ(
+                                    tag, ConstantInt::get(i64_type, 10000 + candidate)),
+                                call_block, next);
+                            builder.SetInsertPoint(call_block);
+                            std::vector<Value*> call_args;
+                            call_args.push_back(receiver);
+                            std::vector<Value*> marshalled =
+                                marshal_args(candidate_proto, callee_index, arg_count);
+                            if (marshalled.empty()) {
+                                return fail("cannot pass this value to a dynamically typed parameter");
+                            }
+                            call_args.insert(call_args.end(), marshalled.begin(), marshalled.end());
+                            queue.push_back(candidate);
+                            Function* callee =
+                                module->getFunction("fn_" + std::to_string(candidate));
+                            if (!callee) {
+                                return fail("internal: dynamic method was not declared");
+                            }
+                            Value* called = builder.CreateCall(callee, call_args);
+                            BasicBlock* call_end = builder.GetInsertBlock();
+                            builder.CreateBr(after);
+                            incoming.push_back({call_end, called});
+                            Meta candidate_meta =
+                                result_meta_for(candidate_proto, callee_index, arg_count);
+                            if (first_candidate) {
+                                call_meta = candidate_meta;
+                                first_candidate = false;
+                            } else if (call_meta.kind != candidate_meta.kind) {
+                                call_meta = Meta{};
+                            }
+                            builder.SetInsertPoint(next);
                         }
-                        builder.SetInsertPoint(next);
+                        BasicBlock* default_end = builder.GetInsertBlock();
+                        builder.CreateBr(after);
+                        incoming.push_back({default_end, ConstantInt::get(i64_type, 0)});
                     }
-                    BasicBlock* default_end = builder.GetInsertBlock();
-                    builder.CreateBr(after);
-                    incoming.push_back({default_end, ConstantInt::get(i64_type, 0)});
                     builder.SetInsertPoint(after);
                     PHINode* result_phi = builder.CreatePHI(
                         i64_type, static_cast<unsigned>(incoming.size()));
@@ -2673,6 +2764,17 @@ bool Emitter::compile_function(int proto_index, std::string& error) {
                         Value* boxed = box_value(raw, meta[static_cast<size_t>(slot)]);
                         if (!boxed) {
                             return fail("cannot pass this value to a dynamically typed parameter");
+                        }
+                        raw = boxed;
+                    }
+                    // a function type takes a boxed function value
+                    if (index < callee_proto.param_types.size() &&
+                        callee_proto.param_types[index].compare(0, 3, "fn(") == 0 &&
+                        meta[static_cast<size_t>(slot)].kind != Kind::Box) {
+                        Value* boxed = box_function(slot);
+                        if (!boxed) {
+                            return fail("expected a function value for parameter " +
+                                        std::to_string(index) + " of '" + name + "'");
                         }
                         raw = boxed;
                     }
