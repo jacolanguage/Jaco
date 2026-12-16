@@ -247,12 +247,12 @@ compile error. The check understands `if`/`else`, block fallthrough, `switch`
 clauses (with fallthrough and a `default`) and `match` arms (with `_`); loops
 are never assumed to terminate.
 
-Missing arguments are `null` unless a default exists. Use `skiparg` to use the
+Missing arguments are `null` unless a default exists. Use `default` to use the
 default for one position in the middle of a call:
 
 ```ja
 fn combine(i32 a = 1, i32 b = 2, i32 c = 3) -> i32 { return a * 100 + b * 10 + c }
-combine(7, skiparg, 9)   // 729
+combine(7, default, 9)   // 729
 ```
 
 ## Member access and `this`

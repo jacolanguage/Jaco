@@ -21,10 +21,10 @@ namespace Jaco {
 Vm::Vm() {
     install_standard_library(*this);
     install_ffi(*this);
-    skip_argument_marker = native_value("skiparg", [](Vm&, std::vector<Value>&) {
+    default_argument_marker = native_value("default", [](Vm&, std::vector<Value>&) {
         return null_value();
     });
-    set_global("skiparg", skip_argument_marker);
+    set_global("default", default_argument_marker);
     root_provider_id = gc_add_root_provider([this](GcMarker& marker) {
         for (const Value& value : stack) {
             marker.value(value);
@@ -35,7 +35,7 @@ Vm::Vm() {
         for (const auto& pair : global_values) {
             marker.value(pair.second);
         }
-        marker.value(skip_argument_marker);
+        marker.value(default_argument_marker);
     });
 }
 
@@ -165,7 +165,7 @@ void Vm::setup_function_call(Value callee, const std::vector<Value>& args) {
     size_t fixed_count = variadic_index >= 0 ? static_cast<size_t>(variadic_index) : args.size();
     for (size_t index = 0; index < args.size() && index < fixed_count; index++) {
         size_t slot = static_cast<size_t>(offset) + index;
-        if (slot < new_frame->slots.size() && !values_equal(args[index], skip_argument_marker)) {
+        if (slot < new_frame->slots.size() && !values_equal(args[index], default_argument_marker)) {
             new_frame->slots[slot] = args[index];
         }
     }

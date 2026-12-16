@@ -32,6 +32,10 @@
           "named": true
         },
         {
+          "type": "default_arg",
+          "named": true
+        },
+        {
           "type": "float",
           "named": true
         },
@@ -73,10 +77,6 @@
         },
         {
           "type": "range_expression",
-          "named": true
-        },
-        {
-          "type": "skiparg",
           "named": true
         },
         {
@@ -143,6 +143,10 @@
           "named": true
         },
         {
+          "type": "default_arg",
+          "named": true
+        },
+        {
           "type": "float",
           "named": true
         },
@@ -184,10 +188,6 @@
         },
         {
           "type": "range_expression",
-          "named": true
-        },
-        {
-          "type": "skiparg",
           "named": true
         },
         {
@@ -321,6 +321,10 @@
           "named": true
         },
         {
+          "type": "default_arg",
+          "named": true
+        },
+        {
           "type": "float",
           "named": true
         },
@@ -362,10 +366,6 @@
         },
         {
           "type": "range_expression",
-          "named": true
-        },
-        {
-          "type": "skiparg",
           "named": true
         },
         {
@@ -520,6 +520,10 @@
           "named": true
         },
         {
+          "type": "default_arg",
+          "named": true
+        },
+        {
           "type": "designated_initializer",
           "named": true
         },
@@ -565,10 +569,6 @@
         },
         {
           "type": "range_expression",
-          "named": true
-        },
-        {
-          "type": "skiparg",
           "named": true
         },
         {
@@ -624,6 +624,10 @@
             "named": true
           },
           {
+            "type": "default_arg",
+            "named": true
+          },
+          {
             "type": "float",
             "named": true
           },
@@ -665,10 +669,6 @@
           },
           {
             "type": "range_expression",
-            "named": true
-          },
-          {
-            "type": "skiparg",
             "named": true
           },
           {
@@ -715,6 +715,10 @@
           "named": true
         },
         {
+          "type": "default_arg",
+          "named": true
+        },
+        {
           "type": "float",
           "named": true
         },
@@ -756,10 +760,6 @@
         },
         {
           "type": "range_expression",
-          "named": true
-        },
-        {
-          "type": "skiparg",
           "named": true
         },
         {
@@ -819,6 +819,10 @@
         },
         {
           "type": "continue_statement",
+          "named": true
+        },
+        {
+          "type": "default_arg",
           "named": true
         },
         {
@@ -898,10 +902,6 @@
           "named": true
         },
         {
-          "type": "skiparg",
-          "named": true
-        },
-        {
           "type": "string",
           "named": true
         },
@@ -961,6 +961,10 @@
           "named": true
         },
         {
+          "type": "default_arg",
+          "named": true
+        },
+        {
           "type": "float",
           "named": true
         },
@@ -1002,10 +1006,6 @@
         },
         {
           "type": "range_expression",
-          "named": true
-        },
-        {
-          "type": "skiparg",
           "named": true
         },
         {
@@ -1119,6 +1119,11 @@
     "fields": {}
   },
   {
+    "type": "default_arg",
+    "named": true,
+    "fields": {}
+  },
+  {
     "type": "designated_initializer",
     "named": true,
     "fields": {
@@ -1159,6 +1164,10 @@
         },
         {
           "type": "cast_expression",
+          "named": true
+        },
+        {
+          "type": "default_arg",
           "named": true
         },
         {
@@ -1203,10 +1212,6 @@
         },
         {
           "type": "range_expression",
-          "named": true
-        },
-        {
-          "type": "skiparg",
           "named": true
         },
         {
@@ -1266,6 +1271,10 @@
         },
         {
           "type": "continue_statement",
+          "named": true
+        },
+        {
+          "type": "default_arg",
           "named": true
         },
         {
@@ -1345,10 +1354,6 @@
           "named": true
         },
         {
-          "type": "skiparg",
-          "named": true
-        },
-        {
           "type": "string",
           "named": true
         },
@@ -1419,6 +1424,10 @@
           "named": true
         },
         {
+          "type": "default_arg",
+          "named": true
+        },
+        {
           "type": "float",
           "named": true
         },
@@ -1460,10 +1469,6 @@
         },
         {
           "type": "range_expression",
-          "named": true
-        },
-        {
-          "type": "skiparg",
           "named": true
         },
         {
@@ -1518,6 +1523,10 @@
           "named": true
         },
         {
+          "type": "default_arg",
+          "named": true
+        },
+        {
           "type": "float",
           "named": true
         },
@@ -1559,10 +1568,6 @@
         },
         {
           "type": "range_expression",
-          "named": true
-        },
-        {
-          "type": "skiparg",
           "named": true
         },
         {
@@ -1714,6 +1719,10 @@
           "named": true
         },
         {
+          "type": "default_arg",
+          "named": true
+        },
+        {
           "type": "float",
           "named": true
         },
@@ -1755,10 +1764,6 @@
         },
         {
           "type": "range_expression",
-          "named": true
-        },
-        {
-          "type": "skiparg",
           "named": true
         },
         {
@@ -1830,6 +1835,10 @@
           "named": true
         },
         {
+          "type": "default_arg",
+          "named": true
+        },
+        {
           "type": "float",
           "named": true
         },
@@ -1871,10 +1880,6 @@
         },
         {
           "type": "range_expression",
-          "named": true
-        },
-        {
-          "type": "skiparg",
           "named": true
         },
         {
@@ -1945,6 +1950,10 @@
         },
         {
           "type": "continue_statement",
+          "named": true
+        },
+        {
+          "type": "default_arg",
           "named": true
         },
         {
@@ -2028,10 +2037,6 @@
           "named": true
         },
         {
-          "type": "skiparg",
-          "named": true
-        },
-        {
           "type": "string",
           "named": true
         },
@@ -2100,6 +2105,10 @@
         },
         {
           "type": "continue_statement",
+          "named": true
+        },
+        {
+          "type": "default_arg",
           "named": true
         },
         {
@@ -2176,10 +2185,6 @@
         },
         {
           "type": "return_statement",
-          "named": true
-        },
-        {
-          "type": "skiparg",
           "named": true
         },
         {
@@ -2351,6 +2356,10 @@
           "named": true
         },
         {
+          "type": "default_arg",
+          "named": true
+        },
+        {
           "type": "do_while_statement",
           "named": true
         },
@@ -2424,10 +2433,6 @@
         },
         {
           "type": "return_statement",
-          "named": true
-        },
-        {
-          "type": "skiparg",
           "named": true
         },
         {
@@ -2531,6 +2536,10 @@
             "named": true
           },
           {
+            "type": "default_arg",
+            "named": true
+          },
+          {
             "type": "float",
             "named": true
           },
@@ -2572,10 +2581,6 @@
           },
           {
             "type": "range_expression",
-            "named": true
-          },
-          {
-            "type": "skiparg",
             "named": true
           },
           {
@@ -2622,6 +2627,10 @@
           "named": true
         },
         {
+          "type": "default_arg",
+          "named": true
+        },
+        {
           "type": "float",
           "named": true
         },
@@ -2663,10 +2672,6 @@
         },
         {
           "type": "range_expression",
-          "named": true
-        },
-        {
-          "type": "skiparg",
           "named": true
         },
         {
@@ -2721,6 +2726,10 @@
           "named": true
         },
         {
+          "type": "default_arg",
+          "named": true
+        },
+        {
           "type": "float",
           "named": true
         },
@@ -2766,10 +2775,6 @@
         },
         {
           "type": "range_expression",
-          "named": true
-        },
-        {
-          "type": "skiparg",
           "named": true
         },
         {
@@ -2895,6 +2900,10 @@
           "named": true
         },
         {
+          "type": "default_arg",
+          "named": true
+        },
+        {
           "type": "float",
           "named": true
         },
@@ -2936,10 +2945,6 @@
         },
         {
           "type": "range_expression",
-          "named": true
-        },
-        {
-          "type": "skiparg",
           "named": true
         },
         {
@@ -2990,6 +2995,10 @@
           "named": true
         },
         {
+          "type": "default_arg",
+          "named": true
+        },
+        {
           "type": "float",
           "named": true
         },
@@ -3035,10 +3044,6 @@
         },
         {
           "type": "range_expression",
-          "named": true
-        },
-        {
-          "type": "skiparg",
           "named": true
         },
         {
@@ -3099,6 +3104,10 @@
             "named": true
           },
           {
+            "type": "default_arg",
+            "named": true
+          },
+          {
             "type": "float",
             "named": true
           },
@@ -3140,10 +3149,6 @@
           },
           {
             "type": "range_expression",
-            "named": true
-          },
-          {
-            "type": "skiparg",
             "named": true
           },
           {
@@ -3206,6 +3211,10 @@
           "named": true
         },
         {
+          "type": "default_arg",
+          "named": true
+        },
+        {
           "type": "float",
           "named": true
         },
@@ -3247,10 +3256,6 @@
         },
         {
           "type": "range_expression",
-          "named": true
-        },
-        {
-          "type": "skiparg",
           "named": true
         },
         {
@@ -3338,6 +3343,10 @@
           "named": true
         },
         {
+          "type": "default_arg",
+          "named": true
+        },
+        {
           "type": "float",
           "named": true
         },
@@ -3383,10 +3392,6 @@
         },
         {
           "type": "range_expression",
-          "named": true
-        },
-        {
-          "type": "skiparg",
           "named": true
         },
         {
@@ -3458,6 +3463,10 @@
           "named": true
         },
         {
+          "type": "default_arg",
+          "named": true
+        },
+        {
           "type": "float",
           "named": true
         },
@@ -3499,10 +3508,6 @@
         },
         {
           "type": "range_expression",
-          "named": true
-        },
-        {
-          "type": "skiparg",
           "named": true
         },
         {
@@ -3572,6 +3577,10 @@
           "named": true
         },
         {
+          "type": "default_arg",
+          "named": true
+        },
+        {
           "type": "float",
           "named": true
         },
@@ -3613,10 +3622,6 @@
         },
         {
           "type": "range_expression",
-          "named": true
-        },
-        {
-          "type": "skiparg",
           "named": true
         },
         {
@@ -3667,6 +3672,10 @@
           "named": true
         },
         {
+          "type": "default_arg",
+          "named": true
+        },
+        {
           "type": "float",
           "named": true
         },
@@ -3708,10 +3717,6 @@
         },
         {
           "type": "range_expression",
-          "named": true
-        },
-        {
-          "type": "skiparg",
           "named": true
         },
         {
@@ -3778,6 +3783,10 @@
           "named": true
         },
         {
+          "type": "default_arg",
+          "named": true
+        },
+        {
           "type": "float",
           "named": true
         },
@@ -3819,10 +3828,6 @@
         },
         {
           "type": "range_expression",
-          "named": true
-        },
-        {
-          "type": "skiparg",
           "named": true
         },
         {
@@ -3878,6 +3883,10 @@
           "named": true
         },
         {
+          "type": "default_arg",
+          "named": true
+        },
+        {
           "type": "float",
           "named": true
         },
@@ -3919,10 +3928,6 @@
         },
         {
           "type": "range_expression",
-          "named": true
-        },
-        {
-          "type": "skiparg",
           "named": true
         },
         {
@@ -3973,6 +3978,10 @@
           "named": true
         },
         {
+          "type": "default_arg",
+          "named": true
+        },
+        {
           "type": "float",
           "named": true
         },
@@ -4014,10 +4023,6 @@
         },
         {
           "type": "range_expression",
-          "named": true
-        },
-        {
-          "type": "skiparg",
           "named": true
         },
         {
@@ -4218,6 +4223,10 @@
           "named": true
         },
         {
+          "type": "default_arg",
+          "named": true
+        },
+        {
           "type": "float",
           "named": true
         },
@@ -4259,10 +4268,6 @@
         },
         {
           "type": "range_expression",
-          "named": true
-        },
-        {
-          "type": "skiparg",
           "named": true
         },
         {
@@ -4313,6 +4318,10 @@
           "named": true
         },
         {
+          "type": "default_arg",
+          "named": true
+        },
+        {
           "type": "float",
           "named": true
         },
@@ -4354,10 +4363,6 @@
         },
         {
           "type": "range_expression",
-          "named": true
-        },
-        {
-          "type": "skiparg",
           "named": true
         },
         {
@@ -4465,6 +4470,10 @@
           "named": true
         },
         {
+          "type": "default_arg",
+          "named": true
+        },
+        {
           "type": "float",
           "named": true
         },
@@ -4506,10 +4515,6 @@
         },
         {
           "type": "range_expression",
-          "named": true
-        },
-        {
-          "type": "skiparg",
           "named": true
         },
         {
@@ -4600,6 +4605,10 @@
           "named": true
         },
         {
+          "type": "default_arg",
+          "named": true
+        },
+        {
           "type": "float",
           "named": true
         },
@@ -4645,10 +4654,6 @@
         },
         {
           "type": "range_expression",
-          "named": true
-        },
-        {
-          "type": "skiparg",
           "named": true
         },
         {
@@ -4742,6 +4747,10 @@
           "named": true
         },
         {
+          "type": "default_arg",
+          "named": true
+        },
+        {
           "type": "do_while_statement",
           "named": true
         },
@@ -4815,10 +4824,6 @@
         },
         {
           "type": "return_statement",
-          "named": true
-        },
-        {
-          "type": "skiparg",
           "named": true
         },
         {
@@ -5245,10 +5250,6 @@
     "named": false
   },
   {
-    "type": "skiparg",
-    "named": true
-  },
-  {
     "type": "static",
     "named": false
   },
@@ -5258,11 +5259,11 @@
   },
   {
     "type": "string",
-    "named": true
+    "named": false
   },
   {
     "type": "string",
-    "named": false
+    "named": true
   },
   {
     "type": "struct",

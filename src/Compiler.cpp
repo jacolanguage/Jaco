@@ -77,7 +77,7 @@ Chunk Compiler::compile(const NodePtr& program, int level, std::vector<std::stri
     warnings_out = warnings;
     static const char* native_names[] = {
         "__write", "__writeln", "__ewrite", "__ewriteln", "__input", "__read_line",
-        "__read_file", "__write_file", "__exists", "__os", "skiparg", "__bind_extern", "__new_array",
+        "__read_file", "__write_file", "__exists", "__os", "default", "__bind_extern", "__new_array",
         "__alloc", "__free", "__cstr",
         "__peek_i32", "__poke_i32", "__peek_i64", "__poke_i64",
         "__peek_f32", "__poke_f32", "__peek_f64", "__poke_f64",

@@ -3,7 +3,7 @@ fn combine(i32 a = 1, i32 b = 2, i32 c = 3) -> i32 { return a * 100 + b * 10 + c
 fn main() -> i32 {
     __writeln(combine())
     __writeln(combine(7))
-    __writeln(combine(7, skiparg, 9))
-    __writeln(combine(skiparg, 8))
+    __writeln(combine(7, default, 9))
+    __writeln(combine(default, 8))
     return 0
 }

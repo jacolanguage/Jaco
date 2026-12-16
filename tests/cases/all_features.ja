@@ -205,7 +205,7 @@ fn main() -> i32 {
     }
 
     // functions
-    io::println("defaults:", combine(), combine(7), combine(7, skiparg, 9))
+    io::println("defaults:", combine(), combine(7), combine(7, default, 9))
     io::println("variadic:", total(1, 2, 3, 4))
     io::println("generic:", identity(5), identity("text"))
     io::println("recursion:", fib(10))

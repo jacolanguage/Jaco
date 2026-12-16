@@ -375,9 +375,9 @@
       "type": "STRING",
       "value": "null"
     },
-    "skiparg": {
+    "default_arg": {
       "type": "STRING",
-      "value": "skiparg"
+      "value": "default"
     },
     "type": {
       "type": "CHOICE",
@@ -2726,7 +2726,7 @@
         },
         {
           "type": "SYMBOL",
-          "name": "skiparg"
+          "name": "default_arg"
         },
         {
           "type": "SYMBOL",
@@ -3920,6 +3920,9 @@
     [
       "expression_statement",
       "for_statement"
+    ],
+    [
+      "case_clause"
     ],
     [
       "do_while_statement",

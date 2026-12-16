@@ -35,7 +35,7 @@ private:
     std::vector<Value> stack;
     std::vector<CallFrame> frames;
     const Chunk* current_chunk = nullptr;
-    Value skip_argument_marker;
+    Value default_argument_marker;
     int root_provider_id = 0;
 
     void push(Value Value);

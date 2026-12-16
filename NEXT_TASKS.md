@@ -881,3 +881,23 @@ and an enum table (member values when constant) for the native backend.
   the callee's static type is known (a parameter or local) - and the native
   backend treats it as an integer slot like `any`. Tests:
   tests/cases/function_type.ja, tests/errors/function_type_arity.ja.
+
+- `skiparg` is `default` now (user decision): the argument marker that keeps a
+  parameter's default value in the middle of a call is spelled `default`,
+  matching the `default` keyword it shares a token with (so it is highlighted
+  by the same rule). The tree-sitter grammar rule is `default_arg`, the marker
+  global is `default`, and the parser needed a declared self-conflict for
+  `case_clause` because `default` can now start a statement inside a switch.
+- Function values as arguments in the native backend: a function passed to a
+  `fn(...)` parameter is boxed with a tag naming its proto and a pointer to a
+  generated thunk with one uniform signature (i64 x 8, i64 argc) -> i64. The
+  call site loads the thunk and calls it, so no per-function branches are
+  generated (an earlier arity-filtered candidate list pulled the whole std
+  library into compilation). The thunk forwards to the real function with its
+  own signature; variadic functions and methods are not thunked yet.
+- Not implemented, recorded: reference types (`i64&`) and pointer
+  dereference/address-of do not exist in Jaco, and copy/move semantics are
+  the VM's shared_ptr model (objects share, scalars copy) rather than
+  C/C++'s. Making them exactly C++ is a language redesign (Value would need
+  lvalue references, explicit copy/move, and the VM and native backend would
+  both grow addressable slots); it is tracked here for a future session.

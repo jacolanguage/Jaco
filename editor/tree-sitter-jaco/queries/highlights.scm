@@ -14,7 +14,7 @@
 
 (boolean) @constant.builtin
 (null) @constant.builtin
-(skiparg) @constant.builtin
+(default_arg) @constant.builtin
 
 (primitive_type) @type.builtin
 (type (identifier) @type)

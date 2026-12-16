@@ -16,7 +16,7 @@
 
 (boolean) @constant.builtin
 (null) @constant.builtin
-(skiparg) @constant.builtin
+(default_arg) @constant.builtin
 (match_pattern "_" @constant.builtin)
 
 (primitive_type) @type.builtin

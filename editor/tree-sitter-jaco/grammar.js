@@ -31,6 +31,7 @@ module.exports = grammar({
     [$.switch_statement, $.parenthesized_expression],
     [$.match_statement, $.parenthesized_expression],
     [$.expression_statement, $.for_statement],
+    [$.case_clause],
     [$.do_while_statement, $.parenthesized_expression],
   ],
 
@@ -50,7 +51,7 @@ module.exports = grammar({
     string: $ => /"([^"\\\n]|\\.)*"/,
     boolean: $ => choice('true', 'false'),
     null: $ => 'null',
-    skiparg: $ => 'skiparg',
+    default_arg: $ => 'default',
 
     // ------------------------------------------------------------------ types
     type: $ => choice(
@@ -242,7 +243,7 @@ module.exports = grammar({
       $.string,
       $.boolean,
       $.null,
-      $.skiparg,
+      $.default_arg,
       $.array_literal,
       $.object_literal,
       $.lambda_expression,
