@@ -53,7 +53,12 @@ native backend now covers: scalars, arrays, strings, control flow, direct
 calls, externs (including struct-by-value), classes/structs with fields,
 methods, static methods, constructors, inheritance + `super`, field defaults,
 `dynamic_cast`, variadics, string and array concatenation, globals and enum
-constants.
+constants, and tagged `any` values with dynamic dispatch (`__type`, dynamic
+method lookup and calls, dynamic text conversion).
+
+Executable builds are native only now (user decision): the automatic
+VM-embedded fallback was removed, so a program the backend cannot compile
+fails with its error instead of silently shipping the VM.
 
 ## 4. What remains, in priority order
 

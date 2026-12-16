@@ -105,19 +105,22 @@ def main():
     check(result.returncode != 0 and "is not at" in (result.stdout + result.stderr),
           "missing dependency path is reported", result.stdout + result.stderr)
 
-    # an llvm build always produces a runnable executable: native code when
-    # the backend supports the program, an embedded VM when it does not
+    # an llvm build produces a native executable; a build without the LLVM
+    # backend cannot produce one at all (the VM still runs programs)
     result = run([jaco, "build", "--backend", "llvm"], app)
-    check(result.returncode == 0, "llvm build succeeds", result.stdout + result.stderr)
-    executable = app / "out" / "app.exe"
-    if not executable.exists():
-        executable = app / "out" / "app"
-    check(executable.exists(), "llvm build produces an executable",
-          result.stdout + result.stderr)
-    if executable.exists():
-        executed = run([str(executable)], app)
-        check("triple: 42" in executed.stdout, "the executable runs",
-              executed.stdout + executed.stderr)
+    if "LLVM support was not compiled in" in (result.stdout + result.stderr):
+        print("note: this build has no LLVM backend; skipping native executable checks")
+    else:
+        check(result.returncode == 0, "llvm build succeeds", result.stdout + result.stderr)
+        executable = app / "out" / "app.exe"
+        if not executable.exists():
+            executable = app / "out" / "app"
+        check(executable.exists(), "llvm build produces an executable",
+              result.stdout + result.stderr)
+        if executable.exists():
+            executed = run([str(executable)], app)
+            check("triple: 42" in executed.stdout, "the executable runs",
+                  executed.stdout + executed.stderr)
 
     # malformed TOML is a clear error
     write(manifest, "[package\nname = \"broken\"\n")
