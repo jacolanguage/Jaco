@@ -112,6 +112,9 @@ if Python.found() and Clang.found() and LlvmConfigTool.found()
   test('jaco-differential', Python,
     args: [files('tests/differential.py'), JacoExecutable],
     timeout: 900)
+  test('jaco-library', Python,
+    args: [files('tests/library_test.py'), JacoExecutable],
+    timeout: 300)
 endif
 
 # `meson compile -C build package` collects the compiler, the language server,

@@ -288,6 +288,7 @@ ProjectConfig load_project(const std::string& path) {
         };
         config.name = text_field("name", config.name);
         config.version = text_field("version", config.version);
+        config.kind = text_field("kind", config.kind);
         config.main = text_field("main", config.main);
         config.output = text_field("output", config.output);
         config.target = text_field("target", config.target);
@@ -398,6 +399,7 @@ ProjectConfig load_project(const std::string& path) {
         config.main = json_string(root, "main", config.main);
         config.output = json_string(root, "output", config.output);
         config.target = json_string(root, "target", config.target);
+        config.kind = json_string(root, "kind", config.kind);
         auto sources = root.object_data.find("sources");
         if (sources != root.object_data.end() && sources->second.kind_value == JsonKind::Array) {
             for (const JsonValue& entry : sources->second.array_data) {

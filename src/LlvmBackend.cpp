@@ -157,7 +157,8 @@ std::string resolve_existing(const std::string& relative) {
     std::filesystem::path current = std::filesystem::current_path();
     while (true) {
         std::filesystem::path candidate = current / relative;
-        if (std::filesystem::exists(candidate)) {
+        // a library is a file: a same-named directory must not be picked up
+        if (std::filesystem::is_regular_file(candidate)) {
             return candidate.string();
         }
         if (!current.has_parent_path() || current.parent_path() == current) {
@@ -171,11 +172,12 @@ std::string resolve_existing(const std::string& relative) {
 class Emitter {
 public:
     bool emit(const Chunk& program, const std::string& path, std::string& error,
-              NativeLinkInfo* link_info, int optimization_level);
+              NativeLinkInfo* link_info, const NativeOptions& options);
 
 private:
     const Chunk* program_chunk = nullptr;
     int optimization_level = 2;
+    NativeOptions native_options;
     // the MS x64 ABI passes structs of 8 bytes or less as integers and larger
     // ones by reference (LLVM's own aggregate lowering classifies them
     // differently, so the frontend has to coerce like clang does)
@@ -602,9 +604,10 @@ void Emitter::collect_library(const std::string& library, const std::string& imp
 }
 
 bool Emitter::emit(const Chunk& program, const std::string& path, std::string& error,
-                   NativeLinkInfo* link_info, int optimization_level) {
+                   NativeLinkInfo* link_info, const NativeOptions& options) {
     program_chunk = &program;
-    this->optimization_level = optimization_level;
+    this->optimization_level = options.optimization_level;
+    native_options = options;
     module = std::make_unique<Module>("jaco", context);
     const std::string triple_text = sys::getDefaultTargetTriple();
     const Triple triple(triple_text);
@@ -694,7 +697,7 @@ bool Emitter::emit(const Chunk& program, const std::string& path, std::string& e
         collect_library(library, import_library);
     }
     auto main = function_indices.find("main");
-    if (main == function_indices.end()) {
+    if (main == function_indices.end() && !native_options.library) {
         error = "LLVM backend: no main function found";
         return false;
     }
@@ -715,13 +718,194 @@ bool Emitter::emit(const Chunk& program, const std::string& path, std::string& e
                              "fn_" + std::to_string(index), module.get());
         }
     }
+    // Library builds: a C-ABI wrapper named after every top-level function
+    // (so another language can call it), and a constructor that runs the
+    // module init and dll_main when the library loads.
+    auto prepare_library = [&](std::string& error) -> bool {
+        Type* i64_type = Type::getInt64Ty(context);
+        Type* i32_type = Type::getInt32Ty(context);
+        Type* i8_type = Type::getInt8Ty(context);
+        Type* double_type = Type::getDoubleTy(context);
+        Type* float_type = Type::getFloatTy(context);
+        Type* void_type = Type::getVoidTy(context);
+        Type* pointer_type = PointerType::get(context, 0);
+
+        // the C type a Jaco parameter/return type crosses the ABI as
+        auto c_type = [&](const std::string& jaco_type, bool& ok) -> Type* {
+            ok = true;
+            std::string base = base_type_name(jaco_type);
+            if (jaco_type.find('&') != std::string::npos &&
+                jaco_type.find('<') == std::string::npos &&
+                jaco_type.compare(0, 3, "fn(") != 0) {
+                return pointer_type;   // a reference is a pointer to the value
+            }
+            if (jaco_type.find('*') != std::string::npos ||
+                jaco_type.find('[') != std::string::npos) {
+                return pointer_type;
+            }
+            if (base == "string" || base == "char") return pointer_type;
+            if (base == "bool" || base == "i1" || base == "u1") return i8_type;
+            if (base == "f64" || base == "f16") return double_type;
+            if (base == "f32") return float_type;
+            if (base == "void") return void_type;
+            if (base.size() > 1 && (base[0] == 'i' || base[0] == 'u') &&
+                std::isdigit(static_cast<unsigned char>(base[1]))) {
+                int bits = std::atoi(base.c_str() + 1);
+                if (bits <= 64) {
+                    return Type::getIntNTy(context, static_cast<unsigned>(bits));
+                }
+            }
+            ok = false;
+            return i64_type;
+        };
+        auto is_pointer_like = [&](const std::string& jaco_type) {
+            std::string base = base_type_name(jaco_type);
+            if (jaco_type.find('&') != std::string::npos &&
+                jaco_type.find('<') == std::string::npos &&
+                jaco_type.compare(0, 3, "fn(") != 0) {
+                return true;
+            }
+            if (jaco_type.find('*') != std::string::npos ||
+                jaco_type.find('[') != std::string::npos) {
+                return true;
+            }
+            return base == "string" || base == "char";
+        };
+        // a C argument -> the i64 slot the function reads
+        auto to_slot = [&](IRBuilder<>& b, Value* raw, const std::string& jaco_type) -> Value* {
+            std::string base = base_type_name(jaco_type);
+            if (is_pointer_like(jaco_type)) return b.CreatePtrToInt(raw, i64_type);
+            if (base == "bool" || base == "i1" || base == "u1") return b.CreateZExt(raw, i64_type);
+            if (base == "f64" || base == "f16") return b.CreateBitCast(raw, i64_type);
+            if (base == "f32") return b.CreateBitCast(b.CreateFPExt(raw, double_type), i64_type);
+            if (raw->getType()->isIntegerTy() && raw->getType()->getIntegerBitWidth() < 64) {
+                bool signed_value = base.empty() || base[0] != 'u';
+                return signed_value ? b.CreateSExt(raw, i64_type) : b.CreateZExt(raw, i64_type);
+            }
+            return raw;
+        };
+        // the i64 result -> the C return value
+        auto from_slot = [&](IRBuilder<>& b, Value* slot, const std::string& jaco_type,
+                             Type* target) -> Value* {
+            std::string base = base_type_name(jaco_type);
+            if (target->isPointerTy()) return b.CreateIntToPtr(slot, target);
+            if (base == "bool" || base == "i1" || base == "u1") return b.CreateTrunc(slot, target);
+            if (base == "f64" || base == "f16") return b.CreateBitCast(slot, target);
+            if (base == "f32") return b.CreateFPTrunc(b.CreateBitCast(slot, double_type), target);
+            if (target->isIntegerTy() && target->getIntegerBitWidth() < 64) {
+                return b.CreateTrunc(slot, target);
+            }
+            return slot;
+        };
+
+        for (const auto& entry : function_indices) {
+            const std::string& name = entry.first;
+            if (name == "main" || name == "dll_main") {
+                continue;
+            }
+            if (name.find('.') != std::string::npos || name.find('$') != std::string::npos) {
+                continue;
+            }
+            if (module->getFunction(name)) {
+                continue;   // an extern or another symbol already uses the name
+            }
+            const FunctionProto& proto =
+                *program_chunk->functions[static_cast<size_t>(entry.second)];
+            if (proto.is_method || proto.variadic_index >= 0 || proto.params.size() > 8 ||
+                proto.param_types.size() != proto.params.size()) {
+                continue;
+            }
+            std::vector<Type*> c_params;
+            bool ok = true;
+            for (const std::string& param : proto.param_types) {
+                c_params.push_back(c_type(param, ok));
+                if (!ok) {
+                    error = "LLVM backend: cannot export '" + name +
+                            "': unsupported parameter type '" + param + "'";
+                    return false;
+                }
+            }
+            Type* c_result = c_type(proto.return_type, ok);
+            if (!ok) {
+                error = "LLVM backend: cannot export '" + name +
+                        "': unsupported return type '" + proto.return_type + "'";
+                return false;
+            }
+            Function* wrapper = Function::Create(
+                FunctionType::get(c_result, c_params, false),
+                Function::ExternalLinkage, name, module.get());
+            if (native_options.shared && triple.isOSWindows()) {
+                wrapper->setDLLStorageClass(GlobalValue::DLLExportStorageClass);
+            }
+            BasicBlock* block = BasicBlock::Create(context, "entry", wrapper);
+            IRBuilder<> b(block);
+            std::vector<Value*> call_args;
+            auto argument = wrapper->arg_begin();
+            for (const std::string& param : proto.param_types) {
+                call_args.push_back(to_slot(b, &*argument, param));
+                ++argument;
+            }
+            call_args.push_back(
+                ConstantInt::get(i64_type, static_cast<long long>(proto.params.size())));
+            Value* called = b.CreateCall(
+                module->getFunction("fn_" + std::to_string(entry.second)), call_args);
+            if (c_result->isVoidTy()) {
+                b.CreateRetVoid();
+            } else {
+                b.CreateRet(from_slot(b, called, proto.return_type, c_result));
+            }
+            queue.push_back(entry.second);
+        }
+
+        // the module init (and dll_main) run when the library is loaded
+        Function* init_function = Function::Create(
+            FunctionType::get(void_type, {}, false), Function::InternalLinkage,
+            "jaco_library_init", module.get());
+        BasicBlock* init_block = BasicBlock::Create(context, "entry", init_function);
+        IRBuilder<> init_builder(init_block);
+        if (program_chunk->entry >= 0) {
+            init_builder.CreateCall(
+                module->getFunction("fn_" + std::to_string(program_chunk->entry)),
+                {ConstantInt::get(i64_type, 0)});
+        }
+        auto dll_main = function_indices.find("dll_main");
+        if (dll_main != function_indices.end()) {
+            queue.push_back(dll_main->second);
+            const FunctionProto& dll_proto =
+                *program_chunk->functions[static_cast<size_t>(dll_main->second)];
+            std::vector<Value*> dll_args(
+                dll_proto.params.size(), ConstantInt::get(i64_type, 0));
+            dll_args.push_back(
+                ConstantInt::get(i64_type, static_cast<long long>(dll_proto.params.size())));
+            init_builder.CreateCall(
+                module->getFunction("fn_" + std::to_string(dll_main->second)), dll_args);
+        }
+        init_builder.CreateRetVoid();
+        StructType* ctor_type = StructType::get(context, {i32_type, pointer_type, pointer_type});
+        llvm::Constant* ctor_entry = ConstantStruct::get(
+            ctor_type, {ConstantInt::get(i32_type, 65535), init_function,
+                        ConstantPointerNull::get(cast<PointerType>(pointer_type))});
+        ArrayType* ctor_array = ArrayType::get(ctor_type, 1);
+        new GlobalVariable(*module, ctor_array, false, GlobalValue::AppendingLinkage,
+                           ConstantArray::get(ctor_array, {ctor_entry}),
+                           "llvm.global_ctors");
+        return true;
+    };
+
     // the module init function defines globals (enum members, global
     // variables, class metadata); compiling it first lets later functions see
     // their value shapes
-    if (program.entry >= 0 && program.entry != main->second) {
+    if (program.entry >= 0 && (main == function_indices.end() || program.entry != main->second)) {
         queue.push_back(program.entry);
     }
-    queue.push_back(main->second);
+    if (main != function_indices.end()) {
+        queue.push_back(main->second);
+    }
+    if (native_options.library) {
+        if (!prepare_library(error)) {
+            return false;
+        }
+    }
     while (!queue.empty()) {
         int index = queue.front();
         queue.erase(queue.begin());
@@ -735,6 +919,7 @@ bool Emitter::emit(const Chunk& program, const std::string& path, std::string& e
     }
 
     // C entry point: i32 main(i32 argc, i8** argv, i8** envp)
+    if (main != function_indices.end()) {
     Type* i64_type = Type::getInt64Ty(context);
     Type* pointer_type = PointerType::get(context, 0);
     const FunctionProto& main_proto = *program.functions[static_cast<size_t>(main->second)];
@@ -821,6 +1006,7 @@ bool Emitter::emit(const Chunk& program, const std::string& path, std::string& e
     Value* result = builder.CreateCall(
         module->getFunction("fn_" + std::to_string(main->second)), call_args);
     builder.CreateRet(builder.CreateTrunc(result, Type::getInt32Ty(context)));
+    }
 
     std::string verify_error;
     raw_string_ostream verify_stream(verify_error);
@@ -843,9 +1029,13 @@ bool Emitter::emit(const Chunk& program, const std::string& path, std::string& e
         error = "LLVM backend: " + lookup_error;
         return false;
     }
-    TargetOptions options;
+    TargetOptions target_options;
+    std::optional<Reloc::Model> relocation;
+    if (native_options.shared) {
+        relocation = Reloc::PIC_;   // a shared library must be position independent
+    }
     std::unique_ptr<TargetMachine> machine(target->createTargetMachine(
-        triple, "generic", "", options, std::nullopt));
+        triple, "generic", "", target_options, relocation));
     if (!machine) {
         error = "LLVM backend: cannot create a target machine";
         return false;
@@ -919,6 +1109,10 @@ bool Emitter::compile_function(int proto_index, std::string& error) {
     if (!function || !function->empty()) {
         return fail("internal: function was not declared");
     }
+    // internal: fn_N is a per-compilation name, so two Jaco objects (an app
+    // and a static library) must not collide on it; the exported wrappers are
+    // the external names. An unused proto keeps its external declaration.
+    function->setLinkage(GlobalValue::InternalLinkage);
     size_t parameter_index = 0;
     for (Argument& argument : function->args()) {
         argument.setName("arg" + std::to_string(parameter_index++));
@@ -3759,12 +3953,12 @@ bool Emitter::compile_function(int proto_index, std::string& error) {
 }  // namespace
 
 bool emit_llvm_object(const Chunk& program, const std::string& path, std::string& error,
-                      NativeLinkInfo* link_info, int optimization_level) {
+                      NativeLinkInfo* link_info, const NativeOptions& options) {
     InitializeNativeTarget();
     InitializeNativeTargetAsmPrinter();
     InitializeNativeTargetAsmParser();
     Emitter emitter;
-    return emitter.emit(program, path, error, link_info, optimization_level);
+    return emitter.emit(program, path, error, link_info, options);
 }
 
 }  // namespace Jaco
@@ -3774,11 +3968,11 @@ bool emit_llvm_object(const Chunk& program, const std::string& path, std::string
 namespace Jaco {
 
 bool emit_llvm_object(const Chunk& program, const std::string& path, std::string& error,
-                      NativeLinkInfo* link_info, int optimization_level) {
+                      NativeLinkInfo* link_info, const NativeOptions& options) {
     (void)program;
     (void)path;
     (void)link_info;
-    (void)optimization_level;
+    (void)options;
     error = "LLVM support was not compiled in (enable the llvm feature and provide LLVM)";
     return false;
 }

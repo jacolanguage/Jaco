@@ -15,7 +15,17 @@ struct NativeLinkInfo {
     std::vector<std::string> runtime_libraries;
 };
 
+// How the object is used. A library has no `main`; a shared library exports
+// its top-level functions with a C ABI (a DLL on Windows, a .so / .dylib
+// elsewhere).
+struct NativeOptions {
+    int optimization_level = 2;
+    bool library = false;
+    bool shared = false;
+};
+
 bool emit_llvm_object(const Chunk& program, const std::string& path, std::string& error,
-                      NativeLinkInfo* link_info = nullptr, int optimization_level = 2);
+                      NativeLinkInfo* link_info = nullptr,
+                      const NativeOptions& options = NativeOptions{});
 
 }

@@ -35,6 +35,10 @@ struct ProjectConfig {
     std::string name = "JacoApp";
     std::string version = "0.1.0";
     std::string main = "source/main.ja";
+    // "exe" (default), "static" or "shared": a library has no program entry
+    // and builds an archive or a shared library instead of an executable
+    std::string kind = "exe";
+    bool is_library() const { return kind == "static" || kind == "shared"; }
     std::vector<std::string> sources;
     std::string output = "build";
     std::string target = "vm";

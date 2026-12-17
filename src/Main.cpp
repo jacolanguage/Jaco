@@ -6,6 +6,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <set>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -226,6 +227,23 @@ std::string find_on_path(const std::string& program) {
     return "";
 }
 
+// The CRT flags a native link wants on this toolchain (empty when the
+// platform defaults are fine).
+std::string native_crt_flags(const std::string& c_compiler) {
+#ifdef _WIN32
+    // an MSVC-based toolchain links the static CRT by default, which is
+    // most of a small executable's size; prefer the system's dynamic CRT
+    if (capture_command("\"" + c_compiler + "\" -dumpmachine").find("-msvc") != std::string::npos) {
+        return " -Xlinker /NODEFAULTLIB:libcmt -Xlinker /DEFAULTLIB:msvcrt"
+               " -Xlinker /DEFAULTLIB:legacy_stdio_definitions";
+    }
+    return "";
+#else
+    // math functions (pow, sin, ...) live in libm on Unix systems
+    return " -lm";
+#endif
+}
+
 // Links a native object into an executable, copies the runtime libraries next
 // to it and optionally runs it. Shared by `jaco run` and `jaco build`.
 int link_native_output(const std::string& object_path, const std::string& exe_path,
@@ -243,16 +261,14 @@ int link_native_output(const std::string& object_path, const std::string& exe_pa
     for (const std::string& library : link_info.link_libraries) {
         command += " \"" + library + "\"";
     }
-#ifdef _WIN32
-    // an MSVC-based toolchain links the static CRT by default, which is
-    // most of a small executable's size; prefer the system's dynamic CRT
-    if (capture_command("\"" + c_compiler + "\" -dumpmachine").find("-msvc") != std::string::npos) {
-        command += " -Xlinker /NODEFAULTLIB:libcmt -Xlinker /DEFAULTLIB:msvcrt"
-                   " -Xlinker /DEFAULTLIB:legacy_stdio_definitions";
+    command += native_crt_flags(c_compiler);
+#ifndef _WIN32
+    if (!link_info.runtime_libraries.empty()) {
+#ifdef __linux__
+        // shared libraries copied next to the executable are found there
+        command += " -Wl,-rpath,'$ORIGIN'";
+#endif
     }
-#else
-    // math functions (pow, sin, ...) live in libm on Unix systems
-    command += " -lm";
 #endif
     if (std::system(command.c_str()) != 0) {
         std::cerr << "jaco: linking failed\n";
@@ -283,6 +299,108 @@ int link_native_output(const std::string& object_path, const std::string& exe_pa
             run_command += " \"" + program_arg + "\"";
         }
         return std::system(run_command.c_str());
+    }
+    return 0;
+}
+
+// The artifacts of a library project: a static archive, or a shared library
+// (and on Windows its import library).
+struct LibraryArtifacts {
+    std::string library;
+    std::string import_library;
+};
+
+LibraryArtifacts library_artifacts(const ProjectConfig& config, const std::string& bin_dir) {
+    LibraryArtifacts result;
+    bool shared = config.kind == "shared";
+#ifdef _WIN32
+    if (shared) {
+        result.library = join_path(bin_dir, config.name + ".dll");
+        result.import_library = join_path(bin_dir, config.name + ".lib");
+    } else {
+        result.library = join_path(bin_dir, config.name + ".lib");
+    }
+#elif defined(__APPLE__)
+    result.library = join_path(
+        bin_dir, shared ? "lib" + config.name + ".dylib" : "lib" + config.name + ".a");
+#else
+    result.library = join_path(
+        bin_dir, shared ? "lib" + config.name + ".so" : "lib" + config.name + ".a");
+#endif
+    return result;
+}
+
+// Builds the library artifact of a library project from its object file.
+int link_library_output(const std::string& object_path, const std::string& bin_dir,
+                        const ProjectConfig& config, const NativeLinkInfo& link_info) {
+    std::filesystem::create_directories(bin_dir);
+    LibraryArtifacts artifacts = library_artifacts(config, bin_dir);
+    bool shared = config.kind == "shared";
+    if (!shared) {
+        std::string archiver = find_on_path("llvm-ar");
+        if (archiver.empty()) archiver = find_on_path("ar");
+        if (archiver.empty()) {
+            std::cerr << "jaco: no archiver found (llvm-ar or ar)\n";
+            return 1;
+        }
+        std::string archiver_name = std::filesystem::path(archiver).filename().string();
+        // ar replaces members but never drops the old ones: start fresh so a
+        // former import library cannot leak into the archive
+        std::error_code ignored;
+        std::filesystem::remove(artifacts.library, ignored);
+        std::string command = archiver_name + " rcs \"" + artifacts.library + "\" \"" +
+                              object_path + "\"";
+        if (std::system(command.c_str()) != 0) {
+            std::cerr << "jaco: archiving failed\n";
+            return 1;
+        }
+        std::cout << "static library: " << artifacts.library << "\n";
+        return 0;
+    }
+    std::string c_compiler = find_on_path("clang");
+    if (c_compiler.empty()) c_compiler = find_on_path("gcc");
+    if (c_compiler.empty()) c_compiler = find_on_path("cc");
+    if (c_compiler.empty()) {
+        std::cerr << "jaco: no C compiler found to link the library\n";
+        return 1;
+    }
+    std::string compiler_name = std::filesystem::path(c_compiler).filename().string();
+    std::string command = compiler_name + " -shared \"" + object_path + "\" -o \"" +
+                          artifacts.library + "\"";
+#ifdef _WIN32
+    bool msvc = capture_command("\"" + c_compiler + "\" -dumpmachine").find("-msvc") !=
+        std::string::npos;
+    if (msvc) {
+        command += " -Xlinker \"/IMPLIB:" + artifacts.import_library + "\"";
+    } else {
+        command += " \"-Wl,--out-implib," + artifacts.import_library + "\"";
+    }
+#else
+    for (const std::string& library : link_info.link_libraries) {
+        command += " \"" + library + "\"";
+    }
+#endif
+    command += native_crt_flags(c_compiler);
+    if (std::system(command.c_str()) != 0) {
+        std::cerr << "jaco: linking the shared library failed\n";
+        return 1;
+    }
+    // the libraries it needs at run time sit next to it
+    std::filesystem::path library_directory = std::filesystem::path(artifacts.library).parent_path();
+    if (library_directory.empty()) {
+        library_directory = ".";
+    }
+    for (const std::string& runtime_library : link_info.runtime_libraries) {
+        if (std::filesystem::exists(runtime_library)) {
+            std::filesystem::copy_file(
+                runtime_library,
+                library_directory / std::filesystem::path(runtime_library).filename(),
+                std::filesystem::copy_options::overwrite_existing);
+        }
+    }
+    std::cout << "shared library: " << artifacts.library << "\n";
+    if (!artifacts.import_library.empty()) {
+        std::cout << "import library: " << artifacts.import_library << "\n";
     }
     return 0;
 }
@@ -381,7 +499,8 @@ int command_run(const std::vector<std::string>& args) {
         if (!object_directory.empty()) {
             std::filesystem::create_directories(object_directory);
         }
-        if (!emit_llvm_object(compiled, object_path, error, &link_info, native_optimization)) {
+        if (!emit_llvm_object(compiled, object_path, error, &link_info,
+                              NativeOptions{native_optimization, false, false})) {
             std::cerr << "jaco: " << error << "\n";
             return 1;
         }
@@ -562,6 +681,27 @@ int command_build(const std::vector<std::string>& args) {
     }
     ProjectConfig config = load_project(manifest);
     std::string project_directory = directory_of(manifest);
+    // a library dependency builds this project again; a cycle or a repeated
+    // path must not recurse forever
+    static std::set<std::string> building_projects;
+    std::string project_key =
+        std::filesystem::absolute(manifest).lexically_normal().string();
+    bool first_build = building_projects.insert(project_key).second;
+    struct BuildingGuard {
+        std::set<std::string>& projects;
+        std::string key;
+        bool added;
+        ~BuildingGuard() {
+            if (added) {
+                projects.erase(key);
+            }
+        }
+    } building_guard{building_projects, project_key, first_build};
+    if (!first_build) {
+        return 0;
+    }
+    const bool library = config.is_library();
+    const bool shared_library = config.kind == "shared";
     // a workspace root builds every member first
     if (!config.workspace_members.empty()) {
         for (const std::string& member : config.workspace_members) {
@@ -619,6 +759,56 @@ int command_build(const std::vector<std::string>& args) {
     for (const std::string& source : dependency_sources(config, project_directory)) {
         project_sources.push_back(source);
     }
+    // library dependencies are built first; their link and runtime artifacts
+    // are attached to this project's executable
+    std::vector<std::string> dependency_link_libraries;
+    std::vector<std::string> dependency_runtime_libraries;
+    for (const DependencyConfig& dependency : config.dependencies) {
+        std::string root;
+        if (!dependency.path.empty()) {
+            root = dependency.path;
+            if (!std::filesystem::path(root).is_absolute()) {
+                root = join_path(project_directory, root);
+            }
+        } else if (!dependency.git.empty()) {
+            root = join_path(join_path(project_directory, "deps"), dependency.name);
+        } else {
+            continue;   // a registry dependency has no local directory yet
+        }
+        std::string dependency_manifest = join_path(root, "jaco.toml");
+        if (!std::filesystem::exists(dependency_manifest)) {
+            continue;
+        }
+        ProjectConfig dependency_config = load_project(dependency_manifest);
+        if (!dependency_config.is_library()) {
+            continue;
+        }
+        std::vector<std::string> dependency_args = {"jaco.toml"};
+        if (!profile_name.empty()) {
+            dependency_args.push_back("--profile");
+            dependency_args.push_back(profile_name);
+        }
+        if (force) {
+            dependency_args.push_back("--force");
+        }
+        std::filesystem::path previous = std::filesystem::current_path();
+        std::error_code ignored;
+        std::filesystem::current_path(root, ignored);
+        int code = command_build(dependency_args);
+        std::filesystem::current_path(previous, ignored);
+        if (code != 0) {
+            return code;
+        }
+        std::string dependency_bin = dependency_config.bin_output.empty()
+            ? join_path(dependency_config.output, "dist") : dependency_config.bin_output;
+        LibraryArtifacts artifacts =
+            library_artifacts(dependency_config, join_path(root, dependency_bin));
+        dependency_link_libraries.push_back(
+            artifacts.import_library.empty() ? artifacts.library : artifacts.import_library);
+        if (dependency_config.kind == "shared") {
+            dependency_runtime_libraries.push_back(artifacts.library);
+        }
+    }
     std::filesystem::create_directories(config.output);
     // each artifact has its own directory; old manifests only set `output`
     std::string bin_dir = config.bin_output.empty()
@@ -672,20 +862,29 @@ int command_build(const std::vector<std::string>& args) {
             outputs_present = outputs_present &&
                 std::filesystem::exists(join_path(bc_dir, config.name + ".jbc"));
         } else if (target == "llvm") {
+            if (library) {
+                LibraryArtifacts artifacts = library_artifacts(config, bin_dir);
+                outputs_present = outputs_present &&
+                    std::filesystem::exists(join_path(obj_dir, config.name + ".o")) &&
+                    std::filesystem::exists(artifacts.library) &&
+                    (artifacts.import_library.empty() ||
+                     std::filesystem::exists(artifacts.import_library));
+            } else {
 #ifdef _WIN32
-            executable_path = join_path(bin_dir, config.name + ".exe");
+                executable_path = join_path(bin_dir, config.name + ".exe");
 #else
-            executable_path = join_path(bin_dir, config.name);
+                executable_path = join_path(bin_dir, config.name);
 #endif
-            outputs_present = outputs_present &&
-                std::filesystem::exists(join_path(obj_dir, config.name + ".o")) &&
-                std::filesystem::exists(executable_path);
+                outputs_present = outputs_present &&
+                    std::filesystem::exists(join_path(obj_dir, config.name + ".o")) &&
+                    std::filesystem::exists(executable_path);
+            }
         }
     }
     bool up_to_date = !force && outputs_present &&
         std::filesystem::exists(stamp_path) && read_text_file(stamp_path) == fingerprint;
     if (up_to_date) {
-        if (!run_after) {
+        if (!run_after || library) {
             std::cout << "up to date: " << config.name << "\n";
             return 0;
         }
@@ -727,12 +926,28 @@ int command_build(const std::vector<std::string>& args) {
             std::string error;
             NativeLinkInfo link_info;
             int native_optimization = optimization.empty() ? 2 : std::atoi(optimization.c_str());
-            if (!emit_llvm_object(compiled, output, error, &link_info, native_optimization)) {
+            if (!emit_llvm_object(compiled, output, error, &link_info,
+                                  NativeOptions{native_optimization, library, shared_library})) {
                 std::cerr << "jaco: " << error << "\n";
                 return 1;
             }
+            // the backend reports the libraries the externs named; library
+            // dependencies add theirs on top
+            link_info.link_libraries.insert(link_info.link_libraries.end(),
+                                            dependency_link_libraries.begin(),
+                                            dependency_link_libraries.end());
+            link_info.runtime_libraries.insert(link_info.runtime_libraries.end(),
+                                               dependency_runtime_libraries.begin(),
+                                               dependency_runtime_libraries.end());
             if (!run_after) {
                 std::cout << "object: " << output << "\n";
+            }
+            if (library) {
+                int code = link_library_output(output, bin_dir, config, link_info);
+                if (code != 0) {
+                    return code;
+                }
+                continue;
             }
 #ifdef _WIN32
             std::string executable = join_path(bin_dir, config.name + ".exe");
@@ -757,7 +972,7 @@ int command_build(const std::vector<std::string>& args) {
         return 1;
     }
 
-    if (run_after) {
+    if (run_after && !library) {
         std::vector<std::string> full_arguments = {config.main};
         full_arguments.insert(full_arguments.end(), program_args.begin(), program_args.end());
         if (built_executable.empty()) {

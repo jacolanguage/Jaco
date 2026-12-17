@@ -196,6 +196,44 @@ target = "vm"
 `jaco fetch` downloads git dependencies into `deps/`, and `jaco add` edits
 this file. `target` (or `--backend`) picks the backend: `vm` or `llvm`.
 
+### Building a library
+
+`kind` turns a project into a library instead of a program: `static` writes an
+archive (`Name.lib` on Windows, `libName.a` elsewhere) and `shared` writes a
+DLL with an import library on Windows, or a `.so` / `.dylib`:
+
+```toml
+[package]
+name = "mathlib"
+kind = "shared"        # exe (default), static or shared
+main = "source/mathlib.ja"
+sources = ["source"]
+targets = ["llvm"]
+```
+
+Every top-level function becomes a C-callable export with its Jaco name, using
+a C ABI (`i64`/`i32`/... integers, `bool`, `f64`/`f32`, `string` as `char*`,
+`T*` and `T&` as pointers). `dll_main`, if defined, runs when the library
+loads (a DLL process attach / a `.so` constructor). A program that depends on a
+library project links it automatically and gets its DLL copied next to its
+executable:
+
+```toml
+[dependencies]
+mathlib = { path = "../mathlib" }
+```
+
+```ja fragment
+extern "C" from "mathlib" {
+    i64 add(i64 a, i64 b);
+}
+
+fn main() -> i32 {
+    __writeln(add(2, 3))
+    return 0
+}
+```
+
 ### Using the standard library
 
 Functions are values, so the library's higher-order helpers take lambdas or

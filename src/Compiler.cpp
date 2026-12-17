@@ -22,7 +22,8 @@ std::string resolve_declared_library(const std::string& name, const std::string&
     std::filesystem::path current = std::filesystem::absolute(source_file, probe_error).parent_path();
     while (!current.empty()) {
         std::filesystem::path candidate = current / name;
-        if (std::filesystem::exists(candidate, probe_error)) {
+        // a library is a file, not a same-named directory
+        if (std::filesystem::is_regular_file(candidate, probe_error)) {
             return candidate.string();
         }
         if (!current.has_parent_path() || current.parent_path() == current) {

@@ -189,12 +189,21 @@ def main():
               and (dual / "build" / "obj" / "dual.o").exists(),
               "both targets build", result.stdout + result.stderr)
 
+    # the library project checks live in their own script, sharing this jaco
+    library_script = ROOT / "tests" / "library_test.py"
+    result = run([sys.executable, str(library_script), str(Path(jaco).resolve())], ROOT)
+    if result.stdout.strip():
+        print(result.stdout.strip())
+    if result.returncode != 0:
+        failures += 1
+        if result.stderr:
+            print(result.stderr)
+
     if failures:
         print(f"{failures} failure(s)")
         return 1
     print("all project checks pass")
     return 0
-
 
 if __name__ == "__main__":
     sys.exit(main())
