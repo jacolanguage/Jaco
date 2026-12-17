@@ -715,9 +715,10 @@ fn main() -> i32 {
 
 A spawned function runs on its own VM: a fresh frame stack and a snapshot of
 the globals, so global writes stay inside that worker. Values move between
-threads through a `channel<T>` (`send` / `receive` / `try_receive` / `close`);
-a `mutex` guards shared memory. Closures capture variables by reference, so a
-captured local is shared, not copied - pass per-call arguments through a
+threads through a `channel<T>` (`send` / `receive` / `try_receive` / `close`),
+a `mutex` guards shared memory and an `atomic` is a shared integer whose
+operations are single atomic steps. Closures capture variables by reference,
+so a captured local is shared, not copied - pass per-call arguments through a
 factory function (as above) or a channel instead of mutating a captured loop
 variable. The native backend rejects the thread primitives, like `__time_ms`,
 and the cycle collector still assumes one executing VM (automatic collection is

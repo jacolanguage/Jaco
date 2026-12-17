@@ -20,6 +20,15 @@ fn make_incrementer(mutex lock, i64& shared) -> fn() -> any {
     }
 }
 
+fn make_atomic_incrementer(atomic counter) -> fn() -> any {
+    return lambda() -> any => {
+        for (i64 step = 0; step < 100; step++) {
+            counter.add(1)
+        }
+        return 0
+    }
+}
+
 fn make_producer(channel<i64> out) -> fn() -> any {
     return lambda() -> any => {
         for (i64 number = 1; number <= 5; number++) {
@@ -60,6 +69,17 @@ fn main() -> i32 {
     }
     __writeln(shared)  // 200
 
+    // an atomic needs no lock
+    atomic shared_count = atomic()
+    thread[] counters = []
+    for (i64 atomic_index = 0; atomic_index < 2; atomic_index++) {
+        counters = counters + [thread(make_atomic_incrementer(shared_count))]
+    }
+    for (i64 counter_index = 0; counter_index < counters.Length; counter_index++) {
+        counters[counter_index].join()
+    }
+    __writeln(shared_count.load())  // 200
+
     // a bounded channel: the producer fills it, the consumer drains it
     channel<i64> pipeline = channel(1)
     thread producer = thread(make_producer(pipeline))
@@ -73,4 +93,6 @@ fn main() -> i32 {
     __writeln(pipeline.is_closed())
     return 0
 }
+
+
 

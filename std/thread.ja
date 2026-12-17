@@ -42,6 +42,25 @@ public:
     fn try_lock() -> bool { return __mutex_try_lock(this->handle) }
 }
 
+// a shared integer where every operation is one atomic step (no lock needed)
+class atomic {
+private:
+    i64 handle;
+
+public:
+    constructor(i64 initial = 0) { this->handle = __atomic_new(initial) }
+
+    fn load() -> i64 { return __atomic_load(this->handle) }
+    fn store(i64 value) -> void { __atomic_store(this->handle, value) }
+    // adds and returns the previous value
+    fn add(i64 delta) -> i64 { return __atomic_add(this->handle, delta) }
+    fn exchange(i64 value) -> i64 { return __atomic_exchange(this->handle, value) }
+    // stores `desired` when the value is `expected`; returns the value read
+    fn compare_exchange(i64 expected, i64 desired) -> i64 {
+        return __atomic_compare_exchange(this->handle, expected, desired)
+    }
+}
+
 class channel<T> {
 private:
     i64 lock;

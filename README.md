@@ -216,7 +216,7 @@ core (`__write`, `__input`, `__read_file`, `__os`, `__pow`, ... installed by the
 | `std/testing` | `testing::assert`, `assert_equal`, `assert_not_equal` (a failure throws with a message) |
 | `std/json` | `json::parse`, `json::stringify`, `json::pretty` (objects are `map`, arrays `any[]`) |
 | `std/time` | `time::millis`, `time::seconds`, `time::sleep`, `time::elapsed` |
-| `std/thread` | `thread` class (`join`), `mutex` class (`lock`, `unlock`, `try_lock`), `channel<T>` class (`send`, `receive`, `try_receive`, `close`, `is_closed`, `length`) - worker threads run on their own VM |
+| `std/thread` | `thread` class (`join`), `mutex` class (`lock`, `unlock`, `try_lock`), `atomic` class (`load`, `store`, `add`, `exchange`, `compare_exchange`), `channel<T>` class (`send`, `receive`, `try_receive`, `close`, `is_closed`, `length`) - worker threads run on their own VM |
 | `std/vector` | `vector` class: growable `push`, `get`, `set`, `pop`, `length`, `capacity`, `clear`, `to_array` |
 | `std/functional` | `functional::map`, `filter`, `reduce`, `each`, `any_match`, `all_match`, `none_match`, `find`, `count`, `zip`, `enumerate`, `take`, `drop`, `flatten`, `compose`, `identity` |
 | `std/algorithm` | `algorithm::sort`, `sort_by`, `is_sorted`, `reverse`, `min`, `max`, `min_element`, `max_element`, `binary_search`, `count_if`, `find_if`, `any_of`, `all_of`, `none_of` |

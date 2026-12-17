@@ -11,6 +11,7 @@
 #include <iostream>
 #include <memory>
 #include <mutex>
+#include <atomic>
 #include <sstream>
 #include <thread>
 #include <unordered_map>
@@ -75,6 +76,7 @@ struct ConcurrencyRegistry {
     std::unordered_map<long long, WorkerHandle> threads;
     std::unordered_map<long long, std::shared_ptr<std::mutex>> mutexes;
     std::unordered_map<long long, std::shared_ptr<std::condition_variable>> conditions;
+    std::unordered_map<long long, std::shared_ptr<std::atomic<long long>>> atomics;
     long long next_id = 1;
 };
 
@@ -95,6 +97,13 @@ std::shared_ptr<std::condition_variable> find_condition(long long id) {
     std::lock_guard<std::mutex> lock(registry.mutex);
     auto found = registry.conditions.find(id);
     return found == registry.conditions.end() ? nullptr : found->second;
+}
+
+std::shared_ptr<std::atomic<long long>> find_atomic(long long id) {
+    ConcurrencyRegistry& registry = concurrency_registry();
+    std::lock_guard<std::mutex> lock(registry.mutex);
+    auto found = registry.atomics.find(id);
+    return found == registry.atomics.end() ? nullptr : found->second;
 }
 
 }
@@ -247,6 +256,40 @@ void install_standard_library(Vm& machine) {
             condition->notify_all();
         }
         return null_value();
+    });
+    add("__atomic_new", [](Vm&, std::vector<Value>& args) -> Value {
+        ConcurrencyRegistry& registry = concurrency_registry();
+        std::lock_guard<std::mutex> lock(registry.mutex);
+        long long id = registry.next_id++;
+        registry.atomics[id] = std::make_shared<std::atomic<long long>>(arg_int(args, 0));
+        return int_number(id);
+    });
+    add("__atomic_load", [](Vm&, std::vector<Value>& args) -> Value {
+        std::shared_ptr<std::atomic<long long>> target = find_atomic(arg_int(args, 0));
+        return int_number(target ? target->load() : 0);
+    });
+    add("__atomic_store", [](Vm&, std::vector<Value>& args) -> Value {
+        std::shared_ptr<std::atomic<long long>> target = find_atomic(arg_int(args, 0));
+        if (target) {
+            target->store(arg_int(args, 1));
+        }
+        return null_value();
+    });
+    add("__atomic_add", [](Vm&, std::vector<Value>& args) -> Value {
+        std::shared_ptr<std::atomic<long long>> target = find_atomic(arg_int(args, 0));
+        return int_number(target ? target->fetch_add(arg_int(args, 1)) : 0);
+    });
+    add("__atomic_exchange", [](Vm&, std::vector<Value>& args) -> Value {
+        std::shared_ptr<std::atomic<long long>> target = find_atomic(arg_int(args, 0));
+        return int_number(target ? target->exchange(arg_int(args, 1)) : 0);
+    });
+    add("__atomic_compare_exchange", [](Vm&, std::vector<Value>& args) -> Value {
+        std::shared_ptr<std::atomic<long long>> target = find_atomic(arg_int(args, 0));
+        long long expected = arg_int(args, 1);
+        if (target) {
+            target->compare_exchange_strong(expected, arg_int(args, 2));
+        }
+        return int_number(expected);  // the value that was there
     });
     add("syscall", [](Vm&, std::vector<Value>& args) -> Value {
         long long number = arg_int(args, 0);

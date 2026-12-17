@@ -207,11 +207,10 @@ The rest of the polish list:
   channels (no data races); shared-memory threads are the risky second step.
   The native backend rejects thread primitives like it rejects `__time_ms`.
   **Done except stop-the-world**: (1) the registries take a mutex, (2)-(3) are
-  `__thread_spawn`/`__thread_join` (plus `__mutex_*` and `__cond_*`) with
-  `std/thread.ja`'s `thread`, `mutex` and `channel<T>`; a worker gets its own
-  `Vm`, a globals snapshot and its return value through `join`. Still open: a
-  stop-the-world collector and an `Atomic` class (a mutex covers shared
-  memory meanwhile).
+  `__thread_spawn`/`__thread_join` (plus `__mutex_*`, `__cond_*` and
+  `__atomic_*`) with `std/thread.ja`'s `thread`, `mutex`, `atomic` and
+  `channel<T>`; a worker gets its own `Vm`, a globals snapshot and its return
+  value through `join`. Still open: a stop-the-world collector.
 - `constexpr` with real compile-time evaluation, meaningful `volatile`,
   `static` field/method semantics.
 - `++`/`--` on field and index targets (only plain variables work today).

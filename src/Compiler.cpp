@@ -91,7 +91,9 @@ Chunk Compiler::compile(const NodePtr& program, int level, std::vector<std::stri
         "__pow", "__log", "__exp", "__sin", "__cos", "__tan", "error",
         "__gc_objects", "__gc_collect", "syscall", "__type", "__byte_at", "__time_ms", "__sleep_ms",
         "__thread_spawn", "__thread_join", "__mutex_new", "__mutex_lock", "__mutex_unlock",
-        "__mutex_try_lock", "__cond_new", "__cond_wait", "__cond_signal", "__cond_broadcast"
+        "__mutex_try_lock", "__cond_new", "__cond_wait", "__cond_signal", "__cond_broadcast",
+        "__atomic_new", "__atomic_load", "__atomic_store", "__atomic_add",
+        "__atomic_exchange", "__atomic_compare_exchange"
     };
     for (const char* name : native_names) {
         global_names.insert(name);
