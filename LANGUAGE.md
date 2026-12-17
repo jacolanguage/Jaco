@@ -63,6 +63,34 @@ floats, pointers, strings, structs passed by value, and variadic calls
 `std/raylib/` contains bindings generated from the raylib headers by
 `tools/translate_raylib.py`.
 
+A `char*` parameter takes a Jaco string (its text is passed), an integer (a raw
+address, such as an output buffer from `__alloc`) or `null` (a null pointer);
+`i8*` and the other pointer types take an address only. A struct parameter is
+passed field by field in declaration order, so its layout must match the C
+struct. Structs that Windows fills through a pointer cannot be Jaco locals (a
+local has no C address), so the `std/windows/` bindings pass an allocated
+buffer and read the fields back with `windows::peek_*`:
+
+```ja
+import std/windows
+using namespace std::windows;
+
+i64 buffer = alloc(8);
+poke_i32(buffer, 0, 7);
+__writeln(peek_i32(buffer, 0));
+free(buffer);
+```
+
+`GetSystemInfo(buffer)` with a `SYSTEM_INFO_SIZE` buffer is the same pattern
+with a real API.
+
+`std/windows/` binds the Win32 API: the shared types, constants and buffer
+helpers are in `std/windows.ja`, and each DLL has its own module under
+`std/windows/` (`kernel32`, `user32`, `gdi32`, `advapi32`, `shell32`,
+`comctl32`, `comdlg32`, `ole32`, `oleaut32`, `ws2_32`, `winmm`, `shlwapi`,
+`version`, `psapi`, `dwmapi`, `uxtheme`, `wininet`); `import std/windows/mod`
+pulls in all of them.
+
 
 ## Comments
 

@@ -5,27 +5,273 @@
 //     import std/windows/mod           everything
 //     import std/windows/kernel32      files, processes, threads, memory
 //     import std/windows/user32        windows, messages, dialogs
+//     import std/windows/gdi32         drawing, fonts, bitmaps
+//     import std/windows/advapi32      registry, services, security
 //     import std/windows/shell32       explorer and shell helpers
+//     ...
+//
+// Calling convention for the bindings: parameters are the C types. A `char*`
+// parameter takes a Jaco string; an `i8*` or `LPVOID` parameter takes a raw
+// address (an integer from __alloc, or 0 for null). Windows fills a struct
+// through a pointer, and a Jaco local has no C address, so out parameters are
+// passed as an allocated buffer and read back with the helpers below:
+//
+//     i64 buffer = windows::alloc(8);
+//     windows::QueryPerformanceFrequency(buffer);
+//     i64 frequency = windows::peek_i64(buffer, 0);
+//     windows::free(buffer);
 namespace std {
 namespace windows {
+    // integer types
+    typedef u8 BYTE;
+    typedef i8 CHAR;
+    typedef u16 WCHAR;
+    typedef u16 WORD;
+    typedef u16 USHORT;
+    typedef u16 ATOM;
+    typedef i16 SHORT;
+    typedef u32 DWORD;
+    typedef u32 UINT;
+    typedef u32 ULONG;
+    typedef i32 LONG;
+    typedef i32 BOOL;
+    typedef u8 BOOLEAN;
+    typedef i32 INT;
+    typedef i32 HRESULT;
+    typedef i32 LSTATUS;
+    typedef u64 ULONGLONG;
+    typedef i64 LONGLONG;
+    typedef u64 SIZE_T;
+    typedef i64 SSIZE_T;
+    typedef u64 ULONG_PTR;
+    typedef i64 LONG_PTR;
+    typedef u64 DWORD_PTR;
+    typedef u64 UINT_PTR;
+    typedef i64 INT_PTR;
+    typedef u64 WPARAM;
+    typedef i64 LPARAM;
+    typedef i64 LRESULT;
+
+    // handles
     typedef i64 HANDLE;
     typedef i64 HINSTANCE;
     typedef i64 HMODULE;
     typedef i64 HWND;
+    typedef i64 HDC;
+    typedef i64 HGDIOBJ;
+    typedef i64 HBITMAP;
+    typedef i64 HBRUSH;
+    typedef i64 HPEN;
+    typedef i64 HFONT;
+    typedef i64 HRGN;
+    typedef i64 HPALETTE;
+    typedef i64 HICON;
+    typedef i64 HCURSOR;
+    typedef i64 HMENU;
+    typedef i64 HKEY;
+    typedef i64 HKL;
+
+    // pointers and strings
     typedef i64 LPVOID;
-    typedef i64 LPARAM;
-    typedef i64 LRESULT;
-    typedef i64 ULONG_PTR;
-    typedef i32 DWORD;
-    typedef i32 BOOL;
-    typedef i32 UINT;
-    typedef i32 WPARAM;
-    typedef i8* LPCSTR;
+    typedef i64 LPCVOID;
+    typedef char* LPSTR;
+    typedef char* LPCSTR;
+    typedef i16* LPWSTR;
+    typedef i16* LPCWSTR;
+
+    // common values
+    const i32 FALSE = 0;
+    const i32 TRUE = 1;
+    const i32 MAX_PATH = 260;
+    const i64 INVALID_HANDLE_VALUE = -1;
+    const u32 INFINITE = 0xFFFFFFFF;
+    const u32 WAIT_OBJECT_0 = 0;
+    const u32 WAIT_ABANDONED = 0x80;
+    const u32 WAIT_TIMEOUT = 258;
+    const u32 WAIT_FAILED = 0xFFFFFFFF;
+    const i64 INVALID_FILE_ATTRIBUTES = -1;
+
+    // standard handles and file access
+    const u32 STD_INPUT_HANDLE = 0xFFFFFFF6;   // -10
+    const u32 STD_OUTPUT_HANDLE = 0xFFFFFFF5;  // -11
+    const u32 STD_ERROR_HANDLE = 0xFFFFFFF4;   // -12
+    const u32 GENERIC_READ = 0x80000000;
+    const u32 GENERIC_WRITE = 0x40000000;
+    const u32 GENERIC_EXECUTE = 0x20000000;
+    const u32 GENERIC_ALL = 0x10000000;
+    const u32 FILE_SHARE_READ = 1;
+    const u32 FILE_SHARE_WRITE = 2;
+    const u32 CREATE_NEW = 1;
+    const u32 CREATE_ALWAYS = 2;
+    const u32 OPEN_EXISTING = 3;
+    const u32 OPEN_ALWAYS = 4;
+    const u32 TRUNCATE_EXISTING = 5;
+    const u32 FILE_BEGIN = 0;
+    const u32 FILE_CURRENT = 1;
+    const u32 FILE_END = 2;
+    const u32 FILE_ATTRIBUTE_READONLY = 1;
+    const u32 FILE_ATTRIBUTE_HIDDEN = 2;
+    const u32 FILE_ATTRIBUTE_SYSTEM = 4;
+    const u32 FILE_ATTRIBUTE_DIRECTORY = 0x10;
+    const u32 FILE_ATTRIBUTE_ARCHIVE = 0x20;
+    const u32 FILE_ATTRIBUTE_NORMAL = 0x80;
+    const u32 FILE_ATTRIBUTE_TEMPORARY = 0x100;
 
     // the reasons a DLL entry point is called with
-    const i32 DLL_PROCESS_ATTACH = 1;
-    const i32 DLL_THREAD_ATTACH = 2;
-    const i32 DLL_THREAD_DETACH = 3;
-    const i32 DLL_PROCESS_DETACH = 0;
+    const u32 DLL_PROCESS_ATTACH = 1;
+    const u32 DLL_THREAD_ATTACH = 2;
+    const u32 DLL_THREAD_DETACH = 3;
+    const u32 DLL_PROCESS_DETACH = 0;
+
+    // shared structs, in C layout order
+    struct POINT {
+        i32 x;
+        i32 y;
+    }
+
+    struct SIZE {
+        i32 cx;
+        i32 cy;
+    }
+
+    struct RECT {
+        i32 left;
+        i32 top;
+        i32 right;
+        i32 bottom;
+    }
+
+    struct FILETIME {
+        u32 dwLowDateTime;
+        u32 dwHighDateTime;
+    }
+
+    struct SYSTEMTIME {
+        u16 wYear;
+        u16 wMonth;
+        u16 wDayOfWeek;
+        u16 wDay;
+        u16 wHour;
+        u16 wMinute;
+        u16 wSecond;
+        u16 wMilliseconds;
+    }
+
+    struct GUID {
+        u32 Data1;
+        u16 Data2;
+        u16 Data3;
+        u8 Data4_0;
+        u8 Data4_1;
+        u8 Data4_2;
+        u8 Data4_3;
+        u8 Data4_4;
+        u8 Data4_5;
+        u8 Data4_6;
+        u8 Data4_7;
+    }
+
+    struct SECURITY_ATTRIBUTES {
+        u32 nLength;
+        LPVOID lpSecurityDescriptor;
+        BOOL bInheritHandle;
+    }
+
+    // buffer helpers: the pattern for struct out parameters (see the top)
+    fn alloc(i64 bytes) -> i64 {
+        return __alloc(bytes);
+    }
+
+    fn free(i64 pointer) -> void {
+        __free(pointer);
+    }
+
+    fn zero(i64 base, i64 bytes) -> void {
+        i64 index = 0;
+        while (index + 8 <= bytes) {
+            __poke_i64(base, index, 0);
+            index = index + 8;
+        }
+        while (index < bytes) {
+            __poke_i32(base, index, 0);
+            index = index + 4;
+        }
+    }
+
+    fn peek_i32(i64 base, i64 offset) -> i32 {
+        return __peek_i32(base, offset);
+    }
+
+    fn peek_u32(i64 base, i64 offset) -> u32 {
+        return (u32)__peek_i32(base, offset);
+    }
+
+    fn peek_i64(i64 base, i64 offset) -> i64 {
+        return __peek_i64(base, offset);
+    }
+
+    fn peek_u16(i64 base, i64 offset) -> u16 {
+        return (u16)(__peek_i32(base, offset) & 0xFFFF);
+    }
+
+    fn peek_f32(i64 base, i64 offset) -> f32 {
+        return __peek_f32(base, offset);
+    }
+
+    fn peek_f64(i64 base, i64 offset) -> f64 {
+        return __peek_f64(base, offset);
+    }
+
+    fn peek_string(i64 base, i64 offset) -> string {
+        return __cstr(base + offset);
+    }
+
+    // writes a NUL-terminated string byte by byte; keep 8 spare bytes after
+    // the text in the buffer (the last write touches a 4-byte word)
+    fn poke_string(i64 base, i64 offset, string text) -> void {
+        i32 index = 0;
+        while (index <= text.Length) {
+            i32 code = 0;
+            if (index < text.Length) {
+                code = __byte_at(text[index], 0);
+            }
+            i64 address = offset + index;
+            i64 aligned = address - (address % 4);
+            i32 shift = (i32)((address % 4) * 8);
+            u32 current = peek_u32(base, aligned);
+            u32 mask = (u32)255 << shift;
+            poke_i32(base, aligned, (i32)((current & (mask ^ 0xFFFFFFFF)) | ((u32)code << shift)));
+            index = index + 1;
+        }
+    }
+
+    fn poke_i32(i64 base, i64 offset, i32 value) -> void {
+        __poke_i32(base, offset, value);
+    }
+
+    fn poke_i64(i64 base, i64 offset, i64 value) -> void {
+        __poke_i64(base, offset, value);
+    }
+
+    fn poke_f32(i64 base, i64 offset, f32 value) -> void {
+        __poke_f32(base, offset, value);
+    }
+
+    fn poke_f64(i64 base, i64 offset, f64 value) -> void {
+        __poke_f64(base, offset, value);
+    }
+
+    // a UTF-16 copy of an ASCII string in a fresh buffer, for the W APIs
+    // (free it with windows::free when the call is done)
+    fn wide(string text) -> i64 {
+        i64 buffer = __alloc(text.Length * 2 + 16);
+        zero(buffer, text.Length * 2 + 16);
+        i32 index = 0;
+        while (index < text.Length) {
+            __poke_i32(buffer, index * 2, __byte_at(text[index], 0));
+            index = index + 1;
+        }
+        return buffer;
+    }
 }
 }

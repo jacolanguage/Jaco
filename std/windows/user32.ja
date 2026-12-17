@@ -1,31 +1,825 @@
-// user32: windows, messages, dialogs and menus.
+// user32: windows, messages, painting, timers, dialogs, menus and input.
+import std/windows
+
 namespace std {
 namespace windows {
-    // user32 has no default import library: name it, and the linker finds it
-    // in the Windows SDK while the VM loads the DLL through the FFI
-    extern "C" from "user32" using "user32.lib" {
-        i32 GetSystemMetrics(i32 index);
-        i32 MessageBoxA(HWND window, LPCSTR text, LPCSTR caption, UINT type);
-        HWND GetForegroundWindow();
-        HWND FindWindowA(LPCSTR class_name, LPCSTR window_name);
-        BOOL ShowWindow(HWND window, i32 command);
-        BOOL IsWindowVisible(HWND window);
-        i32 GetWindowTextLengthA(HWND window);
-        BOOL SetWindowTextA(HWND window, LPCSTR text);
-        HWND GetDesktopWindow();
-        BOOL MessageBeep(UINT type);
+    // message data, filled by get_message_a (see the buffer pattern)
+    struct MSG {
+        HWND hwnd;
+        u32 message;
+        WPARAM wParam;
+        LPARAM lParam;
+        u32 time;
+        POINT pt;
     }
 
-    const i32 SM_CXSCREEN = 0;
-    const i32 SM_CYSCREEN = 1;
-    const i32 MB_OK = 0;
-    const i32 MB_YESNO = 4;
-    const i32 MB_ICONERROR = 0x10;
-    const i32 MB_ICONQUESTION = 0x20;
-    const i32 MB_ICONWARNING = 0x30;
-    const i32 MB_ICONINFORMATION = 0x40;
+    struct WNDCLASSEXA {
+        u32 cbSize;
+        u32 style;
+        LPVOID lpfnWndProc;
+        i32 cbClsExtra;
+        i32 cbWndExtra;
+        HINSTANCE hInstance;
+        HICON hIcon;
+        HCURSOR hCursor;
+        HBRUSH hbrBackground;
+        LPCSTR lpszMenuName;
+        LPCSTR lpszClassName;
+        HICON hIconSm;
+    }
+
+    struct PAINTSTRUCT {
+        HDC hdc;
+        BOOL fErase;
+        RECT rcPaint;
+        BOOL fRestore;
+        BOOL fIncUpdate;
+        u8 rgbReserved0;
+        u8 rgbReserved1;
+        u8 rgbReserved2;
+        u8 rgbReserved3;
+        u8 rgbReserved4;
+        u8 rgbReserved5;
+        u8 rgbReserved6;
+        u8 rgbReserved7;
+        u8 rgbReserved8;
+        u8 rgbReserved9;
+        u8 rgbReserved10;
+        u8 rgbReserved11;
+        u8 rgbReserved12;
+        u8 rgbReserved13;
+        u8 rgbReserved14;
+        u8 rgbReserved15;
+        u8 rgbReserved16;
+        u8 rgbReserved17;
+        u8 rgbReserved18;
+        u8 rgbReserved19;
+        u8 rgbReserved20;
+        u8 rgbReserved21;
+        u8 rgbReserved22;
+        u8 rgbReserved23;
+        u8 rgbReserved24;
+        u8 rgbReserved25;
+        u8 rgbReserved26;
+        u8 rgbReserved27;
+        u8 rgbReserved28;
+        u8 rgbReserved29;
+        u8 rgbReserved30;
+        u8 rgbReserved31;
+    }
+
+    struct MINMAXINFO {
+        POINT ptReserved;
+        POINT ptMaxSize;
+        POINT ptMaxPosition;
+        POINT ptMinTrackSize;
+        POINT ptMaxTrackSize;
+    }
+
+    struct MONITORINFO {
+        u32 cbSize;
+        RECT rcMonitor;
+        RECT rcWork;
+        u32 dwFlags;
+    }
+
+    struct WINDOWPLACEMENT {
+        u32 length;
+        u32 flags;
+        u32 showCmd;
+        POINT ptMinPosition;
+        POINT ptMaxPosition;
+        RECT rcNormalPosition;
+    }
+
+    struct CREATESTRUCTA {
+        LPVOID lpCreateParams;
+        HINSTANCE hInstance;
+        HMENU hMenu;
+        HWND hwndParent;
+        i32 cy;
+        i32 cx;
+        i32 y;
+        i32 x;
+        LONG style;
+        LPCSTR lpszName;
+        LPCSTR lpszClass;
+        u32 dwExStyle;
+    }
+
+    // sizes for the structs passed through pointers (no sizeof in Jaco)
+    const i32 MSG_SIZE = 48;
+    const i32 WNDCLASSEXA_SIZE = 80;
+    const i32 PAINTSTRUCT_SIZE = 72;
+    const i32 MINMAXINFO_SIZE = 40;
+    const i32 MONITORINFO_SIZE = 40;
+    const i32 WINDOWPLACEMENT_SIZE = 44;
+    const i32 CREATESTRUCTA_SIZE = 80;
+
+    extern "C" from "user32" using "user32.lib" {
+        // window classes and windows
+        u16 RegisterClassExA(LPVOID window_class);
+        u16 RegisterClassA(LPVOID window_class);
+        BOOL UnregisterClassA(char* class_name, HINSTANCE instance);
+        HWND CreateWindowExA(u32 ex_style, char* class_name, char* window_name,
+                             u32 style, i32 x, i32 y, i32 width, i32 height,
+                             HWND parent, HMENU menu, HINSTANCE instance, LPVOID param);
+        BOOL DestroyWindow(HWND window);
+        LRESULT DefWindowProcA(HWND window, u32 message, WPARAM wparam, LPARAM lparam);
+        BOOL ShowWindow(HWND window, i32 command);
+        BOOL UpdateWindow(HWND window);
+        BOOL IsWindow(HWND window);
+        BOOL IsWindowVisible(HWND window);
+        BOOL EnableWindow(HWND window, BOOL enable);
+        HWND SetFocus(HWND window);
+        HWND GetFocus();
+        HWND SetActiveWindow(HWND window);
+        HWND GetActiveWindow();
+        HWND GetParent(HWND window);
+        HWND SetParent(HWND window, HWND parent);
+        HWND GetForegroundWindow();
+        BOOL SetForegroundWindow(HWND window);
+        HWND GetDesktopWindow();
+        HWND FindWindowA(char* class_name, char* window_name);
+        u32 GetWindowThreadProcessId(HWND window, LPVOID process_id);
+        i32 GetWindowTextA(HWND window, i8* text, i32 max);
+        i32 GetWindowTextLengthA(HWND window);
+        BOOL SetWindowTextA(HWND window, char* text);
+        LONG_PTR GetWindowLongPtrA(HWND window, i32 index);
+        LONG_PTR SetWindowLongPtrA(HWND window, i32 index, LONG_PTR value);
+        BOOL GetWindowRect(HWND window, LPVOID rect);
+        BOOL GetClientRect(HWND window, LPVOID rect);
+        BOOL ClientToScreen(HWND window, LPVOID point);
+        BOOL ScreenToClient(HWND window, LPVOID point);
+        BOOL AdjustWindowRect(LPVOID rect, u32 style, BOOL menu);
+        BOOL AdjustWindowRectEx(LPVOID rect, u32 style, BOOL menu, u32 ex_style);
+        BOOL MoveWindow(HWND window, i32 x, i32 y, i32 width, i32 height, BOOL repaint);
+        BOOL SetWindowPos(HWND window, HWND after, i32 x, i32 y, i32 width, i32 height,
+                          u32 flags);
+        BOOL EnumWindows(LPVOID callback, LPARAM param);
+        BOOL EnumChildWindows(HWND parent, LPVOID callback, LPARAM param);
+
+        // message loop
+        BOOL GetMessageA(LPVOID message, HWND window, u32 first, u32 last);
+        BOOL PeekMessageA(LPVOID message, HWND window, u32 first, u32 last, u32 remove);
+        BOOL TranslateMessage(LPVOID message);
+        LRESULT DispatchMessageA(LPVOID message);
+        BOOL WaitMessage();
+        void PostQuitMessage(i32 code);
+        BOOL PostMessageA(HWND window, u32 message, WPARAM wparam, LPARAM lparam);
+        LRESULT SendMessageA(HWND window, u32 message, WPARAM wparam, LPARAM lparam);
+        u32 RegisterWindowMessageA(char* name);
+        BOOL InvalidateRect(HWND window, LPVOID rect, BOOL erase);
+        BOOL RedrawWindow(HWND window, LPVOID rect, HRGN region, u32 flags);
+
+        // painting and drawing
+        HDC GetDC(HWND window);
+        HDC GetWindowDC(HWND window);
+        i32 ReleaseDC(HWND window, HDC device);
+        HDC BeginPaint(HWND window, LPVOID paint);
+        BOOL EndPaint(HWND window, LPVOID paint);
+        i32 DrawTextA(HDC device, char* text, i32 count, LPVOID rect, u32 format);
+        i32 FillRect(HDC device, LPVOID rect, HBRUSH brush);
+        i32 FrameRect(HDC device, LPVOID rect, HBRUSH brush);
+        i32 InvertRect(HDC device, LPVOID rect);
+        BOOL DrawFocusRect(HDC device, LPVOID rect);
+
+        // system and screen
+        i32 GetSystemMetrics(i32 index);
+        u32 GetSysColor(i32 index);
+        HBRUSH GetSysColorBrush(i32 index);
+        BOOL GetCursorPos(LPVOID point);
+        BOOL SetCursorPos(i32 x, i32 y);
+        BOOL ClipCursor(LPVOID rect);
+        i32 ShowCursor(BOOL show);
+        LPVOID SetCursor(LPVOID cursor);
+        BOOL SystemParametersInfoA(u32 action, u32 param, LPVOID data, u32 flags);
+
+        // input
+        i16 GetKeyState(i32 key);
+        i16 GetAsyncKeyState(i32 key);
+        BOOL GetKeyboardState(i8* state);
+        HWND SetCapture(HWND window);
+        BOOL ReleaseCapture();
+        HWND GetCapture();
+
+        // timers
+        UINT_PTR SetTimer(HWND window, UINT_PTR id, u32 millis, LPVOID callback);
+        BOOL KillTimer(HWND window, UINT_PTR id);
+
+        // messages and dialogs
+        i32 MessageBoxA(HWND window, char* text, char* caption, u32 type);
+        BOOL MessageBeep(u32 type);
+        INT_PTR DialogBoxParamA(HINSTANCE instance, char* template_name, HWND parent,
+                                LPVOID procedure, LPARAM param);
+        HWND CreateDialogParamA(HINSTANCE instance, char* template_name, HWND parent,
+                                LPVOID procedure, LPARAM param);
+        BOOL EndDialog(HWND dialog, INT_PTR result);
+        HWND GetDlgItem(HWND dialog, i32 id);
+        BOOL SetDlgItemTextA(HWND dialog, i32 id, char* text);
+        u32 GetDlgItemTextA(HWND dialog, i32 id, i8* text, i32 max);
+        BOOL SetDlgItemInt(HWND dialog, i32 id, u32 value, BOOL signed);
+        u32 GetDlgItemInt(HWND dialog, i32 id, LPVOID translated, BOOL signed);
+        LRESULT SendDlgItemMessageA(HWND dialog, i32 id, u32 message, WPARAM wparam, LPARAM lparam);
+        BOOL CheckDlgButton(HWND dialog, i32 id, u32 check);
+        u32 IsDlgButtonChecked(HWND dialog, i32 id);
+        BOOL IsDialogMessageA(HWND dialog, LPVOID message);
+
+        // resources
+        HCURSOR LoadCursorA(HINSTANCE instance, char* name);
+        HICON LoadIconA(HINSTANCE instance, char* name);
+        HMENU LoadMenuA(HINSTANCE instance, char* name);
+        HBITMAP LoadBitmapA(HINSTANCE instance, char* name);
+        HANDLE LoadImageA(HINSTANCE instance, char* name, u32 type, i32 width, i32 height,
+                          u32 flags);
+        i32 LoadStringA(HINSTANCE instance, u32 id, i8* buffer, i32 max);
+
+        // menus
+        HMENU CreateMenu();
+        HMENU CreatePopupMenu();
+        BOOL DestroyMenu(HMENU menu);
+        BOOL AppendMenuA(HMENU menu, u32 flags, UINT_PTR id, char* item);
+        BOOL InsertMenuA(HMENU menu, u32 position, u32 flags, UINT_PTR id, char* item);
+        BOOL RemoveMenu(HMENU menu, u32 position, u32 flags);
+        BOOL DeleteMenu(HMENU menu, u32 position, u32 flags);
+        BOOL SetMenu(HWND window, HMENU menu);
+        HMENU GetMenu(HWND window);
+        BOOL DrawMenuBar(HWND window);
+        BOOL TrackPopupMenu(HMENU menu, u32 flags, i32 x, i32 y, i32 reserved,
+                            HWND window, LPVOID rect);
+        HMENU GetSystemMenu(HWND window, BOOL revert);
+
+        // clipboard
+        BOOL OpenClipboard(HWND window);
+        BOOL CloseClipboard();
+        BOOL EmptyClipboard();
+        HANDLE SetClipboardData(u32 format, HANDLE data);
+        HANDLE GetClipboardData(u32 format);
+        BOOL IsClipboardFormatAvailable(u32 format);
+    }
+
+    // window messages
+    const u32 WM_NULL = 0;
+    const u32 WM_CREATE = 1;
+    const u32 WM_DESTROY = 2;
+    const u32 WM_MOVE = 3;
+    const u32 WM_SIZE = 5;
+    const u32 WM_ACTIVATE = 6;
+    const u32 WM_SETFOCUS = 7;
+    const u32 WM_KILLFOCUS = 8;
+    const u32 WM_ENABLE = 10;
+    const u32 WM_SETREDRAW = 11;
+    const u32 WM_SETTEXT = 12;
+    const u32 WM_GETTEXT = 13;
+    const u32 WM_GETTEXTLENGTH = 14;
+    const u32 WM_PAINT = 15;
+    const u32 WM_CLOSE = 16;
+    const u32 WM_QUERYENDSESSION = 17;
+    const u32 WM_QUIT = 18;
+    const u32 WM_QUERYOPEN = 19;
+    const u32 WM_ERASEBKGND = 20;
+    const u32 WM_SYSCOLORCHANGE = 21;
+    const u32 WM_SHOWWINDOW = 24;
+    const u32 WM_SETTINGCHANGE = 26;
+    const u32 WM_ACTIVATEAPP = 28;
+    const u32 WM_FONTCHANGE = 29;
+    const u32 WM_TIMECHANGE = 30;
+    const u32 WM_CANCELMODE = 31;
+    const u32 WM_SETCURSOR = 32;
+    const u32 WM_MOUSEACTIVATE = 33;
+    const u32 WM_CHILDACTIVATE = 34;
+    const u32 WM_GETMINMAXINFO = 36;
+    const u32 WM_DRAWITEM = 43;
+    const u32 WM_MEASUREITEM = 44;
+    const u32 WM_DELETEITEM = 45;
+    const u32 WM_SETFONT = 48;
+    const u32 WM_GETFONT = 49;
+    const u32 WM_QUERYDRAGICON = 55;
+    const u32 WM_COMPAREITEM = 57;
+    const u32 WM_WINDOWPOSCHANGING = 70;
+    const u32 WM_WINDOWPOSCHANGED = 71;
+    const u32 WM_POWER = 72;
+    const u32 WM_COPYDATA = 74;
+    const u32 WM_NOTIFY = 78;
+    const u32 WM_INPUTLANGCHANGE = 81;
+    const u32 WM_CONTEXTMENU = 0x7B;
+    const u32 WM_STYLECHANGING = 0x7C;
+    const u32 WM_STYLECHANGED = 0x7D;
+    const u32 WM_DISPLAYCHANGE = 0x7E;
+    const u32 WM_GETICON = 0x7F;
+    const u32 WM_SETICON = 0x80;
+    const u32 WM_NCCREATE = 0x81;
+    const u32 WM_NCDESTROY = 0x82;
+    const u32 WM_NCCALCSIZE = 0x83;
+    const u32 WM_NCHITTEST = 0x84;
+    const u32 WM_NCPAINT = 0x85;
+    const u32 WM_NCACTIVATE = 0x86;
+    const u32 WM_GETDLGCODE = 0x87;
+    const u32 WM_KEYDOWN = 0x100;
+    const u32 WM_KEYUP = 0x101;
+    const u32 WM_CHAR = 0x102;
+    const u32 WM_DEADCHAR = 0x103;
+    const u32 WM_SYSKEYDOWN = 0x104;
+    const u32 WM_SYSKEYUP = 0x105;
+    const u32 WM_SYSCHAR = 0x106;
+    const u32 WM_SYSDEADCHAR = 0x107;
+    const u32 WM_INITDIALOG = 0x110;
+    const u32 WM_COMMAND = 0x111;
+    const u32 WM_SYSCOMMAND = 0x112;
+    const u32 WM_TIMER = 0x113;
+    const u32 WM_HSCROLL = 0x114;
+    const u32 WM_VSCROLL = 0x115;
+    const u32 WM_INITMENU = 0x116;
+    const u32 WM_INITMENUPOPUP = 0x117;
+    const u32 WM_MENUSELECT = 0x11F;
+    const u32 WM_MENUCHAR = 0x120;
+    const u32 WM_ENTERIDLE = 0x121;
+    const u32 WM_MOUSEMOVE = 0x200;
+    const u32 WM_LBUTTONDOWN = 0x201;
+    const u32 WM_LBUTTONUP = 0x202;
+    const u32 WM_LBUTTONDBLCLK = 0x203;
+    const u32 WM_RBUTTONDOWN = 0x204;
+    const u32 WM_RBUTTONUP = 0x205;
+    const u32 WM_RBUTTONDBLCLK = 0x206;
+    const u32 WM_MBUTTONDOWN = 0x207;
+    const u32 WM_MBUTTONUP = 0x208;
+    const u32 WM_MBUTTONDBLCLK = 0x209;
+    const u32 WM_MOUSEWHEEL = 0x20A;
+    const u32 WM_XBUTTONDOWN = 0x20B;
+    const u32 WM_XBUTTONUP = 0x20C;
+    const u32 WM_MOUSEHWHEEL = 0x20E;
+    const u32 WM_CAPTURECHANGED = 0x215;
+    const u32 WM_POWERBROADCAST = 0x218;
+    const u32 WM_DEVICECHANGE = 0x219;
+    const u32 WM_ENTERSIZEMOVE = 0x231;
+    const u32 WM_EXITSIZEMOVE = 0x232;
+    const u32 WM_DROPFILES = 0x233;
+    const u32 WM_MOUSEHOVER = 0x2A1;
+    const u32 WM_MOUSELEAVE = 0x2A3;
+    const u32 WM_DPICHANGED = 0x2E0;
+    const u32 WM_APP = 0x8000;
+    const u32 WM_USER = 0x400;
+
+    // window styles
+    const u32 WS_OVERLAPPED = 0;
+    const u32 WS_POPUP = 0x80000000;
+    const u32 WS_CHILD = 0x40000000;
+    const u32 WS_MINIMIZE = 0x20000000;
+    const u32 WS_VISIBLE = 0x10000000;
+    const u32 WS_DISABLED = 0x08000000;
+    const u32 WS_CLIPSIBLINGS = 0x04000000;
+    const u32 WS_CLIPCHILDREN = 0x02000000;
+    const u32 WS_MAXIMIZE = 0x01000000;
+    const u32 WS_CAPTION = 0x00C00000;
+    const u32 WS_BORDER = 0x00800000;
+    const u32 WS_DLGFRAME = 0x00400000;
+    const u32 WS_VSCROLL = 0x00200000;
+    const u32 WS_HSCROLL = 0x00100000;
+    const u32 WS_SYSMENU = 0x00080000;
+    const u32 WS_THICKFRAME = 0x00040000;
+    const u32 WS_GROUP = 0x00020000;
+    const u32 WS_TABSTOP = 0x00010000;
+    const u32 WS_MINIMIZEBOX = 0x00020000;
+    const u32 WS_MAXIMIZEBOX = 0x00010000;
+    const u32 WS_TILED = 0;
+    const u32 WS_ICONIC = 0x20000000;
+    const u32 WS_SIZEBOX = 0x00040000;
+    const u32 WS_OVERLAPPEDWINDOW = 0x00CF0000;
+    const u32 WS_POPUPWINDOW = 0x80880000;
+    const u32 WS_CHILDWINDOW = 0x40000000;
+    const u32 WS_EX_DLGMODALFRAME = 1;
+    const u32 WS_EX_TOPMOST = 8;
+    const u32 WS_EX_ACCEPTFILES = 0x10;
+    const u32 WS_EX_TRANSPARENT = 0x20;
+    const u32 WS_EX_TOOLWINDOW = 0x80;
+    const u32 WS_EX_WINDOWEDGE = 0x100;
+    const u32 WS_EX_CLIENTEDGE = 0x200;
+    const u32 WS_EX_OVERLAPPEDWINDOW = 0x300;
+    const u32 WS_EX_APPWINDOW = 0x40000;
+    const u32 WS_EX_LAYERED = 0x80000;
+    const u32 WS_EX_NOACTIVATE = 0x08000000;
+
+    // class styles
+    const u32 CS_VREDRAW = 1;
+    const u32 CS_HREDRAW = 2;
+    const u32 CS_DBLCLKS = 8;
+    const u32 CS_OWNDC = 0x20;
+    const u32 CS_CLASSDC = 0x40;
+    const u32 CS_PARENTDC = 0x80;
+    const u32 CS_NOCLOSE = 0x200;
+    const u32 CS_SAVEBITS = 0x800;
+    const u32 CS_BYTEALIGNCLIENT = 0x1000;
+    const u32 CS_BYTEALIGNWINDOW = 0x2000;
+    const u32 CS_GLOBALCLASS = 0x4000;
+
+    // show window commands
     const i32 SW_HIDE = 0;
     const i32 SW_SHOWNORMAL = 1;
+    const i32 SW_NORMAL = 1;
+    const i32 SW_SHOWMINIMIZED = 2;
+    const i32 SW_SHOWMAXIMIZED = 3;
+    const i32 SW_MAXIMIZE = 3;
+    const i32 SW_SHOWNOACTIVATE = 4;
     const i32 SW_SHOW = 5;
+    const i32 SW_MINIMIZE = 6;
+    const i32 SW_SHOWMINNOACTIVE = 7;
+    const i32 SW_SHOWNA = 8;
+    const i32 SW_RESTORE = 9;
+    const i32 SW_SHOWDEFAULT = 10;
+
+    // set window pos
+    const u32 SWP_NOSIZE = 1;
+    const u32 SWP_NOMOVE = 2;
+    const u32 SWP_NOZORDER = 4;
+    const u32 SWP_NOREDRAW = 8;
+    const u32 SWP_NOACTIVATE = 0x10;
+    const u32 SWP_FRAMECHANGED = 0x20;
+    const u32 SWP_SHOWWINDOW = 0x40;
+    const u32 SWP_HIDEWINDOW = 0x80;
+    const u32 SWP_NOCOPYBITS = 0x100;
+    const u32 SWP_NOOWNERZORDER = 0x200;
+    const u32 SWP_NOSENDCHANGING = 0x400;
+    const i64 HWND_TOP = 0;
+    const i64 HWND_BOTTOM = 1;
+    const i64 HWND_TOPMOST = -1;
+    const i64 HWND_NOTOPMOST = -2;
+
+    // screen metrics
+    const i32 SM_CXSCREEN = 0;
+    const i32 SM_CYSCREEN = 1;
+    const i32 SM_CXVSCROLL = 2;
+    const i32 SM_CYHSCROLL = 3;
+    const i32 SM_CYCAPTION = 4;
+    const i32 SM_CXBORDER = 5;
+    const i32 SM_CYBORDER = 6;
+    const i32 SM_CXICON = 11;
+    const i32 SM_CYICON = 12;
+    const i32 SM_CXCURSOR = 13;
+    const i32 SM_CYCURSOR = 14;
+    const i32 SM_CYMENU = 15;
+    const i32 SM_MOUSEPRESENT = 19;
+    const i32 SM_CXMIN = 28;
+    const i32 SM_CYMIN = 29;
+    const i32 SM_CXFRAME = 32;
+    const i32 SM_CYFRAME = 33;
+    const i32 SM_CXDOUBLECLK = 36;
+    const i32 SM_CYDOUBLECLK = 37;
+    const i32 SM_MOUSEWHEELPRESENT = 75;
+    const i32 SM_CMONITORS = 80;
+
+    // message box types
+    const u32 MB_OK = 0;
+    const u32 MB_OKCANCEL = 1;
+    const u32 MB_ABORTRETRYIGNORE = 2;
+    const u32 MB_YESNOCANCEL = 3;
+    const u32 MB_YESNO = 4;
+    const u32 MB_RETRYCANCEL = 5;
+    const u32 MB_CANCELTRYCONTINUE = 6;
+    const u32 MB_ICONHAND = 0x10;
+    const u32 MB_ICONERROR = 0x10;
+    const u32 MB_ICONQUESTION = 0x20;
+    const u32 MB_ICONEXCLAMATION = 0x30;
+    const u32 MB_ICONWARNING = 0x30;
+    const u32 MB_ICONASTERISK = 0x40;
+    const u32 MB_ICONINFORMATION = 0x40;
+    const u32 MB_DEFBUTTON1 = 0;
+    const u32 MB_DEFBUTTON2 = 0x100;
+    const u32 MB_DEFBUTTON3 = 0x200;
+    const u32 MB_SETFOREGROUND = 0x10000;
+    const u32 MB_TOPMOST = 0x40000;
+    const i32 IDOK = 1;
+    const i32 IDCANCEL = 2;
+    const i32 IDABORT = 3;
+    const i32 IDRETRY = 4;
+    const i32 IDIGNORE = 5;
+    const i32 IDYES = 6;
+    const i32 IDNO = 7;
+
+    // key states and mouse flags
+    const i32 VK_LBUTTON = 1;
+    const i32 VK_RBUTTON = 2;
+    const i32 VK_CANCEL = 3;
+    const i32 VK_MBUTTON = 4;
+    const i32 VK_XBUTTON1 = 5;
+    const i32 VK_XBUTTON2 = 6;
+    const i32 VK_BACK = 8;
+    const i32 VK_TAB = 9;
+    const i32 VK_CLEAR = 12;
+    const i32 VK_RETURN = 13;
+    const i32 VK_SHIFT = 16;
+    const i32 VK_CONTROL = 17;
+    const i32 VK_MENU = 18;
+    const i32 VK_PAUSE = 19;
+    const i32 VK_CAPITAL = 20;
+    const i32 VK_ESCAPE = 27;
+    const i32 VK_SPACE = 32;
+    const i32 VK_PRIOR = 33;
+    const i32 VK_NEXT = 34;
+    const i32 VK_END = 35;
+    const i32 VK_HOME = 36;
+    const i32 VK_LEFT = 37;
+    const i32 VK_UP = 38;
+    const i32 VK_RIGHT = 39;
+    const i32 VK_DOWN = 40;
+    const i32 VK_SELECT = 41;
+    const i32 VK_PRINT = 42;
+    const i32 VK_EXECUTE = 43;
+    const i32 VK_SNAPSHOT = 44;
+    const i32 VK_INSERT = 45;
+    const i32 VK_DELETE = 46;
+    const i32 VK_HELP = 47;
+    const i32 VK_0 = 48;
+    const i32 VK_1 = 49;
+    const i32 VK_2 = 50;
+    const i32 VK_3 = 51;
+    const i32 VK_4 = 52;
+    const i32 VK_5 = 53;
+    const i32 VK_6 = 54;
+    const i32 VK_7 = 55;
+    const i32 VK_8 = 56;
+    const i32 VK_9 = 57;
+    const i32 VK_A = 65;
+    const i32 VK_B = 66;
+    const i32 VK_C = 67;
+    const i32 VK_D = 68;
+    const i32 VK_E = 69;
+    const i32 VK_F = 70;
+    const i32 VK_G = 71;
+    const i32 VK_H = 72;
+    const i32 VK_I = 73;
+    const i32 VK_J = 74;
+    const i32 VK_K = 75;
+    const i32 VK_L = 76;
+    const i32 VK_M = 77;
+    const i32 VK_N = 78;
+    const i32 VK_O = 79;
+    const i32 VK_P = 80;
+    const i32 VK_Q = 81;
+    const i32 VK_R = 82;
+    const i32 VK_S = 83;
+    const i32 VK_T = 84;
+    const i32 VK_U = 85;
+    const i32 VK_V = 86;
+    const i32 VK_W = 87;
+    const i32 VK_X = 88;
+    const i32 VK_Y = 89;
+    const i32 VK_Z = 90;
+    const i32 VK_LWIN = 0x5B;
+    const i32 VK_RWIN = 0x5C;
+    const i32 VK_APPS = 0x5D;
+    const i32 VK_NUMPAD0 = 0x60;
+    const i32 VK_NUMPAD1 = 0x61;
+    const i32 VK_NUMPAD2 = 0x62;
+    const i32 VK_NUMPAD3 = 0x63;
+    const i32 VK_NUMPAD4 = 0x64;
+    const i32 VK_NUMPAD5 = 0x65;
+    const i32 VK_NUMPAD6 = 0x66;
+    const i32 VK_NUMPAD7 = 0x67;
+    const i32 VK_NUMPAD8 = 0x68;
+    const i32 VK_NUMPAD9 = 0x69;
+    const i32 VK_MULTIPLY = 0x6A;
+    const i32 VK_ADD = 0x6B;
+    const i32 VK_SUBTRACT = 0x6D;
+    const i32 VK_DECIMAL = 0x6E;
+    const i32 VK_DIVIDE = 0x6F;
+    const i32 VK_F1 = 0x70;
+    const i32 VK_F2 = 0x71;
+    const i32 VK_F3 = 0x72;
+    const i32 VK_F4 = 0x73;
+    const i32 VK_F5 = 0x74;
+    const i32 VK_F6 = 0x75;
+    const i32 VK_F7 = 0x76;
+    const i32 VK_F8 = 0x77;
+    const i32 VK_F9 = 0x78;
+    const i32 VK_F10 = 0x79;
+    const i32 VK_F11 = 0x7A;
+    const i32 VK_F12 = 0x7B;
+    const i32 VK_NUMLOCK = 0x90;
+    const i32 VK_SCROLL = 0x91;
+    const i32 VK_LSHIFT = 0xA0;
+    const i32 VK_RSHIFT = 0xA1;
+    const i32 VK_LCONTROL = 0xA2;
+    const i32 VK_RCONTROL = 0xA3;
+    const i32 VK_LMENU = 0xA4;
+    const i32 VK_RMENU = 0xA5;
+    const i32 VK_OEM_1 = 0xBA;
+    const i32 VK_OEM_PLUS = 0xBB;
+    const i32 VK_OEM_COMMA = 0xBC;
+    const i32 VK_OEM_MINUS = 0xBD;
+    const i32 VK_OEM_PERIOD = 0xBE;
+    const i32 VK_OEM_2 = 0xBF;
+    const i32 VK_OEM_3 = 0xC0;
+    const i32 VK_OEM_4 = 0xDB;
+    const i32 VK_OEM_5 = 0xDC;
+    const i32 VK_OEM_6 = 0xDD;
+    const i32 VK_OEM_7 = 0xDE;
+
+    const u32 MK_LBUTTON = 1;
+    const u32 MK_RBUTTON = 2;
+    const u32 MK_SHIFT = 4;
+    const u32 MK_CONTROL = 8;
+    const u32 MK_MBUTTON = 0x10;
+    const u32 MK_XBUTTON1 = 0x20;
+    const u32 MK_XBUTTON2 = 0x40;
+
+    // window long indexes
+    const i32 GWL_WNDPROC = -4;
+    const i32 GWL_HINSTANCE = -6;
+    const i32 GWL_HWNDPARENT = -8;
+    const i32 GWL_ID = -12;
+    const i32 GWL_STYLE = -16;
+    const i32 GWL_EXSTYLE = -20;
+    const i32 GWL_USERDATA = -21;
+
+    // hit test results
+    const i32 HTTRANSPARENT = -1;
+    const i32 HTNOWHERE = 0;
+    const i32 HTCLIENT = 1;
+    const i32 HTCAPTION = 2;
+    const i32 HTSYSMENU = 3;
+    const i32 HTGROWBOX = 4;
+    const i32 HTMENU = 5;
+    const i32 HTHSCROLL = 6;
+    const i32 HTVSCROLL = 7;
+    const i32 HTMINBUTTON = 8;
+    const i32 HTMAXBUTTON = 9;
+    const i32 HTLEFT = 10;
+    const i32 HTRIGHT = 11;
+    const i32 HTTOP = 12;
+    const i32 HTTOPLEFT = 13;
+    const i32 HTTOPRIGHT = 14;
+    const i32 HTBOTTOM = 15;
+    const i32 HTBOTTOMLEFT = 16;
+    const i32 HTBOTTOMRIGHT = 17;
+    const i32 HTBORDER = 18;
+
+    // cursors and icons (resource ids, pass as the name)
+    const i32 IDC_ARROW = 32512;
+    const i32 IDC_IBEAM = 32513;
+    const i32 IDC_WAIT = 32514;
+    const i32 IDC_CROSS = 32515;
+    const i32 IDC_UPARROW = 32516;
+    const i32 IDC_SIZE = 32640;
+    const i32 IDC_ICON = 32641;
+    const i32 IDC_SIZENWSE = 32642;
+    const i32 IDC_SIZENESW = 32643;
+    const i32 IDC_SIZEWE = 32644;
+    const i32 IDC_SIZENS = 32645;
+    const i32 IDC_SIZEALL = 32646;
+    const i32 IDC_NO = 32648;
+    const i32 IDC_HAND = 32649;
+    const i32 IDC_APPSTARTING = 32650;
+    const i32 IDC_HELP = 32651;
+    const i32 IDI_APPLICATION = 32512;
+    const i32 IDI_ERROR = 32513;
+    const i32 IDI_QUESTION = 32514;
+    const i32 IDI_WARNING = 32515;
+    const i32 IDI_INFORMATION = 32516;
+    const i32 IDI_WINLOGO = 32517;
+
+    // draw text formats
+    const u32 DT_TOP = 0;
+    const u32 DT_LEFT = 0;
+    const u32 DT_CENTER = 1;
+    const u32 DT_RIGHT = 2;
+    const u32 DT_VCENTER = 4;
+    const u32 DT_BOTTOM = 8;
+    const u32 DT_WORDBREAK = 0x10;
+    const u32 DT_SINGLELINE = 0x20;
+    const u32 DT_NOPREFIX = 0x800;
+    const u32 DT_END_ELLIPSIS = 0x8000;
+
+    // system colors
+    const i32 COLOR_SCROLLBAR = 0;
+    const i32 COLOR_BACKGROUND = 1;
+    const i32 COLOR_ACTIVECAPTION = 2;
+    const i32 COLOR_WINDOW = 5;
+    const i32 COLOR_WINDOWFRAME = 6;
+    const i32 COLOR_MENU = 4;
+    const i32 COLOR_WINDOWTEXT = 8;
+    const i32 COLOR_CAPTIONTEXT = 9;
+    const i32 COLOR_BTNFACE = 15;
+    const i32 COLOR_BTNSHADOW = 16;
+    const i32 COLOR_BTNTEXT = 18;
+    const i32 COLOR_GRAYTEXT = 17;
+    const i32 COLOR_HIGHLIGHT = 13;
+    const i32 COLOR_HIGHLIGHTTEXT = 14;
+
+    // control styles
+    const u32 BS_PUSHBUTTON = 0;
+    const u32 BS_DEFPUSHBUTTON = 1;
+    const u32 BS_CHECKBOX = 2;
+    const u32 BS_AUTOCHECKBOX = 3;
+    const u32 BS_RADIOBUTTON = 4;
+    const u32 BS_3STATE = 5;
+    const u32 BS_AUTO3STATE = 6;
+    const u32 BS_GROUPBOX = 7;
+    const u32 BS_AUTORADIOBUTTON = 9;
+    const u32 BS_OWNERDRAW = 0xB;
+    const u32 BS_LEFTTEXT = 0x20;
+    const u32 BS_ICON = 0x40;
+    const u32 BS_BITMAP = 0x80;
+    const u32 BS_LEFT = 0x100;
+    const u32 BS_RIGHT = 0x200;
+    const u32 BS_CENTER = 0x300;
+    const u32 BS_TOP = 0x400;
+    const u32 BS_BOTTOM = 0x800;
+    const u32 BS_VCENTER = 0xC00;
+    const u32 BS_MULTILINE = 0x2000;
+    const u32 BS_NOTIFY = 0x4000;
+    const u32 ES_LEFT = 0;
+    const u32 ES_CENTER = 1;
+    const u32 ES_RIGHT = 2;
+    const u32 ES_MULTILINE = 4;
+    const u32 ES_UPPERCASE = 8;
+    const u32 ES_LOWERCASE = 0x10;
+    const u32 ES_PASSWORD = 0x20;
+    const u32 ES_AUTOVSCROLL = 0x40;
+    const u32 ES_AUTOHSCROLL = 0x80;
+    const u32 ES_NOHIDESEL = 0x100;
+    const u32 ES_READONLY = 0x800;
+    const u32 ES_WANTRETURN = 0x1000;
+    const u32 ES_NUMBER = 0x2000;
+    const u32 SS_LEFT = 0;
+    const u32 SS_CENTER = 1;
+    const u32 SS_RIGHT = 2;
+    const u32 SS_ICON = 3;
+    const u32 SS_BLACKRECT = 4;
+    const u32 SS_GRAYRECT = 5;
+    const u32 SS_WHITERECT = 6;
+    const u32 SS_BLACKFRAME = 7;
+    const u32 SS_GRAYFRAME = 8;
+    const u32 SS_WHITEFRAME = 9;
+    const u32 SS_LEFTNOWORDWRAP = 0xC;
+    const u32 SS_BITMAP = 0xE;
+    const u32 SS_NOPREFIX = 0x80;
+    const u32 SS_SUNKEN = 0x1000;
+    const u32 CBS_SIMPLE = 1;
+    const u32 CBS_DROPDOWN = 2;
+    const u32 CBS_DROPDOWNLIST = 3;
+    const u32 CBS_AUTOHSCROLL = 0x40;
+    const u32 CBS_SORT = 0x100;
+    const u32 CBS_HASSTRINGS = 0x200;
+    const u32 LBS_NOTIFY = 1;
+    const u32 LBS_SORT = 2;
+    const u32 LBS_MULTIPLESEL = 8;
+    const u32 LBS_OWNERDRAWFIXED = 0x10;
+    const u32 LBS_HASSTRINGS = 0x40;
+    const u32 SB_HORZ = 0;
+    const u32 SB_VERT = 1;
+    const u32 SB_CTL = 2;
+    const u32 SB_BOTH = 3;
+
+    // edit control messages
+    const u32 EM_GETSEL = 0x00B0;
+    const u32 EM_SETSEL = 0x00B1;
+    const u32 EM_GETRECT = 0x00B2;
+    const u32 EM_SETRECT = 0x00B3;
+    const u32 EM_SCROLL = 0x00B5;
+    const u32 EM_GETMODIFY = 0x00B8;
+    const u32 EM_SETMODIFY = 0x00B9;
+    const u32 EM_GETLINECOUNT = 0x00BA;
+    const u32 EM_LINEINDEX = 0x00BB;
+    const u32 EM_LINEFROMCHAR = 0x00C9;
+    const u32 EM_REPLACESEL = 0x00C2;
+    const u32 EM_LIMITTEXT = 0x00C5;
+    const u32 EM_UNDO = 0x00C7;
+    const u32 EM_SETPASSWORDCHAR = 0x00CC;
+    const u32 EM_SETREADONLY = 0x00CF;
+    const u32 EM_SETTEXTEX = 0x00D0;
+    const u32 EM_GETFIRSTVISIBLELINE = 0x00CE;
+
+    // button and list messages
+    const u32 BM_GETCHECK = 0x00F0;
+    const u32 BM_SETCHECK = 0x00F1;
+    const u32 BM_GETSTATE = 0x00F2;
+    const u32 BM_SETSTATE = 0x00F3;
+    const u32 BM_CLICK = 0x00F5;
+    const u32 BM_SETIMAGE = 0x00F7;
+    const u32 LB_ADDSTRING = 0x0180;
+    const u32 LB_INSERTSTRING = 0x0181;
+    const u32 LB_DELETESTRING = 0x0182;
+    const u32 LB_RESETCONTENT = 0x0184;
+    const u32 LB_GETCOUNT = 0x018B;
+    const u32 LB_GETSEL = 0x0187;
+    const u32 LB_SETSEL = 0x0185;
+    const u32 LB_GETCURSEL = 0x0188;
+    const u32 LB_SETCURSEL = 0x0186;
+    const u32 LB_GETTEXT = 0x0189;
+    const u32 LB_GETTEXTLEN = 0x018A;
+    const u32 CB_ADDSTRING = 0x0143;
+    const u32 CB_INSERTSTRING = 0x014A;
+    const u32 CB_DELETESTRING = 0x0144;
+    const u32 CB_RESETCONTENT = 0x014B;
+    const u32 CB_GETCOUNT = 0x0146;
+    const u32 CB_GETCURSEL = 0x0147;
+    const u32 CB_SETCURSEL = 0x014E;
+    const u32 CB_GETLBTEXT = 0x0148;
+    const u32 CB_GETLBTEXTLEN = 0x0149;
+
+    // clipboard formats
+    const u32 CF_TEXT = 1;
+    const u32 CF_BITMAP = 2;
+    const u32 CF_UNICODETEXT = 13;
 }
 }

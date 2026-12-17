@@ -1,0 +1,34 @@
+// shlwapi: shell string and path helpers.
+import std/windows
+
+namespace std {
+namespace windows {
+    extern "C" from "shlwapi" using "shlwapi.lib" {
+        BOOL PathFileExistsA(char* path);
+        BOOL PathIsDirectoryA(char* path);
+        BOOL PathIsDirectoryEmptyA(char* path);
+        LPSTR PathCombineA(i8* destination, char* directory, char* file);
+        BOOL PathAppendA(i8* path, char* more);
+        LPSTR PathFindFileNameA(char* path);
+        LPSTR PathFindExtensionA(char* path);
+        BOOL PathRemoveFileSpecA(i8* path);
+        BOOL PathIsRelativeA(char* path);
+        BOOL PathIsRootA(char* path);
+        BOOL PathIsFileSpecA(char* path);
+        BOOL PathCanonicalizeA(i8* destination, char* path);
+        LPSTR PathStripPathA(i8* path);
+        BOOL PathMatchSpecA(char* file, char* pattern);
+        BOOL PathMakePrettyA(i8* path);
+        LPSTR PathAddBackslashA(i8* path);
+        i32 StrCmpA(char* left, char* right);
+        i32 StrCmpIA(char* left, char* right);
+        i32 StrCmpNA(char* left, char* right, i32 count);
+        i32 StrCmpNIA(char* left, char* right, i32 count);
+        u32 StrToIntA(char* text);
+        i32 StrToIntExA(char* text, u32 flags, LPVOID result);
+    }
+
+    const u32 STIF_DEFAULT = 0;
+    const u32 STIF_SUPPORT_HEX = 1;
+}
+}

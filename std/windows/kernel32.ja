@@ -1,125 +1,347 @@
 // kernel32: files, processes, threads, synchronization, modules, memory,
-// environment and console. Types and constants come from std/windows.
+// environment and console. Types and constants shared by every module come
+// from std/windows.
+import std/windows
+
 namespace std {
 namespace windows {
+    // structs passed through pointers (see the buffer pattern in std/windows)
+    struct OVERLAPPED {
+        ULONG_PTR Internal;
+        ULONG_PTR InternalHigh;
+        u32 Offset;
+        u32 OffsetHigh;
+        HANDLE hEvent;
+    }
+
+    struct STARTUPINFOA {
+        u32 cb;
+        LPSTR lpReserved;
+        LPSTR lpDesktop;
+        LPSTR lpTitle;
+        u32 dwX;
+        u32 dwY;
+        u32 dwXSize;
+        u32 dwYSize;
+        u32 dwXCountChars;
+        u32 dwYCountChars;
+        u32 dwFillAttribute;
+        u32 dwFlags;
+        u16 wShowWindow;
+        u16 cbReserved2;
+        LPVOID lpReserved2;
+        HANDLE hStdInput;
+        HANDLE hStdOutput;
+        HANDLE hStdError;
+    }
+
+    struct PROCESS_INFORMATION {
+        HANDLE hProcess;
+        HANDLE hThread;
+        u32 dwProcessId;
+        u32 dwThreadId;
+    }
+
+    struct COORD {
+        i16 x;
+        i16 y;
+    }
+
+    struct SMALL_RECT {
+        i16 Left;
+        i16 Top;
+        i16 Right;
+        i16 Bottom;
+    }
+
+    struct SYSTEM_INFO {
+        u16 wProcessorArchitecture;
+        u16 wReserved;
+        u32 dwPageSize;
+        LPVOID lpMinimumApplicationAddress;
+        LPVOID lpMaximumApplicationAddress;
+        ULONG_PTR dwActiveProcessorMask;
+        u32 dwNumberOfProcessors;
+        u32 dwProcessorType;
+        u32 dwAllocationGranularity;
+        u16 wProcessorLevel;
+        u16 wProcessorRevision;
+    }
+
+    // sizes for the structs passed through pointers (no sizeof in Jaco)
+    const i32 OVERLAPPED_SIZE = 32;
+    const i32 STARTUPINFOA_SIZE = 104;
+    const i32 PROCESS_INFORMATION_SIZE = 24;
+    const i32 SYSTEM_INFO_SIZE = 48;
+    const i32 MEMORYSTATUSEX_SIZE = 64;
+
+    struct MEMORYSTATUSEX {
+        u32 dwLength;
+        u32 dwMemoryLoad;
+        u64 ullTotalPhys;
+        u64 ullAvailPhys;
+        u64 ullTotalPageFile;
+        u64 ullAvailPageFile;
+        u64 ullTotalVirtual;
+        u64 ullAvailVirtual;
+        u64 ullAvailExtendedVirtual;
+    }
+
     extern "C" from "kernel32" {
         // process and thread
-        DWORD GetCurrentProcessId();
-        DWORD GetCurrentThreadId();
+        u32 GetCurrentProcessId();
+        u32 GetCurrentThreadId();
         HANDLE GetCurrentProcess();
         HANDLE GetCurrentThread();
-        DWORD GetProcessId(HANDLE process);
-        DWORD GetThreadId(HANDLE thread);
-        HANDLE OpenProcess(DWORD access, BOOL inherit, DWORD process_id);
-        BOOL GetExitCodeProcess(HANDLE process, DWORD* exit_code);
-        BOOL TerminateProcess(HANDLE process, UINT exit_code);
-        void ExitProcess(UINT exit_code);
+        u32 GetProcessId(HANDLE process);
+        u32 GetThreadId(HANDLE thread);
+        HANDLE OpenProcess(u32 access, BOOL inherit, u32 process_id);
+        HANDLE OpenThread(u32 access, BOOL inherit, u32 thread_id);
+        BOOL GetExitCodeProcess(HANDLE process, LPVOID exit_code);
+        BOOL GetExitCodeThread(HANDLE thread, LPVOID exit_code);
+        BOOL TerminateProcess(HANDLE process, u32 exit_code);
+        void ExitProcess(u32 exit_code);
         HANDLE CreateThread(LPVOID attributes, i64 stack_size, LPVOID start,
-                            LPVOID parameter, DWORD flags, DWORD* thread_id);
-        DWORD WaitForSingleObject(HANDLE object, DWORD millis);
-        DWORD WaitForMultipleObjects(DWORD count, LPVOID handles, BOOL wait_all, DWORD millis);
-        void Sleep(DWORD millis);
+                            LPVOID parameter, u32 flags, LPVOID thread_id);
+        u32 ResumeThread(HANDLE thread);
+        u32 SuspendThread(HANDLE thread);
+        BOOL TerminateThread(HANDLE thread, u32 exit_code);
+        u32 WaitForSingleObject(HANDLE object, u32 millis);
+        u32 WaitForMultipleObjects(u32 count, LPVOID handles, BOOL wait_all, u32 millis);
+        void Sleep(u32 millis);
         u32 GetTickCount();
         u64 GetTickCount64();
-        BOOL QueryPerformanceCounter(i64* counter);
-        BOOL QueryPerformanceFrequency(i64* frequency);
-        BOOL Beep(DWORD frequency, DWORD duration);
+        BOOL QueryPerformanceCounter(LPVOID counter);
+        BOOL QueryPerformanceFrequency(LPVOID frequency);
+        BOOL Beep(u32 frequency, u32 duration);
+        BOOL CreateProcessA(char* application, char* command_line, LPVOID process_attributes,
+                            LPVOID thread_attributes, BOOL inherit_handles, u32 flags,
+                            LPVOID environment, char* directory, LPVOID startup_info,
+                            LPVOID process_info);
 
         // synchronization objects
-        HANDLE CreateMutexA(LPVOID attributes, BOOL initial_owner, LPCSTR name);
-        HANDLE OpenMutexA(DWORD access, BOOL inherit, LPCSTR name);
+        HANDLE CreateMutexA(LPVOID attributes, BOOL initial_owner, char* name);
+        HANDLE OpenMutexA(u32 access, BOOL inherit, char* name);
         BOOL ReleaseMutex(HANDLE mutex);
-        HANDLE CreateEventA(LPVOID attributes, BOOL manual_reset, BOOL initial_state, LPCSTR name);
+        HANDLE CreateEventA(LPVOID attributes, BOOL manual_reset, BOOL initial_state, char* name);
+        HANDLE OpenEventA(u32 access, BOOL inherit, char* name);
         BOOL SetEvent(HANDLE event);
         BOOL ResetEvent(HANDLE event);
-        HANDLE CreateSemaphoreA(LPVOID attributes, i32 initial, i32 maximum, LPCSTR name);
-        BOOL ReleaseSemaphore(HANDLE semaphore, i32 release, i32* previous);
+        HANDLE CreateSemaphoreA(LPVOID attributes, i32 initial, i32 maximum, char* name);
+        BOOL ReleaseSemaphore(HANDLE semaphore, i32 release, LPVOID previous);
 
         // modules and handles
-        HMODULE GetModuleHandleA(LPCSTR name);
-        HMODULE LoadLibraryA(LPCSTR name);
-        LPVOID GetProcAddress(HMODULE library, LPCSTR name);
+        HMODULE GetModuleHandleA(char* name);
+        HMODULE LoadLibraryA(char* name);
+        LPVOID GetProcAddress(HMODULE library, char* name);
         BOOL FreeLibrary(HMODULE library);
         BOOL CloseHandle(HANDLE object);
         BOOL DuplicateHandle(HANDLE process, HANDLE source, HANDLE target_process,
-                             HANDLE* target, DWORD access, BOOL inherit, DWORD options);
-        DWORD GetLastError();
-        void SetLastError(DWORD code);
+                             LPVOID target, u32 access, BOOL inherit, u32 options);
+        u32 GetLastError();
+        void SetLastError(u32 code);
+        u32 GetModuleFileNameA(HMODULE module, i8* name, u32 size);
 
         // console
-        HANDLE GetStdHandle(DWORD which);
-        BOOL SetStdHandle(DWORD which, HANDLE handle);
+        HANDLE GetStdHandle(u32 which);
+        BOOL SetStdHandle(u32 which, HANDLE handle);
         HWND GetConsoleWindow();
-        BOOL SetConsoleTitleA(LPCSTR title);
+        BOOL SetConsoleTitleA(char* title);
+        u32 GetConsoleTitleA(i8* title, u32 size);
         BOOL AllocConsole();
         BOOL FreeConsole();
-        BOOL AttachConsole(DWORD process_id);
+        BOOL AttachConsole(u32 process_id);
+        BOOL GetConsoleMode(HANDLE console, LPVOID mode);
+        BOOL SetConsoleMode(HANDLE console, u32 mode);
+        BOOL GetConsoleScreenBufferInfo(HANDLE console, LPVOID info);
+        BOOL SetConsoleTextAttribute(HANDLE console, u16 attributes);
+        BOOL SetConsoleCursorPosition(HANDLE console, COORD position);
+        BOOL SetConsoleScreenBufferSize(HANDLE console, COORD size);
+        BOOL FillConsoleOutputCharacterA(HANDLE console, i8 character, u32 count,
+                                         COORD origin, LPVOID written);
+        u32 WriteConsoleA(HANDLE console, LPVOID buffer, u32 count, LPVOID written, LPVOID reserved);
+        BOOL ReadConsoleA(HANDLE console, LPVOID buffer, u32 count, LPVOID read, LPVOID reserved);
+        BOOL SetConsoleCtrlHandler(LPVOID handler, BOOL add);
+        BOOL GenerateConsoleCtrlEvent(u32 event, u32 group);
+        u32 GetConsoleOutputCP();
+        BOOL SetConsoleOutputCP(u32 codepage);
 
         // files
-        HANDLE CreateFileA(LPCSTR path, DWORD access, DWORD share, LPVOID security,
-                           DWORD creation, DWORD flags, HANDLE from_file);
-        BOOL ReadFile(HANDLE file, LPVOID buffer, DWORD count, DWORD* read, LPVOID overlapped);
-        BOOL WriteFile(HANDLE file, LPVOID buffer, DWORD count, DWORD* written, LPVOID overlapped);
-        DWORD GetFileSize(HANDLE file, DWORD* high);
-        DWORD SetFilePointer(HANDLE file, i32 distance, i32* high, DWORD method);
+        HANDLE CreateFileA(char* path, u32 access, u32 share, LPVOID security,
+                           u32 creation, u32 flags, HANDLE from_file);
+        BOOL ReadFile(HANDLE file, LPVOID buffer, u32 count, LPVOID read, LPVOID overlapped);
+        BOOL WriteFile(HANDLE file, LPVOID buffer, u32 count, LPVOID written, LPVOID overlapped);
+        u32 GetFileSize(HANDLE file, LPVOID high);
+        u32 SetFilePointer(HANDLE file, i32 distance, LPVOID high, u32 method);
+        BOOL SetEndOfFile(HANDLE file);
         BOOL FlushFileBuffers(HANDLE file);
-        BOOL DeleteFileA(LPCSTR path);
-        BOOL CopyFileA(LPCSTR from, LPCSTR to, BOOL fail_if_exists);
-        BOOL MoveFileA(LPCSTR from, LPCSTR to);
-        BOOL CreateDirectoryA(LPCSTR path, LPVOID security);
-        BOOL RemoveDirectoryA(LPCSTR path);
-        DWORD GetFileAttributesA(LPCSTR path);
-        BOOL SetFileAttributesA(LPCSTR path, DWORD attributes);
-        DWORD GetCurrentDirectoryA(DWORD size, LPCSTR buffer);
-        BOOL SetCurrentDirectoryA(LPCSTR path);
-        BOOL CreatePipe(HANDLE* read, HANDLE* write, LPVOID attributes, DWORD size);
+        BOOL DeleteFileA(char* path);
+        BOOL CopyFileA(char* from, char* to, BOOL fail_if_exists);
+        BOOL MoveFileA(char* from, char* to);
+        BOOL CreateDirectoryA(char* path, LPVOID security);
+        BOOL RemoveDirectoryA(char* path);
+        u32 GetFileAttributesA(char* path);
+        BOOL SetFileAttributesA(char* path, u32 attributes);
+        u32 GetCurrentDirectoryA(u32 size, i8* buffer);
+        BOOL SetCurrentDirectoryA(char* path);
+        u32 GetTempPathA(u32 size, i8* path);
+        u32 GetWindowsDirectoryA(i8* path, u32 size);
+        u32 GetSystemDirectoryA(i8* path, u32 size);
+        u32 GetFullPathNameA(char* file, u32 size, i8* buffer, LPVOID file_part);
+        BOOL CreatePipe(LPVOID read, LPVOID write, LPVOID attributes, u32 size);
+        HANDLE FindFirstFileA(char* pattern, LPVOID find_data);
+        BOOL FindNextFileA(HANDLE find, LPVOID find_data);
+        BOOL FindClose(HANDLE find);
+        HANDLE CreateFileMappingA(HANDLE file, LPVOID attributes, u32 protect,
+                                  u32 high, u32 low, char* name);
+        HANDLE OpenFileMappingA(u32 access, BOOL inherit, char* name);
+        LPVOID MapViewOfFile(HANDLE mapping, u32 access, u32 high, u32 low, u64 bytes);
+        BOOL UnmapViewOfFile(LPVOID address);
+
+        // time
+        void GetSystemTime(LPVOID time);
+        void GetLocalTime(LPVOID time);
+        BOOL SetLocalTime(LPVOID time);
+        void GetSystemTimeAsFileTime(LPVOID time);
+        BOOL FileTimeToSystemTime(LPVOID file_time, LPVOID system_time);
+        BOOL SystemTimeToFileTime(LPVOID system_time, LPVOID file_time);
+        BOOL FileTimeToLocalFileTime(LPVOID file_time, LPVOID local_time);
+        BOOL GetFileTime(HANDLE file, LPVOID creation, LPVOID access, LPVOID write);
+        BOOL SetFileTime(HANDLE file, LPVOID creation, LPVOID access, LPVOID write);
+        i32 GetDateFormatA(u32 locale, u32 flags, LPVOID date, char* format,
+                           i8* buffer, i32 count);
+        i32 GetTimeFormatA(u32 locale, u32 flags, LPVOID time, char* format,
+                           i8* buffer, i32 count);
 
         // memory
         HANDLE GetProcessHeap();
-        LPVOID HeapAlloc(HANDLE heap, DWORD flags, u64 bytes);
-        LPVOID HeapReAlloc(HANDLE heap, DWORD flags, LPVOID memory, u64 bytes);
-        BOOL HeapFree(HANDLE heap, DWORD flags, LPVOID memory);
-        LPVOID VirtualAlloc(LPVOID address, u64 size, DWORD type, DWORD protect);
-        BOOL VirtualFree(LPVOID address, u64 size, DWORD type);
+        LPVOID HeapAlloc(HANDLE heap, u32 flags, u64 bytes);
+        LPVOID HeapReAlloc(HANDLE heap, u32 flags, LPVOID memory, u64 bytes);
+        BOOL HeapFree(HANDLE heap, u32 flags, LPVOID memory);
+        LPVOID GlobalAlloc(u32 flags, u64 bytes);
+        LPVOID GlobalFree(LPVOID memory);
+        LPVOID VirtualAlloc(LPVOID address, u64 size, u32 type, u32 protect);
+        BOOL VirtualFree(LPVOID address, u64 size, u32 type);
+        BOOL VirtualProtect(LPVOID address, u64 size, u32 protect, LPVOID old);
         void RtlMoveMemory(LPVOID destination, LPVOID source, u64 length);
         void RtlZeroMemory(LPVOID destination, u64 length);
+        void GetSystemInfo(LPVOID info);
+        BOOL GlobalMemoryStatusEx(LPVOID status);
 
         // environment and command line
         string GetCommandLineA();
-        DWORD GetEnvironmentVariableA(LPCSTR name, LPCSTR buffer, DWORD size);
-        BOOL SetEnvironmentVariableA(LPCSTR name, LPCSTR value);
-        DWORD ExpandEnvironmentStringsA(LPCSTR source, LPCSTR buffer, DWORD size);
-        BOOL GetComputerNameA(LPCSTR buffer, DWORD* size);
-        BOOL GetUserNameA(LPCSTR buffer, DWORD* size);
+        u32 GetEnvironmentVariableA(char* name, i8* buffer, u32 size);
+        BOOL SetEnvironmentVariableA(char* name, char* value);
+        u32 ExpandEnvironmentStringsA(char* source, i8* buffer, u32 size);
+        BOOL GetComputerNameA(i8* buffer, LPVOID size);
+        u32 GetVersion();
+        i32 lstrlenA(char* text);
     }
 
-    const i64 INVALID_HANDLE_VALUE = -1;
-    const i32 STD_INPUT_HANDLE = -10;
-    const i32 STD_OUTPUT_HANDLE = -11;
-    const i32 STD_ERROR_HANDLE = -12;
-    const i32 GENERIC_READ = 0x80000000;
-    const i32 GENERIC_WRITE = 0x40000000;
-    const i32 FILE_SHARE_READ = 1;
-    const i32 FILE_SHARE_WRITE = 2;
-    const i32 CREATE_NEW = 1;
-    const i32 CREATE_ALWAYS = 2;
-    const i32 OPEN_EXISTING = 3;
-    const i32 OPEN_ALWAYS = 4;
-    const i32 TRUNCATE_EXISTING = 5;
-    const i32 FILE_BEGIN = 0;
-    const i32 FILE_CURRENT = 1;
-    const i32 FILE_END = 2;
-    const i32 INFINITE = -1;
-    const i32 WAIT_OBJECT_0 = 0;
-    const i32 WAIT_TIMEOUT = 258;
-    const i32 MEM_COMMIT = 0x1000;
-    const i32 MEM_RESERVE = 0x2000;
-    const i32 MEM_RELEASE = 0x8000;
-    const i32 PAGE_READWRITE = 4;
-    const i32 HEAP_ZERO_MEMORY = 8;
-    const i32 PROCESS_ALL_ACCESS = 0x1FFFFF;
-    const i32 INVALID_FILE_ATTRIBUTES = -1;
-    const i32 FILE_ATTRIBUTE_NORMAL = 0x80;
-    const i32 FILE_ATTRIBUTE_DIRECTORY = 0x10;
+   // win32_find_dataa is a fixed layout with two inline string arrays, which a
+    // Jaco struct cannot hold: allocate WIN32_FIND_DATA_SIZE bytes and read the
+    // fields through these offsets (or the helpers below).
+    const i32 WIN32_FIND_DATA_SIZE = 320;
+    const i32 WIN32_FIND_DATA_ATTRIBUTES = 0;
+    const i32 WIN32_FIND_DATA_CREATION_TIME = 4;
+    const i32 WIN32_FIND_DATA_LAST_ACCESS_TIME = 12;
+    const i32 WIN32_FIND_DATA_LAST_WRITE_TIME = 20;
+    const i32 WIN32_FIND_DATA_SIZE_HIGH = 28;
+    const i32 WIN32_FIND_DATA_SIZE_LOW = 32;
+    const i32 WIN32_FIND_DATA_FILENAME = 44;
+    const i32 WIN32_FIND_DATA_ALTERNATE_FILENAME = 304;
+
+    fn find_data_name(i64 data) -> string {
+        return peek_string(data, WIN32_FIND_DATA_FILENAME);
+    }
+
+    fn find_data_size(i64 data) -> i64 {
+        return (i64)peek_u32(data, WIN32_FIND_DATA_SIZE_HIGH) * 4294967296 +
+               (i64)peek_u32(data, WIN32_FIND_DATA_SIZE_LOW);
+    }
+
+    fn find_data_is_directory(i64 data) -> bool {
+        return (peek_u32(data, WIN32_FIND_DATA_ATTRIBUTES) & FILE_ATTRIBUTE_DIRECTORY) != 0;
+    }
+
+    // process, thread and wait
+    const u32 PROCESS_ALL_ACCESS = 0x1FFFFF;
+    const u32 THREAD_ALL_ACCESS = 0x1FFFFF;
+    const u32 SYNCHRONIZE = 0x00100000;
+    const u32 STILL_ACTIVE = 259;
+    const u32 CREATE_SUSPENDED = 4;
+    const u32 DETACHED_PROCESS = 8;
+    const u32 CREATE_NEW_CONSOLE = 0x10;
+    const u32 CREATE_NO_WINDOW = 0x08000000;
+    const u32 STARTF_USESHOWWINDOW = 1;
+    const u32 STARTF_USESTDHANDLES = 0x100;
+    const u32 STARTF_USEPOSITION = 4;
+    const u32 STARTF_USESIZE = 2;
+    const u32 CTRL_C_EVENT = 0;
+    const u32 CTRL_BREAK_EVENT = 1;
+    const u32 CTRL_CLOSE_EVENT = 2;
+    const u32 CTRL_LOGOFF_EVENT = 5;
+    const u32 CTRL_SHUTDOWN_EVENT = 6;
+
+    // console
+    const u32 ENABLE_PROCESSED_INPUT = 1;
+    const u32 ENABLE_LINE_INPUT = 2;
+    const u32 ENABLE_ECHO_INPUT = 4;
+    const u32 ENABLE_WINDOW_INPUT = 8;
+    const u32 ENABLE_MOUSE_INPUT = 0x10;
+    const u32 ENABLE_PROCESSED_OUTPUT = 1;
+    const u32 ENABLE_WRAP_AT_EOL_OUTPUT = 2;
+    const u32 ENABLE_VIRTUAL_TERMINAL_PROCESSING = 4;
+    const u16 FOREGROUND_BLUE = 1;
+    const u16 FOREGROUND_GREEN = 2;
+    const u16 FOREGROUND_RED = 4;
+    const u16 FOREGROUND_INTENSITY = 8;
+    const u16 BACKGROUND_BLUE = 16;
+    const u16 BACKGROUND_GREEN = 32;
+    const u16 BACKGROUND_RED = 64;
+    const u16 BACKGROUND_INTENSITY = 128;
+
+    // files and mappings
+    const u32 FILE_FLAG_WRITE_THROUGH = 0x80000000;
+    const u32 FILE_FLAG_OVERLAPPED = 0x40000000;
+    const u32 FILE_FLAG_DELETE_ON_CLOSE = 0x04000000;
+    const u32 FILE_FLAG_SEQUENTIAL_SCAN = 0x08000000;
+    const u32 FILE_FLAG_RANDOM_ACCESS = 0x10000000;
+    const u32 FILE_MAP_READ = 4;
+    const u32 FILE_MAP_WRITE = 2;
+    const u32 FILE_MAP_ALL_ACCESS = 0xF001F;
+    const u32 INVALID_SET_FILE_POINTER = 0xFFFFFFFF;
+
+    // memory
+    const u32 MEM_COMMIT = 0x1000;
+    const u32 MEM_RESERVE = 0x2000;
+    const u32 MEM_RELEASE = 0x8000;
+    const u32 MEM_RESET = 0x80000;
+    const u32 MEM_LARGE_PAGES = 0x20000000;
+    const u32 PAGE_NOACCESS = 1;
+    const u32 PAGE_READONLY = 2;
+    const u32 PAGE_READWRITE = 4;
+    const u32 PAGE_WRITECOPY = 8;
+    const u32 PAGE_EXECUTE = 0x10;
+    const u32 PAGE_EXECUTE_READ = 0x20;
+    const u32 PAGE_EXECUTE_READWRITE = 0x40;
+    const u32 PAGE_EXECUTE_WRITECOPY = 0x80;
+    const u32 HEAP_NO_SERIALIZE = 1;
+    const u32 HEAP_ZERO_MEMORY = 8;
+    const u32 GMEM_FIXED = 0;
+    const u32 GMEM_MOVEABLE = 2;
+    const u32 GMEM_ZEROINIT = 0x40;
+
+    // error codes
+    const u32 ERROR_SUCCESS = 0;
+    const u32 ERROR_FILE_NOT_FOUND = 2;
+    const u32 ERROR_PATH_NOT_FOUND = 3;
+    const u32 ERROR_ACCESS_DENIED = 5;
+    const u32 ERROR_INVALID_HANDLE = 6;
+    const u32 ERROR_NOT_ENOUGH_MEMORY = 8;
+    const u32 ERROR_NO_MORE_FILES = 18;
+    const u32 ERROR_BROKEN_PIPE = 109;
+    const u32 ERROR_ALREADY_EXISTS = 183;
+    const u32 ERROR_MORE_DATA = 234;
 }
 }

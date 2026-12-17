@@ -1,0 +1,44 @@
+// oleaut32: variants and BSTRs.
+import std/windows
+
+namespace std {
+namespace windows {
+    // the 24-byte VARIANT header plus the value area
+    struct VARIANT {
+        u16 vt;
+        u16 wReserved1;
+        u16 wReserved2;
+        u16 wReserved3;
+        u64 value;
+        u64 extra;
+    }
+
+    const i32 VARIANT_SIZE = 24;
+
+    extern "C" from "oleaut32" using "oleaut32.lib" {
+        i32 VariantInit(LPVOID variant);
+        i32 VariantClear(LPVOID variant);
+        i32 VariantCopy(LPVOID destination, LPVOID source);
+        LPVOID SysAllocStringLen(LPVOID text, u32 length);
+        void SysFreeString(LPVOID bstr);
+        u32 SysStringLen(LPVOID bstr);
+    }
+
+    // variant types
+    const u16 VT_EMPTY = 0;
+    const u16 VT_NULL = 1;
+    const u16 VT_I2 = 2;
+    const u16 VT_I4 = 3;
+    const u16 VT_R4 = 4;
+    const u16 VT_R8 = 5;
+    const u16 VT_BSTR = 8;
+    const u16 VT_BOOL = 11;
+    const u16 VT_UI1 = 17;
+    const u16 VT_I8 = 20;
+    const u16 VT_UI8 = 21;
+    const u16 VT_INT = 22;
+    const u16 VT_UINT = 23;
+    const u16 VT_LPSTR = 30;
+    const u16 VT_LPWSTR = 31;
+}
+}

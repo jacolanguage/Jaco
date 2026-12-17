@@ -1,0 +1,46 @@
+// winmm: multimedia timers, sounds and MCI.
+import std/windows
+
+namespace std {
+namespace windows {
+    struct TIMECAPS {
+        u32 wPeriodMin;
+        u32 wPeriodMax;
+    }
+
+    extern "C" from "winmm" using "winmm.lib" {
+        u32 timeGetTime();
+        u32 timeBeginPeriod(u32 period);
+        u32 timeEndPeriod(u32 period);
+        u32 timeGetDevCaps(LPVOID caps, u32 size);
+        u32 timeSetEvent(u32 delay, u32 resolution, LPVOID callback, DWORD_PTR user,
+                         u32 event_type);
+        u32 timeKillEvent(u32 id);
+        BOOL PlaySoundA(char* sound, HMODULE module, u32 flags);
+        BOOL sndPlaySoundA(char* sound, u32 flags);
+        u32 mciSendStringA(char* command, i8* buffer, u32 size, HWND window);
+        u32 waveOutGetNumDevs();
+        u32 midiOutGetNumDevs();
+        u32 auxGetNumDevs();
+    }
+
+    // play sound flags
+    const u32 SND_SYNC = 0;
+    const u32 SND_ASYNC = 1;
+    const u32 SND_NODEFAULT = 2;
+    const u32 SND_MEMORY = 4;
+    const u32 SND_LOOP = 8;
+    const u32 SND_NOSTOP = 0x10;
+    const u32 SND_PURGE = 0x40;
+    const u32 SND_APPLICATION = 0x80;
+    const u32 SND_ALIAS = 0x10000;
+    const u32 SND_ALIAS_ID = 0x110000;
+    const u32 SND_FILENAME = 0x20000;
+    const u32 SND_RESOURCE = 0x40004;
+
+    // timer events
+    const u32 TIME_ONESHOT = 0;
+    const u32 TIME_PERIODIC = 1;
+    const u32 TIMERR_NOERROR = 0;
+}
+}

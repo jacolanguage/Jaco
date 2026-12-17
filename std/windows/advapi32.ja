@@ -1,0 +1,150 @@
+// advapi32: registry, services, tokens and the user name.
+import std/windows
+
+namespace std {
+namespace windows {
+    struct SERVICE_STATUS {
+        u32 dwServiceType;
+        u32 dwCurrentState;
+        u32 dwControlsAccepted;
+        u32 dwWin32ExitCode;
+        u32 dwServiceSpecificExitCode;
+        u32 dwCheckPoint;
+        u32 dwWaitHint;
+    }
+
+    const i32 SERVICE_STATUS_SIZE = 28;
+
+    struct TOKEN_ELEVATION {
+        u32 TokenIsElevated;
+    }
+
+    struct LUID {
+        u32 LowPart;
+        i32 HighPart;
+    }
+
+    extern "C" from "advapi32" using "advapi32.lib" {
+        // registry
+        LSTATUS RegOpenKeyExA(HKEY key, char* subkey, u32 options, u32 access, LPVOID result);
+        LSTATUS RegCreateKeyExA(HKEY key, char* subkey, u32 reserved, char* class_name,
+                                u32 options, u32 access, LPVOID security, LPVOID result,
+                                LPVOID disposition);
+        LSTATUS RegCloseKey(HKEY key);
+        LSTATUS RegSetValueExA(HKEY key, char* name, u32 reserved, u32 type,
+                               LPVOID data, u32 size);
+        LSTATUS RegQueryValueExA(HKEY key, char* name, LPVOID reserved, LPVOID type,
+                                 LPVOID data, LPVOID size);
+        LSTATUS RegGetValueA(HKEY key, char* subkey, char* value, u32 flags,
+                             LPVOID type, LPVOID data, LPVOID size);
+        LSTATUS RegDeleteKeyA(HKEY key, char* subkey);
+        LSTATUS RegDeleteValueA(HKEY key, char* name);
+        LSTATUS RegEnumKeyExA(HKEY key, u32 index, i8* name, LPVOID name_size,
+                              LPVOID reserved, i8* class_name, LPVOID class_size,
+                              LPVOID last_write);
+        LSTATUS RegEnumValueA(HKEY key, u32 index, i8* name, LPVOID name_size,
+                              LPVOID reserved, LPVOID type, LPVOID data, LPVOID data_size);
+        LSTATUS RegQueryInfoKeyA(HKEY key, i8* class_name, LPVOID class_size,
+                                 LPVOID reserved, LPVOID subkeys, LPVOID max_subkey,
+                                 LPVOID max_class, LPVOID values, LPVOID max_value,
+                                 LPVOID max_data, LPVOID security, LPVOID last_write);
+        LSTATUS RegFlushKey(HKEY key);
+
+        // user and security
+        BOOL GetUserNameA(i8* buffer, LPVOID size);
+        BOOL OpenProcessToken(HANDLE process, u32 access, LPVOID token);
+        BOOL GetTokenInformation(HANDLE token, i32 kind, LPVOID info, u32 size,
+                                 LPVOID returned);
+        BOOL LookupPrivilegeValueA(char* system, char* name, LPVOID luid);
+
+        // services
+        HANDLE OpenSCManagerA(char* machine, char* database, u32 access);
+        HANDLE CreateServiceA(HANDLE manager, char* name, char* display_name,
+                              u32 access, u32 type, u32 start, u32 error,
+                              char* binary_path, char* load_group, LPVOID tag,
+                              char* dependencies, char* account, char* password);
+        HANDLE OpenServiceA(HANDLE manager, char* name, u32 access);
+        BOOL StartServiceA(HANDLE service, u32 count, LPVOID arguments);
+        BOOL ControlService(HANDLE service, u32 control, LPVOID status);
+        BOOL DeleteService(HANDLE service);
+        BOOL CloseServiceHandle(HANDLE object);
+        BOOL QueryServiceStatus(HANDLE service, LPVOID status);
+        BOOL SetServiceStatus(HANDLE status_handle, LPVOID status);
+        HANDLE RegisterServiceCtrlHandlerA(char* name, LPVOID handler);
+        BOOL StartServiceCtrlDispatcherA(LPVOID table);
+    }
+
+    // predefined registry roots (sign-extended handles)
+    const i64 HKEY_CLASSES_ROOT = -2147483648;       // 0xFFFFFFFF80000000
+    const i64 HKEY_CURRENT_USER = -2147483647;       // 0xFFFFFFFF80000001
+    const i64 HKEY_LOCAL_MACHINE = -2147483646;      // 0xFFFFFFFF80000002
+    const i64 HKEY_USERS = -2147483645;              // 0xFFFFFFFF80000003
+    const i64 HKEY_PERFORMANCE_DATA = -2147483644;   // 0xFFFFFFFF80000004
+    const i64 HKEY_CURRENT_CONFIG = -2147483643;     // 0xFFFFFFFF80000005
+    const i64 HKEY_DYN_DATA = -2147483642;           // 0xFFFFFFFF80000006
+
+    // registry access
+    const u32 KEY_QUERY_VALUE = 1;
+    const u32 KEY_SET_VALUE = 2;
+    const u32 KEY_CREATE_SUB_KEY = 4;
+    const u32 KEY_ENUMERATE_SUB_KEYS = 8;
+    const u32 KEY_NOTIFY = 0x10;
+    const u32 KEY_CREATE_LINK = 0x20;
+    const u32 KEY_WOW64_64KEY = 0x100;
+    const u32 KEY_WOW64_32KEY = 0x200;
+    const u32 KEY_READ = 0x20019;
+    const u32 KEY_WRITE = 0x20006;
+    const u32 KEY_EXECUTE = 0x20019;
+    const u32 KEY_ALL_ACCESS = 0xF003F;
+
+    // registry value types
+    const u32 REG_NONE = 0;
+    const u32 REG_SZ = 1;
+    const u32 REG_EXPAND_SZ = 2;
+    const u32 REG_BINARY = 3;
+    const u32 REG_DWORD = 4;
+    const u32 REG_DWORD_BIG_ENDIAN = 5;
+    const u32 REG_LINK = 6;
+    const u32 REG_MULTI_SZ = 7;
+    const u32 REG_QWORD = 11;
+
+    // tokens
+    const u32 TOKEN_QUERY = 8;
+    const u32 TOKEN_ADJUST_PRIVILEGES = 0x20;
+    const i32 TokenElevation = 20;
+    const i32 TokenUser = 1;
+    const i32 TokenGroups = 2;
+    const i32 TokenPrivileges = 3;
+
+    // service manager and services
+    const u32 SC_MANAGER_CONNECT = 1;
+    const u32 SC_MANAGER_CREATE_SERVICE = 2;
+    const u32 SC_MANAGER_ENUMERATE_SERVICE = 4;
+    const u32 SC_MANAGER_ALL_ACCESS = 0xF003F;
+    const u32 SERVICE_QUERY_STATUS = 4;
+    const u32 SERVICE_START = 0x10;
+    const u32 SERVICE_STOP = 0x20;
+    const u32 SERVICE_ALL_ACCESS = 0xF01FF;
+    const u32 SERVICE_WIN32_OWN_PROCESS = 0x10;
+    const u32 SERVICE_WIN32_SHARE_PROCESS = 0x20;
+    const u32 SERVICE_INTERACTIVE_PROCESS = 0x100;
+    const u32 SERVICE_AUTO_START = 2;
+    const u32 SERVICE_DEMAND_START = 3;
+    const u32 SERVICE_DISABLED = 4;
+    const u32 SERVICE_ERROR_NORMAL = 1;
+    const u32 SERVICE_CONTROL_STOP = 1;
+    const u32 SERVICE_CONTROL_PAUSE = 2;
+    const u32 SERVICE_CONTROL_CONTINUE = 3;
+    const u32 SERVICE_CONTROL_INTERROGATE = 4;
+    const u32 SERVICE_ACCEPT_STOP = 1;
+    const u32 SERVICE_ACCEPT_PAUSE_CONTINUE = 2;
+    const u32 SERVICE_ACCEPT_SHUTDOWN = 4;
+    const u32 SERVICE_STOPPED = 1;
+    const u32 SERVICE_START_PENDING = 2;
+    const u32 SERVICE_STOP_PENDING = 3;
+    const u32 SERVICE_RUNNING = 4;
+    const u32 SERVICE_CONTINUE_PENDING = 5;
+    const u32 SERVICE_PAUSE_PENDING = 6;
+    const u32 SERVICE_PAUSED = 7;
+}
+}

@@ -241,8 +241,17 @@ void write_extern_value(unsigned char* destination, const ExternType& type, cons
             *destination = truthy(value) ? 1 : 0;
             break;
         case Kind::String:
-            strings.push_back(to_string(value));
-            *reinterpret_cast<char**>(destination) = const_cast<char*>(strings.back().c_str());
+            // a C char* is a string, an output buffer or null: a string value
+            // passes its text, an integer is a raw address, null is nullptr
+            if (value.kind == ValueKind::String) {
+                strings.push_back(*value.string_data);
+                *reinterpret_cast<char**>(destination) = const_cast<char*>(strings.back().c_str());
+            } else if (value.kind == ValueKind::Null) {
+                *reinterpret_cast<char**>(destination) = nullptr;
+            } else {
+                *reinterpret_cast<void**>(destination) =
+                    reinterpret_cast<void*>(static_cast<intptr_t>(to_int(value)));
+            }
             break;
         case Kind::Pointer:
             *reinterpret_cast<void**>(destination) =
@@ -419,8 +428,14 @@ Value invoke_extern(const std::shared_ptr<ExternTarget>& target, Vm& machine,
             throw RuntimeError("this argument type is not supported by the FFI yet");
         }
         if (type.kind == ExternType::Kind::String) {
-            strings[index] = to_string(args[index]);
-            values.push_back(reinterpret_cast<long long>(strings[index].c_str()));
+            if (args[index].kind == ValueKind::String) {
+                strings[index] = *args[index].string_data;
+                values.push_back(reinterpret_cast<long long>(strings[index].c_str()));
+            } else if (args[index].kind == ValueKind::Null) {
+                values.push_back(0);
+            } else {
+                values.push_back(to_int(args[index]));
+            }
         } else {
             values.push_back(to_int(args[index]));
         }

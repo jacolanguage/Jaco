@@ -1,0 +1,72 @@
+// version: reading version resources out of executables and DLLs.
+import std/windows
+
+namespace std {
+namespace windows {
+    struct VS_FIXEDFILEINFO {
+        u32 dwSignature;
+        u32 dwStrucVersion;
+        u32 dwFileVersionMS;
+        u32 dwFileVersionLS;
+        u32 dwProductVersionMS;
+        u32 dwProductVersionLS;
+        u32 dwFileFlagsMask;
+        u32 dwFileFlags;
+        u32 dwFileOS;
+        u32 dwFileType;
+        u32 dwFileSubtype;
+        u32 dwFileDateMS;
+        u32 dwFileDateLS;
+    }
+
+    struct FILE_VERSION {
+        u16 major;
+        u16 minor;
+        u16 build;
+        u16 revision;
+    }
+
+    const i32 VS_FIXEDFILEINFO_SIZE = 52;
+
+    extern "C" from "version" using "version.lib" {
+        u32 GetFileVersionInfoSizeA(char* file, LPVOID handle);
+        BOOL GetFileVersionInfoA(char* file, u32 handle, u32 length, LPVOID data);
+        BOOL VerQueryValueA(LPVOID block, char* sub_block, LPVOID buffer, LPVOID length);
+    }
+
+    const u32 VS_FF_DEBUG = 1;
+    const u32 VS_FF_PRERELEASE = 2;
+    const u32 VS_FF_PATCHED = 4;
+    const u32 VS_FF_PRIVATEBUILD = 8;
+    const u32 VS_FF_INFOINFERRED = 0x10;
+    const u32 VS_FF_SPECIALBUILD = 0x20;
+
+    // the version of an executable, all zeros when it has no version resource
+    fn file_version(string path) -> FILE_VERSION {
+        FILE_VERSION result = FILE_VERSION();
+        i64 handle = alloc(4);
+        u32 size = GetFileVersionInfoSizeA(path, handle);
+        free(handle);
+        if (size == 0) {
+            return result;
+        }
+        i64 data = alloc(size);
+        i64 buffer = alloc(8);
+        i64 length = alloc(4);
+        if (GetFileVersionInfoA(path, 0, size, data) != 0 &&
+            VerQueryValueA(data, "\\", buffer, length) != 0) {
+            i64 info = peek_i64(buffer, 0);
+            u32 file_ms = peek_u32(info, 8);
+            u32 file_ls = peek_u32(info, 12);
+            result.major = (u16)(file_ms >> 16);
+            result.minor = (u16)(file_ms & 0xFFFF);
+            result.build = (u16)(file_ls >> 16);
+            result.revision = (u16)(file_ls & 0xFFFF);
+        }
+        free(length);
+        free(buffer);
+        free(data);
+        return result;
+    }
+}
+}

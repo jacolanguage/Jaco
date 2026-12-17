@@ -1,0 +1,93 @@
+// ole32: COM initialization, task memory and GUID helpers.
+import std/windows
+
+namespace std {
+namespace windows {
+    extern "C" from "ole32" using "ole32.lib" {
+        i32 CoInitialize(LPVOID reserved);
+        i32 CoInitializeEx(LPVOID reserved, u32 model);
+        void CoUninitialize();
+        i32 CoCreateInstance(LPVOID class_id, LPVOID outer, u32 context,
+                             LPVOID interface_id, LPVOID result);
+        i32 CoGetClassObject(LPVOID class_id, u32 context, LPVOID server_info,
+                             LPVOID interface_id, LPVOID result);
+        LPVOID CoTaskMemAlloc(u64 size);
+        void CoTaskMemFree(LPVOID memory);
+        LPVOID CoTaskMemRealloc(LPVOID memory, u64 size);
+        u32 CoGetCurrentProcess();
+        i32 CoCreateGuid(LPVOID guid);
+        i32 StringFromGUID2(LPVOID guid, i16* buffer, i32 max);
+        i32 CLSIDFromString(LPCWSTR text, LPVOID guid);
+    }
+
+    // apartment models
+    const u32 COINIT_MULTITHREADED = 0;
+    const u32 COINIT_APARTMENTTHREADED = 2;
+    const u32 COINIT_DISABLE_OLE1DDE = 4;
+    const u32 COINIT_SPEED_OVER_MEMORY = 8;
+
+    // class contexts
+    const u32 CLSCTX_INPROC_SERVER = 1;
+    const u32 CLSCTX_INPROC_HANDLER = 2;
+    const u32 CLSCTX_LOCAL_SERVER = 4;
+    const u32 CLSCTX_REMOTE_SERVER = 0x10;
+    const u32 CLSCTX_ALL = 0x17;
+
+    // hresults
+    const i32 S_OK = 0;
+    const i32 S_FALSE = 1;
+    const i32 E_NOTIMPL = -2147467263;        // 0x80004001
+    const i32 E_NOINTERFACE = -2147467262;    // 0x80004002
+    const i32 E_POINTER = -2147467261;        // 0x80004003
+    const i32 E_ABORT = -2147467258;          // 0x80004004
+    const i32 E_FAIL = -2147467259;           // 0x80004005
+    const i32 E_ACCESSDENIED = -2147024891;   // 0x80070005
+    const i32 E_OUTOFMEMORY = -2147024882;    // 0x8007000E
+    const i32 E_INVALIDARG = -2147024809;     // 0x80070057
+    const i32 RPC_E_CHANGED_MODE = -2147417850; // 0x80010106
+
+    // well-known class and interface ids as text (parse with guid_from_text)
+    const string CLSID_ShellLink = "00021401-0000-0000-C000-000000000046";
+    const string IID_IShellLinkA = "000214EE-0000-0000-C000-000000000046";
+    const string CLSID_FileOpenDialog = "DC1C5A9C-E88A-4DDE-A5A1-60F82A20AEF7";
+    const string IID_IFileOpenDialog = "D57C7288-D4AD-4768-BE02-9D969532D960";
+    const string CLSID_TaskbarList = "56FDF344-FD6D-11D0-958A-006097C9A090";
+
+    fn hex_value(i32 code) -> i32 {
+        if (code >= 48 && code <= 57) {
+            return code - 48;
+        }
+        if (code >= 97 && code <= 102) {
+            return code - 87;
+        }
+        if (code >= 65 && code <= 70) {
+            return code - 55;
+        }
+        return 0;
+    }
+
+    // a GUID in a fresh buffer from "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+    // (the dashes are optional; free the buffer with windows::free)
+    fn guid_from_text(string text) -> i64 {
+        i64 guid = alloc(24);
+        zero(guid, 24);
+        i32 nibble = 0;
+        i32 index = 0;
+        while (index < text.Length && nibble < 32) {
+            i32 code = __byte_at(text[index], 0);
+            if (code != 45) {
+                i32 value = hex_value(code);
+                i32 byte_index = nibble / 2;
+                if (nibble % 2 == 0) {
+                    poke_i32(guid, byte_index, value << 4);
+                } else {
+                    poke_i32(guid, byte_index, peek_u32(guid, byte_index) | value);
+                }
+                nibble = nibble + 1;
+            }
+            index = index + 1;
+        }
+        return guid;
+    }
+}
+}

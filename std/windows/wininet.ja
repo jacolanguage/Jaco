@@ -1,0 +1,55 @@
+// wininet: HTTP, FTP and file access over the internet.
+import std/windows
+
+namespace std {
+namespace windows {
+    extern "C" from "wininet" using "wininet.lib" {
+        LPVOID InternetOpenA(char* agent, u32 access_type, char* proxy, char* bypass,
+                             u32 flags);
+        LPVOID InternetConnectA(LPVOID session, char* server, u16 port, char* user,
+                                char* password, u32 service, u32 flags, u64 context);
+        LPVOID InternetOpenUrlA(LPVOID session, char* url, char* headers,
+                                u32 headers_length, u32 flags, u64 context);
+        LPVOID HttpOpenRequestA(LPVOID connect, char* verb, char* path, char* version,
+                                char* referrer, char* accept_types, u32 flags, u64 context);
+        BOOL HttpSendRequestA(LPVOID request, char* headers, u32 headers_length,
+                              LPVOID optional, u32 optional_length);
+        BOOL HttpQueryInfoA(LPVOID request, u32 info_level, LPVOID buffer, LPVOID length,
+                            LPVOID index);
+        BOOL InternetReadFile(LPVOID handle, LPVOID buffer, u32 size, LPVOID read);
+        BOOL InternetQueryDataAvailable(LPVOID handle, LPVOID available, u32 flags,
+                                        u64 context);
+        BOOL InternetSetOptionA(LPVOID handle, u32 option, LPVOID buffer, u32 length);
+        BOOL InternetCloseHandle(LPVOID handle);
+        u32 InternetGetLastResponseInfoA(LPVOID error, i8* text, LPVOID size);
+    }
+
+    // open flags
+    const u32 INTERNET_OPEN_TYPE_PRECONFIG = 0;
+    const u32 INTERNET_OPEN_TYPE_DIRECT = 1;
+    const u32 INTERNET_OPEN_TYPE_PROXY = 3;
+    const u32 INTERNET_SERVICE_FTP = 1;
+    const u32 INTERNET_SERVICE_HTTP = 3;
+
+    // request flags
+    const u32 INTERNET_FLAG_RELOAD = 0x80000000;
+    const u32 INTERNET_FLAG_NO_CACHE_WRITE = 0x04000000;
+    const u32 INTERNET_FLAG_SECURE = 0x00800000;
+    const u32 INTERNET_FLAG_KEEP_CONNECTION = 0x00400000;
+    const u32 INTERNET_FLAG_NO_UI = 0x00000200;
+    const u32 INTERNET_FLAG_NO_COOKIES = 0x00080000;
+    const u32 INTERNET_FLAG_PRAGMA_NOCACHE = 0x00000100;
+
+    // query info levels
+    const u32 HTTP_QUERY_CONTENT_LENGTH = 5;
+    const u32 HTTP_QUERY_CONTENT_TYPE = 6;
+    const u32 HTTP_QUERY_STATUS_CODE = 19;
+    const u32 HTTP_QUERY_RAW_HEADERS_CRLF = 22;
+    const u32 HTTP_QUERY_FLAG_NUMBER = 0x20000000;
+
+    // internet options
+    const u32 INTERNET_OPTION_CONNECT_TIMEOUT = 2;
+    const u32 INTERNET_OPTION_RECEIVE_TIMEOUT = 6;
+    const u32 INTERNET_OPTION_SEND_TIMEOUT = 5;
+}
+}

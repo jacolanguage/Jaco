@@ -1,0 +1,85 @@
+// The Windows bindings end to end: a hidden window with a message round trip
+// and a memory DC with a DIB, read back after drawing.
+import std/windows/mod
+
+using namespace std::windows;
+
+fn main() -> i32 {
+    HWND window = CreateWindowExA(0, "STATIC", "jaco test", WS_OVERLAPPED,
+                                  100, 100, 200, 100, 0, 0, 0, 0);
+    __writeln(window != 0)
+    PostMessageA(window, WM_APP + 5, 7, 0)
+    i64 message = alloc(MSG_SIZE);
+    BOOL got = PeekMessageA(message, window, WM_APP + 5, WM_APP + 5, 1);
+    __writeln(got != 0)
+    __writeln(peek_u32(message, 8))
+    __writeln(peek_i64(message, 16))
+    free(message)
+    __writeln(DestroyWindow(window) != 0)
+
+    HDC memory = CreateCompatibleDC(0);
+    i64 info = alloc(BITMAPINFOHEADER_SIZE + 8);
+    zero(info, BITMAPINFOHEADER_SIZE + 8)
+    poke_i32(info, 0, BITMAPINFOHEADER_SIZE)
+    poke_i32(info, 4, 8)
+    poke_i32(info, 8, 8)
+    poke_i32(info, 12, 0x00200001)
+    i64 bits = alloc(8)
+    HBITMAP bitmap = CreateDIBSection(memory, info, DIB_RGB_COLORS, bits, 0, 0)
+    __writeln(bitmap != 0)
+    free(info)
+    SelectObject(memory, bitmap)
+    HBRUSH brush = CreateSolidBrush(rgb(255, 0, 0));
+    i64 rectangle = alloc(16);
+    poke_i32(rectangle, 0, 0)
+    poke_i32(rectangle, 4, 0)
+    poke_i32(rectangle, 8, 8)
+    poke_i32(rectangle, 12, 8)
+    FillRect(memory, rectangle, brush)
+    __writeln(peek_u32(peek_i64(bits, 0), 0) & 0xFFFFFF)
+    free(rectangle)
+    DeleteObject(brush)
+    DeleteObject(bitmap)
+    DeleteDC(memory)
+    free(bits)
+
+    // char* arguments: a string passes its text, an integer is an address,
+    // null is a null pointer
+    __writeln(lstrlenA("hello"))
+    __writeln(lstrlenA(null))
+    i64 text = alloc(16);
+    poke_i32(text, 0, 0x006968)   // "hi" plus the terminator
+    __writeln(lstrlenA(text))
+    free(text)
+
+    // a registered class whose wndproc is a C function, then a real dispatch
+    i64 class_name = alloc(32);
+    poke_string(class_name, 0, "JacoTestWindow");
+    i64 procedure = GetProcAddress(GetModuleHandleA("user32"), "DefWindowProcA");
+    i64 klass = alloc(WNDCLASSEXA_SIZE + 8);
+    zero(klass, WNDCLASSEXA_SIZE + 8)
+    poke_i32(klass, 0, WNDCLASSEXA_SIZE)
+    poke_i32(klass, 4, CS_HREDRAW | CS_VREDRAW)
+    poke_i64(klass, 8, procedure)
+    poke_i64(klass, 24, GetModuleHandleA(null))
+    poke_i64(klass, 48, GetSysColorBrush(COLOR_WINDOW))
+    poke_i64(klass, 64, class_name)
+    __writeln(RegisterClassExA(klass) != 0)
+    HWND registered = CreateWindowExA(0, "JacoTestWindow", "class test", WS_OVERLAPPED,
+                                      10, 10, 320, 200, 0, 0, GetModuleHandleA(null), 0);
+    __writeln(IsWindow(registered) != 0)
+    PostMessageA(registered, WM_CLOSE, 0, 0)
+    i64 queued = alloc(MSG_SIZE);
+    i32 count = 0;
+    while (PeekMessageA(queued, registered, 0, 0, 1) != 0 && count < 10) {
+        TranslateMessage(queued)
+        DispatchMessageA(queued)
+        count = count + 1;
+    }
+    __writeln(IsWindow(registered) != 0)   // WM_CLOSE destroyed it through DefWindowProcA
+    free(queued)
+    __writeln(UnregisterClassA("JacoTestWindow", GetModuleHandleA(null)) != 0)
+    free(klass)
+    free(class_name)
+    return 0
+}

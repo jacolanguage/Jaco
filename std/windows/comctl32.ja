@@ -1,0 +1,225 @@
+// comctl32: common controls (list view, tree view, status bar, progress bar,
+// image lists, window subclassing). Controls are manipulated with
+// send_message_a(control, LVM_..., ...) and the constants below.
+import std/windows
+
+namespace std {
+namespace windows {
+    struct INITCOMMONCONTROLSEX {
+        u32 dwSize;
+        u32 dwICC;
+    }
+
+    struct LVCOLUMNA {
+        u32 mask;
+        i32 fmt;
+        i32 cx;
+        LPSTR pszText;
+        i32 cchTextMax;
+        i32 iSubItem;
+        i32 iImage;
+        i32 iOrder;
+        i32 cxMin;
+        i32 cxDefault;
+        i32 cxIdeal;
+    }
+
+    struct LVITEMA {
+        u32 mask;
+        i32 iItem;
+        i32 iSubItem;
+        u32 state;
+        u32 stateMask;
+        LPSTR pszText;
+        i32 cchTextMax;
+        i32 iImage;
+        LPARAM lParam;
+        i32 iIndent;
+        i32 iGroupId;
+        u32 cColumns;
+        LPVOID puColumns;
+        LPVOID piColFmt;
+        i32 iGroup;
+    }
+
+    struct TVITEMA {
+        u32 mask;
+        HWND hItem;
+        u32 state;
+        u32 stateMask;
+        LPSTR pszText;
+        i32 cchTextMax;
+        i32 iImage;
+        i32 iSelectedImage;
+        i32 cChildren;
+        LPARAM lParam;
+        i32 iIntegral;
+        u32 uStateEx;
+        HWND hwnd;
+        i32 iExpandedImage;
+        i32 iReserved;
+    }
+
+    const i32 INITCOMMONCONTROLSEX_SIZE = 8;
+    const i32 LVCOLUMNA_SIZE = 56;
+    const i32 LVITEMA_SIZE = 88;
+    const i32 TVITEMA_SIZE = 56;
+
+    extern "C" from "comctl32" using "comctl32.lib" {
+        BOOL InitCommonControlsEx(LPVOID controls);
+        i64 ImageList_Create(i32 width, i32 height, u32 flags, i32 initial, i32 grow);
+        BOOL ImageList_Destroy(i64 list);
+        i32 ImageList_Add(i64 list, HBITMAP bitmap, HBITMAP mask);
+        i32 ImageList_AddMasked(i64 list, HBITMAP bitmap, u32 color);
+        i32 ImageList_GetImageCount(i64 list);
+        u32 ImageList_SetBkColor(i64 list, u32 color);
+        BOOL ImageList_Remove(i64 list, i32 index);
+        BOOL SetWindowSubclass(HWND window, LPVOID procedure, UINT_PTR id, DWORD_PTR data);
+        BOOL RemoveWindowSubclass(HWND window, LPVOID procedure, UINT_PTR id);
+        LRESULT DefSubclassProc(HWND window, u32 message, WPARAM wparam, LPARAM lparam);
+        void InitCommonControls();
+    }
+
+    // init flags
+    const u32 ICC_LISTVIEW_CLASSES = 1;
+    const u32 ICC_TREEVIEW_CLASSES = 2;
+    const u32 ICC_BAR_CLASSES = 4;
+    const u32 ICC_TAB_CLASSES = 8;
+    const u32 ICC_UPDOWN_CLASS = 0x10;
+    const u32 ICC_PROGRESS_CLASS = 0x20;
+    const u32 ICC_HOTKEY_CLASS = 0x40;
+    const u32 ICC_ANIMATE_CLASS = 0x80;
+    const u32 ICC_WIN95_CLASSES = 0xFF;
+    const u32 ICC_DATE_CLASSES = 0x100;
+    const u32 ICC_USEREX_CLASSES = 0x200;
+    const u32 ICC_COOL_CLASSES = 0x400;
+    const u32 ICC_INTERNET_CLASSES = 0x800;
+    const u32 ICC_PAGESCROLLER_CLASS = 0x1000;
+    const u32 ICC_NATIVEFNTCTL_CLASS = 0x2000;
+    const u32 ICC_STANDARD_CLASSES = 0x4000;
+    const u32 ICC_LINK_CLASS = 0x8000;
+
+    // image lists
+    const u32 ILC_MASK = 1;
+    const u32 ILC_COLOR = 0;
+    const u32 ILC_COLOR4 = 4;
+    const u32 ILC_COLOR8 = 8;
+    const u32 ILC_COLOR16 = 0x10;
+    const u32 ILC_COLOR24 = 0x18;
+    const u32 ILC_COLOR32 = 0x20;
+    const u32 ILD_NORMAL = 0;
+    const u32 ILD_TRANSPARENT = 1;
+    const u32 ILD_MASK = 0x10;
+    const u32 ILD_IMAGE = 0x20;
+
+    // list view
+    const u32 LVM_FIRST = 0x1000;
+    const u32 LVM_SETIMAGELIST = 0x1003;
+    const u32 LVM_GETITEMCOUNT = 0x1004;
+    const u32 LVM_INSERTITEMA = 0x1007;
+    const u32 LVM_DELETEITEM = 0x1008;
+    const u32 LVM_DELETEALLITEMS = 0x1009;
+    const u32 LVM_GETNEXTITEM = 0x100C;
+    const u32 LVM_GETITEMRECT = 0x100E;
+    const u32 LVM_ENSUREVISIBLE = 0x1013;
+    const u32 LVM_SETCOLUMNA = 0x101A;
+    const u32 LVM_INSERTCOLUMNA = 0x101B;
+    const u32 LVM_DELETECOLUMN = 0x101C;
+    const u32 LVM_SETITEMSTATE = 0x102B;
+    const u32 LVM_GETITEMSTATE = 0x102C;
+    const u32 LVM_GETITEMTEXTA = 0x102D;
+    const u32 LVM_SETITEMTEXTA = 0x102E;
+    const u32 LVM_GETSELECTEDCOUNT = 0x1032;
+    const u32 LVS_ICON = 0;
+    const u32 LVS_REPORT = 1;
+    const u32 LVS_SMALLICON = 2;
+    const u32 LVS_LIST = 3;
+    const u32 LVS_SINGLESEL = 4;
+    const u32 LVS_SHOWSELALWAYS = 8;
+    const u32 LVS_SORTASCENDING = 0x10;
+    const u32 LVS_SORTDESCENDING = 0x20;
+    const u32 LVS_SHAREIMAGELISTS = 0x40;
+    const u32 LVS_NOLABELWRAP = 0x80;
+    const u32 LVS_EDITLABELS = 0x200;
+    const u32 LVS_NOSCROLL = 0x2000;
+    const u32 LVS_NOCOLUMNHEADER = 0x4000;
+    const u32 LVS_NOSORTHEADER = 0x8000;
+    const u32 LVS_EX_GRIDLINES = 1;
+    const u32 LVS_EX_FULLROWSELECT = 0x20;
+    const u32 LVS_EX_CHECKBOXES = 4;
+    const u32 LVS_EX_DOUBLEBUFFER = 0x10000;
+    const u32 LVM_SETEXTENDEDLISTVIEWSTYLE = 0x1037;
+    const u32 LVCF_FMT = 1;
+    const u32 LVCF_WIDTH = 2;
+    const u32 LVCF_TEXT = 4;
+    const u32 LVCF_SUBITEM = 8;
+    const u32 LVCF_IMAGE = 0x10;
+    const u32 LVCF_ORDER = 0x20;
+    const u32 LVIF_TEXT = 1;
+    const u32 LVIF_IMAGE = 2;
+    const u32 LVIF_PARAM = 4;
+    const u32 LVIF_STATE = 8;
+    const u32 LVIF_INDENT = 0x10;
+    const u32 LVIF_GROUPID = 0x100;
+    const u32 LVIS_SELECTED = 2;
+    const u32 LVIS_FOCUSED = 1;
+    const u32 LVIS_CUT = 4;
+    const u32 LVNI_SELECTED = 2;
+    const u32 LVNI_FOCUSED = 1;
+    const u32 LVNI_ALL = 0;
+
+    // tree view
+    const u32 TV_FIRST = 0x1100;
+    const u32 TVM_INSERTITEMA = 0x1100;
+    const u32 TVM_DELETEITEM = 0x1101;
+    const u32 TVM_GETITEMRECT = 0x1104;
+    const u32 TVM_GETCOUNT = 0x1105;
+    const u32 TVM_GETNEXTITEM = 0x110A;
+    const u32 TVM_GETITEMA = 0x110C;
+    const u32 TVM_GETITEMHEIGHT = 0x111C;
+    const u32 TVM_GETITEMSTATE = 0x1127;
+    const u32 TVM_SETIMAGELIST = 0x1109;
+    const u32 TVM_EDITLABELA = 0x110E;
+    const u32 TVS_HASBUTTONS = 1;
+    const u32 TVS_HASLINES = 2;
+    const u32 TVS_LINESATROOT = 4;
+    const u32 TVS_EDITLABELS = 8;
+    const u32 TVS_SHOWSELALWAYS = 0x20;
+    const u32 TVIF_TEXT = 1;
+    const u32 TVIF_IMAGE = 2;
+    const u32 TVIF_PARAM = 4;
+    const u32 TVIF_STATE = 8;
+    const u32 TVIF_CHILDREN = 0x40;
+    const u32 TVI_ROOT = 0x10000;
+    const u32 TVI_FIRST = 0x10001;
+    const u32 TVI_LAST = 0x10002;
+    const u32 TVI_SORT = 0x10003;
+    const u32 TVGN_ROOT = 0;
+    const u32 TVGN_NEXT = 1;
+    const u32 TVGN_CHILD = 4;
+    const u32 TVGN_CARET = 9;
+
+    // status bar
+    const u32 SB_SETTEXTA = 0x401;
+    const u32 SB_GETTEXTA = 0x402;
+    const u32 SB_GETTEXTLENGTHA = 0x403;
+    const u32 SB_SETPARTS = 0x404;
+    const u32 SB_GETPARTS = 0x406;
+    const u32 SB_GETBORDERS = 0x407;
+    const u32 SB_SETMINHEIGHT = 0x408;
+    const u32 SB_SIMPLE = 0x409;
+    const u32 SBARS_SIZEGRIP = 0x100;
+    const u32 SBARS_TOOLTIPS = 0x800;
+
+    // progress bar
+    const u32 PBM_SETRANGE = 0x401;
+    const u32 PBM_SETPOS = 0x402;
+    const u32 PBM_DELTAPOS = 0x403;
+    const u32 PBM_SETSTEP = 0x404;
+    const u32 PBM_STEPIT = 0x405;
+    const u32 PBM_SETRANGE32 = 0x406;
+    const u32 PBM_GETPOS = 0x408;
+    const u32 PBS_SMOOTH = 1;
+    const u32 PBS_VERTICAL = 4;
+}
+}

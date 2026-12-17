@@ -1,0 +1,47 @@
+// dwmapi: desktop window manager composition, dark mode and frame effects.
+import std/windows
+
+namespace std {
+namespace windows {
+    struct MARGINS {
+        i32 cxLeftWidth;
+        i32 cxRightWidth;
+        i32 cyTopHeight;
+        i32 cyBottomHeight;
+    }
+
+    const i32 MARGINS_SIZE = 16;
+
+    extern "C" from "dwmapi" using "dwmapi.lib" {
+        i32 DwmSetWindowAttribute(HWND window, u32 attribute, LPVOID value, u32 size);
+        i32 DwmGetWindowAttribute(HWND window, u32 attribute, LPVOID value, u32 size);
+        i32 DwmExtendFrameIntoClientArea(HWND window, LPVOID margins);
+        i32 DwmGetColorizationColor(LPVOID color, LPVOID opaque);
+        i32 DwmIsCompositionEnabled(LPVOID enabled);
+        i32 DwmFlush();
+        i32 DwmSetIconicThumbnail(HWND window, HBITMAP bitmap, u32 flags);
+    }
+
+    // window attributes
+    const u32 DWMWA_NCRENDERING_ENABLED = 1;
+    const u32 DWMWA_USE_IMMERSIVE_DARK_MODE = 20;
+    const u32 DWMWA_WINDOW_CORNER_PREFERENCE = 33;
+    const u32 DWMWA_BORDER_COLOR = 34;
+    const u32 DWMWA_CAPTION_COLOR = 35;
+    const u32 DWMWA_TEXT_COLOR = 36;
+    const u32 DWMWA_SYSTEMBACKDROP_TYPE = 38;
+
+    // corner preferences
+    const i32 DWMWCP_DEFAULT = 0;
+    const i32 DWMWCP_DONOTROUND = 1;
+    const i32 DWMWCP_ROUND = 2;
+    const i32 DWMWCP_ROUNDSMALL = 3;
+
+    // backdrop types
+    const i32 DWMSBT_AUTO = 0;
+    const i32 DWMSBT_NONE = 1;
+    const i32 DWMSBT_MAINWINDOW = 2;
+    const i32 DWMSBT_TRANSIENTWINDOW = 3;
+    const i32 DWMSBT_TABBEDWINDOW = 4;
+}
+}

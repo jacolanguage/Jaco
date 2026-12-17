@@ -1,12 +1,102 @@
-// shell32: the shell and explorer helpers.
+// shell32: explorer, shell folders and file helpers.
+import std/windows
+
 namespace std {
 namespace windows {
-    extern "C" from "shell32" using "shell32.lib" {
-        i64 ShellExecuteA(HWND window, LPCSTR operation, LPCSTR file,
-                          LPCSTR parameters, LPCSTR directory, i32 show);
-        i32 ShellAboutA(HWND window, LPCSTR title, LPCSTR other, HANDLE icon);
+    struct SHELLEXECUTEINFOA {
+        u32 cbSize;
+        u32 fMask;
+        HWND hwnd;
+        LPCSTR lpVerb;
+        LPCSTR lpFile;
+        LPCSTR lpParameters;
+        LPCSTR lpDirectory;
+        i32 nShow;
+        HINSTANCE hInstApp;
+        LPVOID lpIDList;
+        LPCSTR lpClass;
+        HKEY hkeyClass;
+        u32 dwHotKey;
+        HANDLE hIcon;
+        HANDLE hProcess;
     }
 
+    struct BROWSEINFOA {
+        HWND hwndOwner;
+        LPVOID pidlRoot;
+        LPSTR pszDisplayName;
+        LPCSTR lpszTitle;
+        u32 ulFlags;
+        LPVOID lpfn;
+        LPARAM lParam;
+        i32 iImage;
+    }
+
+    const i32 SHELLEXECUTEINFOA_SIZE = 112;
+    const i32 BROWSEINFOA_SIZE = 64;
+
+    extern "C" from "shell32" using "shell32.lib" {
+        i64 ShellExecuteA(HWND window, char* operation, char* file,
+                          char* parameters, char* directory, i32 show);
+        BOOL ShellExecuteExA(LPVOID execute_info);
+        i32 ShellAboutA(HWND window, char* title, char* other, HANDLE icon);
+        i32 SHGetFolderPathA(HWND window, i32 folder, HANDLE token, u32 flags, i8* path);
+        LPVOID SHBrowseForFolderA(LPVOID browse_info);
+        BOOL SHGetPathFromIDListA(LPVOID id_list, i8* path);
+        void DragAcceptFiles(HWND window, BOOL accept);
+        u32 DragQueryFileA(HANDLE drop, u32 index, i8* file, u32 size);
+        void DragFinish(HANDLE drop);
+        i32 SHFileOperationA(LPVOID operation);
+    }
+
+    // shell folder ids for SHGetFolderPathA
+    const i32 CSIDL_DESKTOP = 0;
+    const i32 CSIDL_INTERNET = 1;
+    const i32 CSIDL_PROGRAMS = 2;
+    const i32 CSIDL_CONTROLS = 3;
+    const i32 CSIDL_PRINTERS = 4;
+    const i32 CSIDL_PERSONAL = 5;
+    const i32 CSIDL_MYDOCUMENTS = 5;
+    const i32 CSIDL_FAVORITES = 6;
+    const i32 CSIDL_STARTUP = 7;
+    const i32 CSIDL_RECENT = 8;
+    const i32 CSIDL_SENDTO = 9;
+    const i32 CSIDL_BITBUCKET = 10;
+    const i32 CSIDL_STARTMENU = 11;
+    const i32 CSIDL_MYMUSIC = 13;
+    const i32 CSIDL_MYVIDEO = 14;
+    const i32 CSIDL_DESKTOPDIRECTORY = 16;
+    const i32 CSIDL_DRIVES = 17;
+    const i32 CSIDL_NETWORK = 18;
+    const i32 CSIDL_TEMPLATES = 21;
+    const i32 CSIDL_FONTS = 20;
+    const i32 CSIDL_APPDATA = 26;
+    const i32 CSIDL_LOCAL_APPDATA = 28;
+    const i32 CSIDL_INTERNET_CACHE = 32;
+    const i32 CSIDL_COOKIES = 33;
+    const i32 CSIDL_HISTORY = 34;
+    const i32 CSIDL_COMMON_APPDATA = 35;
+    const i32 CSIDL_WINDOWS = 36;
+    const i32 CSIDL_SYSTEM = 37;
+    const i32 CSIDL_PROGRAM_FILES = 38;
+    const i32 CSIDL_MYPICTURES = 39;
+    const i32 CSIDL_PROFILE = 40;
+    const i32 CSIDL_COMMON_DOCUMENTS = 46;
+
+    // SHGetFolderPathA flags
+    const u32 SHGFP_TYPE_CURRENT = 0;
+    const u32 SHGFP_TYPE_DEFAULT = 1;
+
+    // ShellExecuteExA masks
+    const u32 SEE_MASK_DEFAULT = 0;
+    const u32 SEE_MASK_CLASSNAME = 1;
+    const u32 SEE_MASK_INVOKEIDLIST = 0xC;
+    const u32 SEE_MASK_NOCLOSEPROCESS = 0x40;
+    const u32 SEE_MASK_NOASYNC = 0x100;
+    const u32 SEE_MASK_FLAG_NO_UI = 0x400;
+    const u32 SEE_MASK_WAITFORINPUTIDLE = 0x2000000;
+
+    // show commands
     const i32 SW_SHOWNORMAL_SHELL = 1;
 }
 }

@@ -1,0 +1,25 @@
+// uxtheme: visual styles for windows and controls. The theme names are wide
+// strings: build them with windows::wide and free them after the call.
+import std/windows
+
+namespace std {
+namespace windows {
+    extern "C" from "uxtheme" using "uxtheme.lib" {
+        BOOL IsThemeActive();
+        BOOL IsAppThemed();
+        BOOL IsCompositionActive();
+        i64 OpenThemeData(HWND window, LPCWSTR class_list);
+        void CloseThemeData(i64 theme);
+        HRESULT SetWindowTheme(HWND window, LPCWSTR sub_app, LPCWSTR sub_id);
+        void EnableThemeDialogTexture(HWND window, u32 flags);
+        HRESULT DrawThemeBackground(i64 theme, HDC device, i32 part, i32 state,
+                                    LPVOID rect, LPVOID clip);
+        HRESULT GetThemeColor(i64 theme, i32 part, i32 state, i32 property, LPVOID color);
+    }
+
+    const u32 ETDT_ENABLE = 2;
+    const u32 ETDT_DISABLE = 1;
+    const u32 ETDT_USETABTEXTURE = 4;
+    const u32 ETDT_ENABLETAB = 6;
+}
+}

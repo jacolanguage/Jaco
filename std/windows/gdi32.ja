@@ -1,0 +1,265 @@
+// gdi32: drawing, fonts, pens, brushes and bitmaps.
+import std/windows
+
+namespace std {
+namespace windows {
+    struct RGBQUAD {
+        u8 rgbBlue;
+        u8 rgbGreen;
+        u8 rgbRed;
+        u8 rgbReserved;
+    }
+
+    struct BITMAPINFOHEADER {
+        u32 biSize;
+        i32 biWidth;
+        i32 biHeight;
+        u16 biPlanes;
+        u16 biBitCount;
+        u32 biCompression;
+        u32 biSizeImage;
+        i32 biXPelsPerMeter;
+        i32 biYPelsPerMeter;
+        u32 biClrUsed;
+        u32 biClrImportant;
+    }
+
+    // one palette entry is enough for 24/32-bit DIBs; a palette needs
+    // bitmap_info_size(colors) bytes in a raw buffer
+    struct BITMAPINFO {
+        BITMAPINFOHEADER bmiHeader;
+        RGBQUAD bmiColors;
+    }
+
+    struct BITMAP {
+        i32 bmType;
+        i32 bmWidth;
+        i32 bmHeight;
+        i32 bmWidthBytes;
+        u16 bmPlanes;
+        u16 bmBitsPixel;
+        LPVOID bmBits;
+    }
+
+    struct TEXTMETRICA {
+        i32 tmHeight;
+        i32 tmAscent;
+        i32 tmDescent;
+        i32 tmInternalLeading;
+        i32 tmExternalLeading;
+        i32 tmAveCharWidth;
+        i32 tmMaxCharWidth;
+        i32 tmWeight;
+        i32 tmOverhang;
+        i32 tmDigitizedAspectX;
+        i32 tmDigitizedAspectY;
+        i8 tmFirstChar;
+        i8 tmLastChar;
+        i8 tmDefaultChar;
+        i8 tmBreakChar;
+        u8 tmItalic;
+        u8 tmUnderlined;
+        u8 tmStruckOut;
+        u8 tmPitchAndFamily;
+        u8 tmCharSet;
+    }
+
+    struct LOGBRUSH {
+        u32 lbStyle;
+        u32 lbColor;
+        u64 lbHatch;
+    }
+
+    struct XFORM {
+        f32 eM11;
+        f32 eM12;
+        f32 eM21;
+        f32 eM22;
+        f32 eDx;
+        f32 eDy;
+    }
+
+    const i32 BITMAPINFOHEADER_SIZE = 40;
+    const i32 BITMAP_SIZE = 32;
+    const i32 TEXTMETRICA_SIZE = 56;
+
+    fn bitmap_info_size(i32 colors) -> i32 {
+        return 40 + colors * 4;
+    }
+
+    extern "C" from "gdi32" using "gdi32.lib" {
+        // device contexts and objects
+        HDC CreateCompatibleDC(HDC source);
+        BOOL DeleteDC(HDC device);
+        HBITMAP CreateCompatibleBitmap(HDC source, i32 width, i32 height);
+        HBITMAP CreateBitmap(i32 width, i32 height, u32 planes, u32 bits_per_pixel, LPVOID bits);
+        HBITMAP CreateDIBSection(HDC source, LPVOID info, u32 usage, LPVOID bits,
+                                HANDLE section, u32 offset);
+        HGDIOBJ SelectObject(HDC device, HGDIOBJ object);
+        HGDIOBJ GetCurrentObject(HDC device, u32 type);
+        BOOL DeleteObject(HGDIOBJ object);
+        HGDIOBJ GetStockObject(i32 object);
+        i32 GetObjectA(HGDIOBJ object, i32 size, LPVOID data);
+        HBRUSH CreateSolidBrush(u32 color);
+        HBRUSH CreateBrushIndirect(LPVOID brush);
+        HPEN CreatePen(i32 style, i32 width, u32 color);
+        HFONT CreateFontA(i32 height, i32 width, i32 escapement, i32 orientation,
+                          i32 weight, u32 italic, u32 underline, u32 strikeout,
+                          u32 charset, u32 out_precision, u32 clip_precision,
+                          u32 quality, u32 pitch_and_family, char* face);
+        HRGN CreateRectRgn(i32 left, i32 top, i32 right, i32 bottom);
+        i32 GetDeviceCaps(HDC device, i32 index);
+        i32 SaveDC(HDC device);
+        BOOL RestoreDC(HDC device, i32 level);
+        i32 SetMapMode(HDC device, i32 mode);
+        i32 SetROP2(HDC device, i32 mode);
+        BOOL GdiFlush();
+
+        // text
+        u32 SetTextColor(HDC device, u32 color);
+        u32 GetTextColor(HDC device);
+        u32 SetBkColor(HDC device, u32 color);
+        i32 SetBkMode(HDC device, i32 mode);
+        BOOL TextOutA(HDC device, i32 x, i32 y, char* text, i32 count);
+        BOOL GetTextExtentPoint32A(HDC device, char* text, i32 count, LPVOID size);
+
+        // drawing
+        BOOL MoveToEx(HDC device, i32 x, i32 y, LPVOID point);
+        BOOL LineTo(HDC device, i32 x, i32 y);
+        BOOL Rectangle(HDC device, i32 left, i32 top, i32 right, i32 bottom);
+        BOOL Ellipse(HDC device, i32 left, i32 top, i32 right, i32 bottom);
+        BOOL RoundRect(HDC device, i32 left, i32 top, i32 right, i32 bottom,
+                       i32 width, i32 height);
+        BOOL Polygon(HDC device, LPVOID points, i32 count);
+        BOOL Polyline(HDC device, LPVOID points, i32 count);
+        u32 SetPixel(HDC device, i32 x, i32 y, u32 color);
+        u32 GetPixel(HDC device, i32 x, i32 y);
+        BOOL BitBlt(HDC destination, i32 x, i32 y, i32 width, i32 height,
+                    HDC source, i32 source_x, i32 source_y, u32 operation);
+        BOOL StretchBlt(HDC destination, i32 x, i32 y, i32 width, i32 height,
+                        HDC source, i32 source_x, i32 source_y, i32 source_width,
+                        i32 source_height, u32 operation);
+        BOOL PatBlt(HDC device, i32 x, i32 y, i32 width, i32 height, u32 operation);
+    }
+
+    // raster operations
+    const u32 SRCCOPY = 0x00CC0020;
+    const u32 SRCPAINT = 0x00EE0086;
+    const u32 SRCAND = 0x008800C6;
+    const u32 SRCINVERT = 0x00660046;
+    const u32 SRCERASE = 0x00440328;
+    const u32 NOTSRCCOPY = 0x00330008;
+    const u32 NOTSRCERASE = 0x001100A6;
+    const u32 MERGECOPY = 0x00C000CA;
+    const u32 MERGEPAINT = 0x00BB0226;
+    const u32 PATCOPY = 0x00F00021;
+    const u32 PATPAINT = 0x00FB0A09;
+    const u32 PATINVERT = 0x005A0049;
+    const u32 DSTINVERT = 0x00550009;
+    const u32 BLACKNESS = 0x00000042;
+    const u32 WHITENESS = 0x00FF0062;
+    const u32 CAPTUREBLT = 0x40000000;
+
+    // device capabilities
+    const i32 HORZRES = 8;
+    const i32 VERTRES = 10;
+    const i32 BITSPIXEL = 12;
+    const i32 PLANES = 14;
+    const i32 LOGPIXELSX = 88;
+    const i32 LOGPIXELSY = 90;
+    const i32 PHYSICALWIDTH = 110;
+    const i32 PHYSICALHEIGHT = 111;
+
+    // text and background modes
+    const i32 TRANSPARENT = 1;
+    const i32 OPAQUE = 2;
+    const i32 MM_TEXT = 1;
+    const i32 R2_COPYPEN = 13;
+    const i32 R2_XORPEN = 7;
+
+    // stock objects
+    const i32 WHITE_BRUSH = 0;
+    const i32 LTGRAY_BRUSH = 1;
+    const i32 GRAY_BRUSH = 2;
+    const i32 DKGRAY_BRUSH = 3;
+    const i32 BLACK_BRUSH = 4;
+    const i32 NULL_BRUSH = 5;
+    const i32 HOLLOW_BRUSH = 5;
+    const i32 WHITE_PEN = 6;
+    const i32 BLACK_PEN = 7;
+    const i32 NULL_PEN = 8;
+    const i32 OEM_FIXED_FONT = 10;
+    const i32 ANSI_FIXED_FONT = 11;
+    const i32 ANSI_VAR_FONT = 12;
+    const i32 SYSTEM_FONT = 13;
+    const i32 DEVICE_DEFAULT_FONT = 14;
+    const i32 DEFAULT_PALETTE = 15;
+    const i32 SYSTEM_FIXED_FONT = 16;
+    const i32 DEFAULT_GUI_FONT = 17;
+    const i32 DC_BRUSH = 18;
+    const i32 DC_PEN = 19;
+
+    // font weights, charsets, quality
+    const i32 FW_DONTCARE = 0;
+    const i32 FW_THIN = 100;
+    const i32 FW_LIGHT = 300;
+    const i32 FW_NORMAL = 400;
+    const i32 FW_MEDIUM = 500;
+    const i32 FW_SEMIBOLD = 600;
+    const i32 FW_BOLD = 700;
+    const i32 FW_HEAVY = 900;
+    const u32 ANSI_CHARSET = 0;
+    const u32 DEFAULT_CHARSET = 1;
+    const u32 SYMBOL_CHARSET = 2;
+    const u32 OEM_CHARSET = 255;
+    const u32 FF_DONTCARE = 0;
+    const u32 FF_ROMAN = 0x10;
+    const u32 FF_SWISS = 0x20;
+    const u32 FF_MODERN = 0x30;
+    const u32 FF_SCRIPT = 0x40;
+    const u32 FF_DECORATIVE = 0x50;
+    const u32 DEFAULT_PITCH = 0;
+    const u32 FIXED_PITCH = 1;
+    const u32 VARIABLE_PITCH = 2;
+    const u32 DEFAULT_QUALITY = 0;
+    const u32 DRAFT_QUALITY = 1;
+    const u32 PROOF_QUALITY = 2;
+    const u32 NONANTIALIASED_QUALITY = 3;
+    const u32 ANTIALIASED_QUALITY = 4;
+    const u32 CLEARTYPE_QUALITY = 5;
+
+    // pen styles
+    const i32 PS_SOLID = 0;
+    const i32 PS_DASH = 1;
+    const i32 PS_DOT = 2;
+    const i32 PS_DASHDOT = 3;
+    const i32 PS_DASHDOTDOT = 4;
+    const i32 PS_NULL = 5;
+    const i32 PS_INSIDEFRAME = 6;
+
+    // bitmap formats
+    const u32 BI_RGB = 0;
+    const u32 BI_RLE8 = 1;
+    const u32 BI_RLE4 = 2;
+    const u32 BI_BITFIELDS = 3;
+    const u32 DIB_RGB_COLORS = 0;
+    const u32 DIB_PAL_COLORS = 1;
+
+    // color helper: rgb packs a colorref
+    fn rgb(i32 red, i32 green, i32 blue) -> u32 {
+        return (u32)red | ((u32)green << 8) | ((u32)blue << 16);
+    }
+
+    fn get_r_value(u32 color) -> i32 {
+        return (i32)(color & 0xFF);
+    }
+
+    fn get_g_value(u32 color) -> i32 {
+        return (i32)((color >> 8) & 0xFF);
+    }
+
+    fn get_b_value(u32 color) -> i32 {
+        return (i32)((color >> 16) & 0xFF);
+    }
+}
+}

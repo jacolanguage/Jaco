@@ -1,0 +1,30 @@
+// psapi: process enumeration and memory statistics.
+import std/windows
+
+namespace std {
+namespace windows {
+    struct PROCESS_MEMORY_COUNTERS {
+        u32 cb;
+        u32 PageFaultCount;
+        u64 PeakWorkingSetSize;
+        u64 WorkingSetSize;
+        u64 QuotaPeakPagedPoolUsage;
+        u64 QuotaPagedPoolUsage;
+        u64 QuotaPeakNonPagedPoolUsage;
+        u64 QuotaNonPagedPoolUsage;
+        u64 PagefileUsage;
+        u64 PeakPagefileUsage;
+    }
+
+    const i32 PROCESS_MEMORY_COUNTERS_SIZE = 72;
+
+    extern "C" from "psapi" using "psapi.lib" {
+        BOOL EnumProcesses(LPVOID ids, u32 size, LPVOID bytes);
+        BOOL EnumProcessModules(HANDLE process, LPVOID modules, u32 size, LPVOID needed);
+        u32 GetModuleBaseNameA(HANDLE process, HMODULE module, i8* name, u32 size);
+        u32 GetModuleFileNameExA(HANDLE process, HMODULE module, i8* name, u32 size);
+        BOOL GetProcessMemoryInfo(HANDLE process, LPVOID counters, u32 size);
+        BOOL EmptyWorkingSet(HANDLE process);
+    }
+}
+}

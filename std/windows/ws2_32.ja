@@ -1,0 +1,131 @@
+// ws2_32: Winsock, TCP and UDP sockets.
+import std/windows
+
+namespace std {
+namespace windows {
+    struct sockaddr_in {
+        u16 sin_family;
+        u16 sin_port;
+        u32 sin_addr;
+        u8 sin_zero0;
+        u8 sin_zero1;
+        u8 sin_zero2;
+        u8 sin_zero3;
+        u8 sin_zero4;
+        u8 sin_zero5;
+        u8 sin_zero6;
+        u8 sin_zero7;
+    }
+
+    struct timeval {
+        i32 tv_sec;
+        i32 tv_usec;
+    }
+
+    struct addrinfo {
+        i32 ai_flags;
+        i32 ai_family;
+        i32 ai_socktype;
+        i32 ai_protocol;
+        u64 ai_addrlen;
+        char* ai_canonname;
+        LPVOID ai_addr;
+        LPVOID ai_next;
+    }
+
+    const i32 SOCKADDR_IN_SIZE = 16;
+    const i32 ADDRINFO_SIZE = 48;
+
+    extern "C" from "ws2_32" using "ws2_32.lib" {
+        i32 WSAStartup(u16 version, LPVOID data);
+        i32 WSACleanup();
+        i32 WSAGetLastError();
+        void WSASetLastError(i32 error);
+        u64 socket(i32 domain, i32 type, i32 protocol);
+        i32 connect(u64 socket, LPVOID name, i32 length);
+        i32 bind(u64 socket, LPVOID name, i32 length);
+        i32 listen(u64 socket, i32 backlog);
+        u64 accept(u64 socket, LPVOID name, LPVOID length);
+        i32 send(u64 socket, LPVOID buffer, i32 length, i32 flags);
+        i32 recv(u64 socket, LPVOID buffer, i32 length, i32 flags);
+        i32 sendto(u64 socket, LPVOID buffer, i32 length, i32 flags, LPVOID to, i32 to_length);
+        i32 recvfrom(u64 socket, LPVOID buffer, i32 length, i32 flags, LPVOID from,
+                     LPVOID from_length);
+        i32 closesocket(u64 socket);
+        i32 shutdown(u64 socket, i32 how);
+        i32 select(i32 count, LPVOID read, LPVOID write, LPVOID except, LPVOID timeout);
+        i32 ioctlsocket(u64 socket, i32 command, LPVOID argument);
+        i32 setsockopt(u64 socket, i32 level, i32 option, LPVOID value, i32 length);
+        i32 getsockopt(u64 socket, i32 level, i32 option, LPVOID value, LPVOID length);
+        i32 getpeername(u64 socket, LPVOID name, LPVOID length);
+        u16 htons(u16 value);
+        u16 ntohs(u16 value);
+        u32 htonl(u32 value);
+        u32 ntohl(u32 value);
+        u32 inet_addr(char* address);
+        char* inet_ntoa(u32 address);
+        i32 gethostname(i8* name, i32 length);
+        i32 getaddrinfo(char* node, char* service, LPVOID hints, LPVOID result);
+        void freeaddrinfo(LPVOID info);
+    }
+
+    // addresses and protocols
+    const i32 AF_UNSPEC = 0;
+    const i32 AF_INET = 2;
+    const i32 AF_INET6 = 23;
+    const i32 SOCK_STREAM = 1;
+    const i32 SOCK_DGRAM = 2;
+    const i32 SOCK_RAW = 3;
+    const i32 IPPROTO_TCP = 6;
+    const i32 IPPROTO_UDP = 17;
+    const u32 INADDR_ANY = 0;
+    const u32 INADDR_LOOPBACK = 0x0100007F;   // 127.0.0.1 in network order
+    const u32 INADDR_NONE = 0xFFFFFFFF;
+    const i32 SOMAXCONN = 0x7FFFFFFF;
+    const u16 MAKEWORD_2_2 = 0x0202;          // winsock 2.2 for WSAStartup
+
+    // shutdown and options
+    const i32 SD_RECEIVE = 0;
+    const i32 SD_SEND = 1;
+    const i32 SD_BOTH = 2;
+    const i32 SOL_SOCKET = 0xFFFF;
+    const i32 SO_REUSEADDR = 4;
+    const i32 SO_KEEPALIVE = 8;
+    const i32 SO_SNDBUF = 0x1001;
+    const i32 SO_RCVBUF = 0x1002;
+    const i32 TCP_NODELAY = 1;
+    const u32 FIONBIO = 0x8004667E;
+    const u32 FIONREAD = 0x4004667F;
+
+    // select and wsa async flags
+    const u32 FD_READ = 1;
+    const u32 FD_WRITE = 2;
+    const u32 FD_OOB = 4;
+    const u32 FD_ACCEPT = 8;
+    const u32 FD_CONNECT = 16;
+    const u32 FD_CLOSE = 32;
+
+    // errors
+    const i32 WSAEINVAL = 10022;
+    const i32 WSAEWOULDBLOCK = 10035;
+    const i32 WSAEINPROGRESS = 10036;
+    const i32 WSAEALREADY = 10037;
+    const i32 WSAENOTSOCK = 10038;
+    const i32 WSAEADDRINUSE = 10048;
+    const i32 WSAENETUNREACH = 10051;
+    const i32 WSAECONNABORTED = 10053;
+    const i32 WSAECONNRESET = 10054;
+    const i32 WSAETIMEDOUT = 10060;
+    const i32 WSAECONNREFUSED = 10061;
+    const i32 WSAEHOSTUNREACH = 10065;
+
+    // a sockaddr_in for a dotted address, ready for connect/bind
+    fn ipv4_address(string address, u16 port) -> sockaddr_in {
+        sockaddr_in name = sockaddr_in();
+        name.sin_family = (u16)AF_INET;
+        name.sin_port = htons(port);
+        name.sin_addr = inet_addr(address);
+        return name;
+    }
+}
+}
