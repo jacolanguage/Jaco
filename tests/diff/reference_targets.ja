@@ -1,0 +1,44 @@
+i64 counter = 10;
+
+fn bump(i64& value) -> void {
+    value = value + 1;
+}
+
+fn pick(i64[] items, i64 index) -> i64& {
+    return &items[index];
+}
+
+class Box {
+    i64 value = 5;
+}
+
+fn main() -> i32 {
+    i64* pointer = &counter;
+    *pointer = 20;
+    __writeln(counter)
+
+    Box box = Box();
+    i64& field = &box.value;
+    field = 40;
+    __writeln(box.value)
+    bump(box.value);
+    __writeln(box.value)
+
+    i64[] values = [1, 2, 3];
+    i64& element = &values[1];
+    element = 50;
+    __writeln(values[1])
+
+    i64 a = 1;
+    i64 b = 2;
+    i64&[] refs = [&a, &b];
+    refs[1] = 60;
+    __writeln(b)
+    bump(refs[0]);
+    __writeln(a)
+
+    pick(values, 0) = 70;
+    __writeln(values[0])
+    __writeln(pick(values, 2))
+    return 0
+}

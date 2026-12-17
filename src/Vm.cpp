@@ -588,28 +588,88 @@ Value Vm::execute(size_t stop_depth) {
             }
             case OpCode::LoadRef: {
                 Value ref = pop();
-                if (ref.kind == ValueKind::Reference && ref.reference_data->frame &&
-                    ref.reference_data->slot >= 0 &&
-                    ref.reference_data->slot <
-                        static_cast<int>(ref.reference_data->frame->slots.size())) {
-                    push(ref.reference_data->frame->slots[ref.reference_data->slot]);
-                } else {
+                if (ref.kind != ValueKind::Reference) {
                     push(null_value());
+                    break;
+                }
+                ReferenceObject& data = *ref.reference_data;
+                switch (data.target) {
+                    case ReferenceObject::Target::Slot:
+                        if (data.frame && data.slot >= 0 &&
+                            data.slot < static_cast<int>(data.frame->slots.size())) {
+                            push(data.frame->slots[data.slot]);
+                        } else {
+                            push(null_value());
+                        }
+                        break;
+                    case ReferenceObject::Target::Global:
+                        push(get_global(data.name));
+                        break;
+                    case ReferenceObject::Target::Field:
+                        push(get_field(data.container, data.name));
+                        break;
+                    case ReferenceObject::Target::Element:
+                        if (data.container.kind == ValueKind::Array && data.index >= 0 &&
+                            data.index < static_cast<int>(data.container.array_data->items.size())) {
+                            push(data.container.array_data->items[data.index]);
+                        } else {
+                            push(null_value());
+                        }
+                        break;
                 }
                 break;
             }
             case OpCode::StoreRef: {
                 Value new_value = pop();
                 Value ref = pop();
-                if (ref.kind == ValueKind::Reference && ref.reference_data->frame &&
-                    ref.reference_data->slot >= 0 &&
-                    ref.reference_data->slot <
-                        static_cast<int>(ref.reference_data->frame->slots.size())) {
-                    ref.reference_data->frame->slots[ref.reference_data->slot] = new_value;
+                if (ref.kind == ValueKind::Reference) {
+                    ReferenceObject& data = *ref.reference_data;
+                    switch (data.target) {
+                        case ReferenceObject::Target::Slot:
+                            if (data.frame && data.slot >= 0 &&
+                                data.slot < static_cast<int>(data.frame->slots.size())) {
+                                data.frame->slots[data.slot] = new_value;
+                            }
+                            break;
+                        case ReferenceObject::Target::Global:
+                            global_values[data.name] = new_value;
+                            break;
+                        case ReferenceObject::Target::Field:
+                            set_field(data.container, data.name, new_value);
+                            break;
+                        case ReferenceObject::Target::Element:
+                            if (data.container.kind == ValueKind::Array && data.index >= 0 &&
+                                data.index < static_cast<int>(data.container.array_data->items.size())) {
+                                data.container.array_data->items[data.index] = new_value;
+                            }
+                            break;
+                    }
                 }
                 push(new_value);
                 break;
-            }            case OpCode::GetGlobal: {
+            }
+            case OpCode::GetGlobalRef: {
+                std::string name = frames.back().proto->constants[inst.operand].string_value;
+                push(global_reference_value(name));
+                break;
+            }
+            case OpCode::GetFieldRef: {
+                Value object = pop();
+                std::string name = frames.back().proto->constants[inst.operand].string_value;
+                push(field_reference_value(object, name));
+                break;
+            }
+            case OpCode::GetIndexRef: {
+                Value index = pop();
+                Value container = pop();
+                if (container.kind == ValueKind::Array) {
+                    push(element_reference_value(container, static_cast<int>(to_int(index))));
+                } else {
+                    push(null_value());
+                }
+                break;
+            }
+            case OpCode::GetGlobal: {
                 std::string name = frames.back().proto->constants[inst.operand].string_value;
                 push(get_global(name));
                 break;

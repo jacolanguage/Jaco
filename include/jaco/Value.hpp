@@ -72,11 +72,18 @@ struct Frame {
     std::vector<Value> slots;
 };
 
-// `&x` points at one slot of a frame; the shared_ptr keeps that frame alive
-// for as long as the reference exists.
+// `&x` points at a mutable location. The common case is one slot of a frame
+// (the shared_ptr keeps that frame alive for as long as the reference
+// exists); a global variable, an object field and an array element are the
+// others, addressed by name / by the container value and a name or index.
 struct ReferenceObject {
+    enum class Target { Slot, Global, Field, Element };
+    Target target = Target::Slot;
     std::shared_ptr<Frame> frame;
     int slot = 0;
+    std::string name;   // Global: the variable name; Field: the field name
+    Value container;    // Field: the object; Element: the array
+    int index = 0;      // Element
 };
 
 using NativeFn = std::function<Value(Vm&, std::vector<Value>&)>;
@@ -98,6 +105,9 @@ Value class_value(std::shared_ptr<ClassObject> klass);
 Value function_value(const std::shared_ptr<FunctionProto>& proto, std::shared_ptr<Frame> captured);
 Value native_value(const std::string& name, NativeFn fn);
 Value reference_value(std::shared_ptr<Frame> frame, int slot);
+Value global_reference_value(const std::string& name);
+Value field_reference_value(Value object, const std::string& name);
+Value element_reference_value(Value array, int index);
 
 std::string wide_to_string(__int128 data, bool is_signed = true);
 double wide_to_double(__int128 data);

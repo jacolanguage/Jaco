@@ -1,0 +1,5 @@
+error: '&' needs a variable, a field or an array element
+  --> tests/errors/address_of_rvalue.ja:2
+  |
+2 |     i64* p = &(1 + 2);
+  |              ^

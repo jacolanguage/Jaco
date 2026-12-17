@@ -2221,6 +2221,105 @@ bool Emitter::compile_function(int proto_index, std::string& error) {
                 eval_depth--;
                 break;
             }
+            case OpCode::GetGlobalRef: {
+                std::string name = constant_text(proto, inst.operand);
+                if (function_indices.count(name) || extern_signatures.count(name) ||
+                    name == "__writeln" || name == "__write" || name == "__new_array" ||
+                    name == "__alloc" || name == "__free" || name == "__cstr" ||
+                    name == "__os" || name == "__pow" || name == "__sin" || name == "__cos" ||
+                    name == "__log" || name == "__exp" || name == "__tan" || name == "syscall" ||
+                    name == "__bind_extern" || name == "__type" ||
+                    name == "std.io.println" || name == "std.io.print" || find_class(name)) {
+                    return fail("cannot take the address of '" + name + "'");
+                }
+                Meta stored = global_meta[name];
+                push(builder.CreatePtrToInt(global_slot(name), i64_type), Kind::Int);
+                Meta& result = meta[static_cast<size_t>(eval_depth - 1)];
+                result.pointee_kind = stored.kind;
+                result.pointee_class = stored.class_name;
+                result.pointee_known = true;
+                break;
+            }
+            case OpCode::GetFieldRef: {
+                std::string name = constant_text(proto, inst.operand);
+                Meta source = meta[static_cast<size_t>(eval_depth - 1)];
+                if (source.kind != Kind::Object) {
+                    return fail("cannot take a reference to field '" + name +
+                                "' of a value that is not an object");
+                }
+                int index = field_index(source.class_name, name);
+                if (index < 0) {
+                    return fail("class '" + source.class_name + "' has no field '" + name + "'");
+                }
+                Value* raw_pointer = load(eval_depth - 1);
+                BasicBlock* inside = BasicBlock::Create(context, "field_ref_inside", function);
+                BasicBlock* outside = BasicBlock::Create(context, "field_ref_outside", function);
+                BasicBlock* done = BasicBlock::Create(context, "field_ref_done", function);
+                builder.CreateCondBr(
+                    builder.CreateICmpNE(raw_pointer, ConstantInt::get(i64_type, 0)),
+                    inside, outside);
+                builder.SetInsertPoint(inside);
+                Value* address = builder.CreatePtrToInt(
+                    builder.CreateGEP(
+                        i64_type, builder.CreateIntToPtr(raw_pointer, PointerType::get(context, 0)),
+                        ConstantInt::get(i64_type, index)),
+                    i64_type);
+                builder.CreateBr(done);
+                builder.SetInsertPoint(outside);
+                builder.CreateBr(done);
+                builder.SetInsertPoint(done);
+                PHINode* result = builder.CreatePHI(i64_type, 2, "field_ref");
+                result->addIncoming(address, inside);
+                result->addIncoming(ConstantInt::get(i64_type, 0), outside);
+                builder.CreateStore(result, temp(eval_depth - 1));
+                Meta pointee = meta_for_declared_type(field_declared_type(source.class_name, name));
+                Meta& result_meta = meta[static_cast<size_t>(eval_depth - 1)];
+                result_meta = Meta{};
+                result_meta.kind = Kind::Int;
+                result_meta.pointee_kind = pointee.kind;
+                result_meta.pointee_class = pointee.class_name;
+                result_meta.pointee_known = true;
+                break;
+            }
+            case OpCode::GetIndexRef: {
+                eval_depth -= 2;
+                Meta source = meta[static_cast<size_t>(eval_depth)];
+                if (source.kind == Kind::String) {
+                    return fail("cannot take a reference to a string element (strings are immutable)");
+                }
+                Value* array = builder.CreateIntToPtr(load(eval_depth), PointerType::get(context, 0));
+                Value* index_value = load(eval_depth + 1);
+                Value* count = builder.CreateLoad(
+                    i64_type, builder.CreateGEP(i64_type, array, ConstantInt::get(i64_type, 0)));
+                Value* adjusted = builder.CreateAdd(
+                    index_value,
+                    builder.CreateSelect(
+                        builder.CreateICmpSLT(index_value, ConstantInt::get(i64_type, 0)),
+                        count, ConstantInt::get(i64_type, 0)));
+                Value* in_range = builder.CreateAnd(
+                    builder.CreateICmpSGE(adjusted, ConstantInt::get(i64_type, 0)),
+                    builder.CreateICmpSLT(adjusted, count));
+                Value* address = builder.CreateSelect(
+                    in_range,
+                    builder.CreatePtrToInt(
+                        builder.CreateGEP(
+                            i64_type, array,
+                            builder.CreateAdd(adjusted, ConstantInt::get(i64_type, 2))),
+                        i64_type),
+                    ConstantInt::get(i64_type, 0));
+                push(address, Kind::Int);
+                Meta& result = meta[static_cast<size_t>(eval_depth - 1)];
+                if (source.class_name == "<any>") {
+                    result.pointee_kind = Kind::Box;
+                    result.pointee_known = true;
+                } else if (source.class_name.size() > 2 &&
+                           source.class_name.compare(source.class_name.size() - 2, 2, "[]") == 0) {
+                    result.pointee_kind = Kind::Object;
+                    result.pointee_class = source.class_name.substr(0, source.class_name.size() - 2);
+                    result.pointee_known = true;
+                }
+                break;
+            }
             case OpCode::GetGlobal: {
                 std::string name = constant_text(proto, inst.operand);
                 if (function_indices.count(name) || extern_signatures.count(name) ||

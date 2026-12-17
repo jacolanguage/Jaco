@@ -11,6 +11,12 @@ namespace Jaco {
 
 namespace {
 
+// `T&[]` is an array whose elements are references; a bare `is_reference`
+// flag on an array type does not make the array itself a reference value.
+bool is_reference_value(const TypeRef& type) {
+    return type.is_reference && !type.is_array;
+}
+
 // A library path in an extern declaration is resolved next to the .ja file
 // that declares it (walking up the directory tree), so std/raylib can keep its
 // DLL and import library beside raylib.ja and still work from any directory.
@@ -1062,7 +1068,12 @@ void Compiler::compile_item(const NodePtr& item) {
             break;
         case NodeKind::GlobalVar: {
             if (!item->children.empty()) {
-                compile_expression(item->children[0]);
+                if (is_reference_value(item->type)) {
+                    // `T& g = x` binds the global to x instead of copying it
+                    compile_reference(item->children[0]);
+                } else {
+                    compile_expression(item->children[0]);
+                }
             } else {
                 emit(OpCode::Null);
             }
@@ -1174,7 +1185,7 @@ void Compiler::compile_statement(const NodePtr& statement) {
             // the initializer is compiled before the new name enters scope, so
             // `queue q = queue()` calls the class, not the half-declared local
             if (!statement->children.empty()) {
-                if (statement->type.is_reference) {
+                if (is_reference_value(statement->type)) {
                     // `T& r = x` binds r to x instead of copying the value
                     compile_reference(statement->children[0]);
                 } else {
@@ -1186,9 +1197,11 @@ void Compiler::compile_statement(const NodePtr& statement) {
             int slot = add_local(statement->name);
             current().slot_types[slot] = statement->type;
             if (!statement->children.empty() && statement->type.name == "auto") {
-                // auto takes the type of the initializer when it is known
+                // auto takes the type of the initializer when it is known;
+                // like C++ it deduces the value type, not a reference
                 std::optional<TypeRef> inferred = expression_type(statement->children[0]);
                 if (inferred) {
+                    inferred->is_reference = false;
                     current().slot_types[slot] = *inferred;
                 }
             }
@@ -1199,7 +1212,12 @@ void Compiler::compile_statement(const NodePtr& statement) {
         }
         case NodeKind::GlobalVar: {
             if (!statement->children.empty()) {
-                compile_expression(statement->children[0]);
+                if (is_reference_value(statement->type)) {
+                    // `T& g = x` binds the global to x instead of copying it
+                    compile_reference(statement->children[0]);
+                } else {
+                    compile_expression(statement->children[0]);
+                }
             } else {
                 emit(OpCode::Null);
             }
@@ -1442,8 +1460,13 @@ void Compiler::compile_statement(const NodePtr& statement) {
                     emit(OpCode::Null);
                 }
             } else {
-                compile_expression(statement->children[0]);
-                emit_numeric_cast(current().return_type);
+                if (is_reference_value(current().return_type)) {
+                    // `T& f()` returns the reference the expression names
+                    compile_reference(statement->children[0]);
+                } else {
+                    compile_expression(statement->children[0]);
+                    emit_numeric_cast(current().return_type);
+                }
             }
             emit(OpCode::Return);
             break;
@@ -1512,7 +1535,7 @@ void Compiler::compile_expression(const NodePtr& expression) {
                     emit(OpCode::GetLocal, resolved.depth, resolved.slot);
                     // reading through a `T&` parameter loads the referent
                     TypeRef* declared = variable_type(resolved);
-                    if (declared && declared->is_reference) {
+                    if (declared && is_reference_value(*declared)) {
                         emit(OpCode::LoadRef);
                     }
                     break;
@@ -1527,6 +1550,11 @@ void Compiler::compile_expression(const NodePtr& expression) {
                     break;
                 case ResolvedKind::Global:
                     emit(OpCode::GetGlobal, string_constant(resolved.global_name));
+                    // reading a `T&` global loads the referent, like a local
+                    if (TypeRef* declared = variable_type(resolved);
+                        declared && is_reference_value(*declared)) {
+                        emit(OpCode::LoadRef);
+                    }
                     break;
                 case ResolvedKind::None: {
                     std::string suggestion = suggest_name(expression->name);
@@ -1572,6 +1600,8 @@ void Compiler::compile_expression(const NodePtr& expression) {
         case NodeKind::Call: {
             // a function-typed callee checks how many arguments it takes
             std::optional<TypeRef> callee_type = expression_type(expression->children[0]);
+            bool suppress_reference_load = reference_load_suppressed;
+            reference_load_suppressed = false;
             if (callee_type && callee_type->is_function) {
                 size_t given = expression->children.size() - 1;
                 if (given != callee_type->parameters.size()) {
@@ -1591,8 +1621,8 @@ void Compiler::compile_expression(const NodePtr& expression) {
             for (size_t index = 1; index < expression->children.size(); index++) {
                 size_t parameter = index - 1;
                 if (parameter_types && parameter < parameter_types->size() &&
-                    (*parameter_types)[parameter].is_reference) {
-                    compile_reference(expression->children[index]);
+                    is_reference_value((*parameter_types)[parameter])) {
+                    compile_reference(expression->children[index], true);
                 } else {
                     if (parameter_types && parameter < parameter_types->size() &&
                         (*parameter_types)[parameter].is_function) {
@@ -1604,16 +1634,31 @@ void Compiler::compile_expression(const NodePtr& expression) {
                 }
             }
             emit(OpCode::Call, static_cast<int>(expression->children.size() - 1));
+            reference_load_suppressed = suppress_reference_load;
+            // a `T&` result read as a value loads the referent, like a `T&`
+            // variable; compile_reference asks for the reference itself
+            TypeRef* returned = call_return_type(expression->children[0]);
+            if (returned && is_reference_value(*returned) && !suppress_reference_load) {
+                emit(OpCode::LoadRef);
+            }
             break;
         }
         case NodeKind::Member:
             compile_member(expression);
             break;
-        case NodeKind::Index:
+        case NodeKind::Index: {
             compile_expression(expression->children[0]);
             compile_expression(expression->children[1]);
             emit(OpCode::GetIndex);
+            // an element of a `T&[]` holds a reference: reading it loads the
+            // referent, like reading a `T&` variable
+            std::optional<TypeRef> container = expression_type(expression->children[0]);
+            std::optional<TypeRef> element = container ? element_type(*container) : std::nullopt;
+            if (element && is_reference_value(*element)) {
+                emit(OpCode::LoadRef);
+            }
             break;
+        }
         case NodeKind::Unary:
             if (optimization_level > 0 && expression->text == "-" &&
                 expression->children[0]->kind == NodeKind::IntLit) {
@@ -1621,25 +1666,7 @@ void Compiler::compile_expression(const NodePtr& expression) {
                 break;
             }
             if (expression->text == "&") {
-                NodePtr operand = expression->children[0];
-                ResolvedName resolved;
-                bool is_local = false;
-                if (operand->kind == NodeKind::Ident) {
-                    resolved = resolve_name(operand->name);
-                    is_local = resolved.kind_value == ResolvedKind::Local;
-                }
-                if (!is_local) {
-                    throw CompileError(
-                        "line " + std::to_string(expression->line) +
-                        ": '&' needs a local variable (globals and fields are not addressable yet)");
-                }
-                TypeRef* declared = variable_type(resolved);
-                if (declared && declared->is_reference) {
-                    // a reference to a reference is the same reference
-                    emit(OpCode::GetLocal, resolved.depth, resolved.slot);
-                } else {
-                    emit(OpCode::GetRef, resolved.depth, resolved.slot);
-                }
+                compile_reference(expression->children[0]);
                 break;
             }
             compile_expression(expression->children[0]);
@@ -1984,19 +2011,70 @@ std::vector<TypeRef>* Compiler::call_param_types(const NodePtr& callee) {
     return nullptr;
 }
 
+// The declared return type of the function or method a call names.
+TypeRef* Compiler::call_return_type(const NodePtr& callee) {
+    if (!callee) {
+        return nullptr;
+    }
+    if (callee->kind == NodeKind::Ident) {
+        ResolvedName resolved = resolve_name(callee->name);
+        if (resolved.kind_value == ResolvedKind::Global) {
+            auto found = function_return_types.find(resolved.global_name);
+            if (found != function_return_types.end()) {
+                return &found->second;
+            }
+        }
+        return nullptr;
+    }
+    if (callee->kind == NodeKind::Member) {
+        std::optional<TypeRef> base = expression_type(callee->children[0]);
+        if (base) {
+            return method_return_type(base->name, callee->name);
+        }
+    }
+    return nullptr;
+}
+
 // Compile an lvalue as a reference value (what a `T&` parameter slot gets).
-void Compiler::compile_reference(const NodePtr& target) {
+void Compiler::compile_reference(const NodePtr& target, bool for_argument) {
     if (target->kind == NodeKind::Ident) {
         ResolvedName resolved = resolve_name(target->name);
-        if (resolved.kind_value == ResolvedKind::Local) {
-            TypeRef* declared = variable_type(resolved);
-            if (declared && declared->is_reference) {
-                // a reference to a reference is the same reference
+        TypeRef* declared = variable_type(resolved);
+        bool already = declared && is_reference_value(*declared);
+        switch (resolved.kind_value) {
+            case ResolvedKind::Local:
+                if (already) {
+                    // a reference to a reference is the same reference
+                    emit(OpCode::GetLocal, resolved.depth, resolved.slot);
+                } else {
+                    emit(OpCode::GetRef, resolved.depth, resolved.slot);
+                }
+                return;
+            case ResolvedKind::Global:
+                if (already) {
+                    emit(OpCode::GetGlobal, string_constant(resolved.global_name));
+                } else {
+                    emit(OpCode::GetGlobalRef, string_constant(resolved.global_name));
+                }
+                return;
+            case ResolvedKind::Field:
                 emit(OpCode::GetLocal, resolved.depth, resolved.slot);
-            } else {
-                emit(OpCode::GetRef, resolved.depth, resolved.slot);
-            }
-            return;
+                if (already) {
+                    emit(OpCode::GetField, string_constant(resolved.member_name));
+                } else {
+                    emit(OpCode::GetFieldRef, string_constant(resolved.member_name));
+                }
+                return;
+            case ResolvedKind::Member:
+                emit(OpCode::GetGlobal, string_constant(resolved.global_name));
+                if (already) {
+                    emit(OpCode::GetField, string_constant(resolved.member_name));
+                } else {
+                    emit(OpCode::GetFieldRef, string_constant(resolved.member_name));
+                }
+                return;
+            default:
+                break;
         }
     }
     if (target->kind == NodeKind::Unary && target->text == "*") {
@@ -2004,8 +2082,68 @@ void Compiler::compile_reference(const NodePtr& target) {
         compile_expression(target->children[0]);
         return;
     }
+    if (target->kind == NodeKind::Unary && target->text == "&") {
+        // an explicit `&x`: compile_expression already produces the reference
+        compile_expression(target);
+        return;
+    }
+    if (target->kind == NodeKind::Call) {
+        TypeRef* returned = call_return_type(target->children[0]);
+        if (returned && is_reference_value(*returned)) {
+            // a `T&` result stays a reference here instead of being loaded
+            bool saved = reference_load_suppressed;
+            reference_load_suppressed = true;
+            compile_expression(target);
+            reference_load_suppressed = saved;
+            return;
+        }
+    }
+    if (target->kind == NodeKind::Member) {
+        std::vector<std::string> path = flatten_path(target);
+        if (path.size() > 1) {
+            std::string resolved_path = resolve_global_path(join_names(path, "."));
+            if (!resolved_path.empty()) {
+                TypeRef* declared = nullptr;
+                auto found = global_types.find(resolved_path);
+                if (found != global_types.end()) declared = &found->second;
+                if (declared && is_reference_value(*declared)) {
+                    emit(OpCode::GetGlobal, string_constant(resolved_path));
+                } else {
+                    emit(OpCode::GetGlobalRef, string_constant(resolved_path));
+                }
+                return;
+            }
+        }
+        compile_expression(target->children[0]);
+        TypeRef* declared = nullptr;
+        std::optional<TypeRef> base_type = expression_type(target->children[0]);
+        if (base_type) {
+            declared = field_type(base_type->name, target->name);
+        }
+        if (declared && is_reference_value(*declared)) {
+            emit(OpCode::GetField, string_constant(target->name));
+        } else {
+            emit(OpCode::GetFieldRef, string_constant(target->name));
+        }
+        return;
+    }
+    if (target->kind == NodeKind::Index) {
+        std::optional<TypeRef> container = expression_type(target->children[0]);
+        std::optional<TypeRef> element = container ? element_type(*container) : std::nullopt;
+        compile_expression(target->children[0]);
+        compile_expression(target->children[1]);
+        if (element && is_reference_value(*element)) {
+            // the element already holds a reference: reuse it
+            emit(OpCode::GetIndex);
+        } else {
+            emit(OpCode::GetIndexRef);
+        }
+        return;
+    }
     throw CompileError("line " + std::to_string(target->line) +
-                       ": a reference argument must be a variable");
+                       (for_argument ? ": a reference argument must be"
+                                     : ": '&' needs") +
+                       " a variable, a field or an array element");
 }
 
 // A function value passed where a function type is expected: the parameter
@@ -2041,7 +2179,8 @@ void Compiler::check_function_argument(const TypeRef& expected, const NodePtr& a
     }
     for (size_t index = 0; index < expected.parameters.size() && index < given.size();
          index++) {
-        if (expected.parameters[index].is_reference != given[index].is_reference) {
+        if (is_reference_value(expected.parameters[index]) !=
+            is_reference_value(given[index])) {
             throw CompileError(
                 "line " + std::to_string(line) + ": parameter " +
                 std::to_string(index + 1) + " of the function type '" +
@@ -2069,6 +2208,26 @@ void Compiler::compile_assign(const NodePtr& Node) {
     else if (op == "<<=") arithmetic = OpCode::Shl;
     else if (op == ">>=") arithmetic = OpCode::Shr;
 
+    if (target->kind == NodeKind::Call) {
+        TypeRef* returned = call_return_type(target->children[0]);
+        if (returned && is_reference_value(*returned)) {
+            bool saved = reference_load_suppressed;
+            reference_load_suppressed = true;
+            compile_expression(target);
+            reference_load_suppressed = saved;
+            if (is_simple) {
+                compile_expression(Value);
+            } else {
+                emit(OpCode::Dup);
+                emit(OpCode::LoadRef);
+                compile_expression(Value);
+                emit(arithmetic);
+            }
+            emit(OpCode::StoreRef);
+            return;
+        }
+    }
+
     if (target->kind == NodeKind::Ident) {
         ResolvedName resolved = resolve_name(target->name);
         if (resolved.kind_value == ResolvedKind::None) {
@@ -2076,11 +2235,10 @@ void Compiler::compile_assign(const NodePtr& Node) {
                                target->name + "' (declare it first, or use this->" + target->name + " for a field)");
         }
 
-        // a `T&` slot points at the caller's variable: writes go through it
+        // a `T&` slot points at the referent: writes go through it
         TypeRef* target_type = variable_type(resolved);
-        if (target_type && target_type->is_reference &&
-            resolved.kind_value == ResolvedKind::Local) {
-            emit(OpCode::GetLocal, resolved.depth, resolved.slot);
+        if (target_type && is_reference_value(*target_type)) {
+            compile_reference(target);
             if (is_simple) {
                 compile_expression(Value);
             } else {
@@ -2199,6 +2357,20 @@ void Compiler::compile_assign(const NodePtr& Node) {
                 if (found != global_types.end()) {
                     declared = &found->second;
                 }
+                if (declared && is_reference_value(*declared)) {
+                    // a `T&` static field: store through the reference
+                    emit(OpCode::GetGlobal, string_constant(resolved_path));
+                    if (is_simple) {
+                        compile_expression(Value);
+                    } else {
+                        emit(OpCode::Dup);
+                        emit(OpCode::LoadRef);
+                        compile_expression(Value);
+                        emit(arithmetic);
+                    }
+                    emit(OpCode::StoreRef);
+                    return;
+                }
                 if (is_simple) {
                     compile_expression(Value);
                     if (declared) {
@@ -2229,6 +2401,20 @@ void Compiler::compile_assign(const NodePtr& Node) {
         if (base_type) {
             declared = field_type(base_type->name, target->name);
         }
+        if (declared && is_reference_value(*declared)) {
+            // a `T&` field: store through the reference
+            emit(OpCode::GetField, string_constant(target->name));
+            if (is_simple) {
+                compile_expression(Value);
+            } else {
+                emit(OpCode::Dup);
+                emit(OpCode::LoadRef);
+                compile_expression(Value);
+                emit(arithmetic);
+            }
+            emit(OpCode::StoreRef);
+            return;
+        }
         if (is_simple) {
             compile_expression(Value);
             if (declared) {
@@ -2256,6 +2442,20 @@ void Compiler::compile_assign(const NodePtr& Node) {
         }
         compile_expression(target->children[0]);
         compile_expression(target->children[1]);
+        if (element && is_reference_value(*element)) {
+            // the element holds a reference: a write stores through it
+            emit(OpCode::GetIndex);
+            if (is_simple) {
+                compile_expression(Value);
+            } else {
+                emit(OpCode::Dup);
+                emit(OpCode::LoadRef);
+                compile_expression(Value);
+                emit(arithmetic);
+            }
+            emit(OpCode::StoreRef);
+            return;
+        }
         if (is_simple) {
             compile_expression(Value);
             if (element) {
@@ -2282,8 +2482,40 @@ void Compiler::compile_inc_dec(const NodePtr& Node) {
     NodePtr target = Node->children[0];
     bool is_increment = Node->text == "++";
     bool is_prefix = Node->flag;
+    // The reference is on the stack; leaves the new value (prefix) or the old
+    // one (postfix), like the other targets.
+    auto emit_through_reference = [&]() {
+        if (is_prefix) {
+            emit(OpCode::Dup);
+            emit(OpCode::LoadRef);
+            emit(OpCode::Constant, int_constant(1));
+            emit(is_increment ? OpCode::Add : OpCode::Sub);
+            emit(OpCode::StoreRef);
+            return;
+        }
+        int saved = add_local(hidden_name("post"));
+        emit(OpCode::Dup);
+        emit(OpCode::LoadRef);
+        emit(OpCode::SetLocal, 0, saved);
+        emit(OpCode::Constant, int_constant(1));
+        emit(is_increment ? OpCode::Add : OpCode::Sub);
+        emit(OpCode::StoreRef);
+        emit(OpCode::Pop);
+        emit(OpCode::GetLocal, 0, saved);
+    };
     // Each target leaves the value on the stack: the new one for a prefix
     // operation, the old one for a postfix operation.
+    if (target->kind == NodeKind::Call) {
+        TypeRef* returned = call_return_type(target->children[0]);
+        if (returned && is_reference_value(*returned)) {
+            bool saved = reference_load_suppressed;
+            reference_load_suppressed = true;
+            compile_expression(target);
+            reference_load_suppressed = saved;
+            emit_through_reference();
+            return;
+        }
+    }
     if (target->kind == NodeKind::Ident) {
         ResolvedName resolved = resolve_name(target->name);
         if (resolved.kind_value == ResolvedKind::None) {
@@ -2296,26 +2528,9 @@ void Compiler::compile_inc_dec(const NodePtr& Node) {
                                ": ++/-- needs this->field for a member");
         }
         TypeRef* target_type = variable_type(resolved);
-        if (target_type && target_type->is_reference &&
-            resolved.kind_value == ResolvedKind::Local) {
-            emit(OpCode::GetLocal, resolved.depth, resolved.slot);
-            emit(OpCode::Dup);
-            emit(OpCode::LoadRef);
-            if (is_prefix) {
-                emit(OpCode::Constant, int_constant(1));
-                emit(is_increment ? OpCode::Add : OpCode::Sub);
-                emit(OpCode::StoreRef);
-                return;
-            }
-            // postfix: keep the old value in a hidden slot because StoreRef
-            // wants the reference directly under the new value
-            int saved = add_local(hidden_name("post"));
-            emit(OpCode::SetLocal, 0, saved);
-            emit(OpCode::Constant, int_constant(1));
-            emit(is_increment ? OpCode::Add : OpCode::Sub);
-            emit(OpCode::StoreRef);
-            emit(OpCode::Pop);
-            emit(OpCode::GetLocal, 0, saved);
+        if (target_type && is_reference_value(*target_type)) {
+            compile_reference(target);
+            emit_through_reference();
             return;
         }
         if (resolved.kind_value == ResolvedKind::Local) {
@@ -2355,6 +2570,11 @@ void Compiler::compile_inc_dec(const NodePtr& Node) {
                 if (found != global_types.end()) {
                     declared = &found->second;
                 }
+                if (declared && is_reference_value(*declared)) {
+                    emit(OpCode::GetGlobal, string_constant(resolved_path));
+                    emit_through_reference();
+                    return;
+                }
                 emit(OpCode::GetGlobal, string_constant(resolved_path));
                 if (!is_prefix) {
                     emit(OpCode::Dup);
@@ -2373,6 +2593,11 @@ void Compiler::compile_inc_dec(const NodePtr& Node) {
         compile_expression(target->children[0]);
         std::optional<TypeRef> base_type = expression_type(target->children[0]);
         TypeRef* declared = base_type ? field_type(base_type->name, target->name) : nullptr;
+        if (declared && is_reference_value(*declared)) {
+            emit(OpCode::GetField, string_constant(target->name));
+            emit_through_reference();
+            return;
+        }
         emit(OpCode::Dup);
         emit(OpCode::GetField, string_constant(target->name));
         if (is_prefix) {
@@ -2403,6 +2628,12 @@ void Compiler::compile_inc_dec(const NodePtr& Node) {
         }
         compile_expression(target->children[0]);
         compile_expression(target->children[1]);
+        if (element && is_reference_value(*element)) {
+            // the element is a reference: ++/-- operates on the referent
+            emit(OpCode::GetIndex);
+            emit_through_reference();
+            return;
+        }
         emit(OpCode::Dup2);
         emit(OpCode::GetIndex);
         if (is_prefix) {
@@ -2456,6 +2687,10 @@ void Compiler::compile_member(const NodePtr& Node) {
         if (!resolved_path.empty()) {
             check_static_member_visibility(resolved_path, Node->line);
             emit(OpCode::GetGlobal, string_constant(resolved_path));
+            auto found = global_types.find(resolved_path);
+            if (found != global_types.end() && is_reference_value(found->second)) {
+                emit(OpCode::LoadRef);
+            }
             return;
         }
         if (resolve_name(path[0]).kind_value == ResolvedKind::None) {
@@ -2480,6 +2715,13 @@ void Compiler::compile_member(const NodePtr& Node) {
         }
     }
     emit(OpCode::GetField, string_constant(Node->name));
+    if (base_type) {
+        // reading a `T&` field loads the referent, like a `T&` variable
+        TypeRef* declared = field_type(base_type->name, Node->name);
+        if (declared && is_reference_value(*declared)) {
+            emit(OpCode::LoadRef);
+        }
+    }
 }
 
 std::vector<std::string> Compiler::flatten_path(const NodePtr& Node) const {
@@ -2823,10 +3065,6 @@ int Compiler::compile_function(const NodePtr& fn, bool is_method, bool is_constr
         }
     }
     check_type(fn->type, fn->line);
-    if (fn->type.is_reference) {
-        throw CompileError("line " + std::to_string(fn->line) +
-                           ": reference return types are not supported");
-    }
     current().return_type = fn->type;
     proto_ptr->return_type = fn->type.to_string();
 

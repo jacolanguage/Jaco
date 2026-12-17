@@ -75,6 +75,9 @@ private:
     int current_line = 1;
     std::vector<std::string> collected_errors;
     std::vector<std::string>* warnings_out = nullptr;
+    // set while compile_reference compiles a call whose `T&` result must stay
+    // a reference instead of being loaded
+    bool reference_load_suppressed = false;
 
     FunctionState& current();
     FunctionProto& proto();
@@ -126,7 +129,8 @@ private:
     std::optional<TypeRef> expression_type(const NodePtr& expression);
     std::optional<TypeRef> element_type(const TypeRef& container);
     void compile_assign(const NodePtr& Node);
-    void compile_reference(const NodePtr& target);
+    void compile_reference(const NodePtr& target, bool for_argument = false);
+    TypeRef* call_return_type(const NodePtr& callee);
     std::vector<TypeRef>* call_param_types(const NodePtr& callee);
     void check_function_argument(const TypeRef& expected, const NodePtr& argument, int line);
     void check_mutation(const NodePtr& target, int line);

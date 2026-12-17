@@ -1,0 +1,73 @@
+i64 counter = 10;
+i64& counter_ref = counter;
+
+fn bump(i64& value) -> void {
+    value = value + 1;
+}
+
+fn pick(i64[] items, i64 index) -> i64& {
+    return &items[index];
+}
+
+fn counter_slot() -> i64& {
+    counter = counter + 1;
+    return counter;
+}
+
+class Box {
+    i64 value = 5;
+    i64& slot;
+}
+
+fn main() -> i32 {
+    // a global is addressable; a reference global reuses its reference
+    i64* pointer = &counter;
+    *pointer = 20;
+    __writeln(counter)
+    i64& alias = &counter_ref;
+    alias = 30;
+    __writeln(counter)
+
+    // a field is addressable
+    Box box = Box();
+    i64& field = &box.value;
+    field = 40;
+    __writeln(box.value)
+    bump(box.value);
+    __writeln(box.value)
+
+    // an array element is addressable
+    i64[] values = [1, 2, 3];
+    i64& element = &values[1];
+    element = 50;
+    __writeln(values[1])
+    bump(values[2]);
+    __writeln(values[2])
+    values[0]++;
+    __writeln(values[0])
+
+    // an array of references: read loads, write stores through
+    i64 a = 1;
+    i64 b = 2;
+    i64&[] refs = [&a, &b];
+    __writeln(refs[1])
+    refs[1] = 60;
+    __writeln(b)
+    bump(refs[0]);
+    __writeln(a)
+    refs[0]++;
+    __writeln(a)
+
+    // a function returning a reference is an lvalue
+    pick(values, 1) = 70;
+    __writeln(values[1])
+    __writeln(pick(values, 2))
+    counter_slot()++;
+    __writeln(counter)
+    i64& slot = counter_slot();
+    slot = 80;
+    __writeln(counter)
+    auto plain = pick(values, 0);
+    __writeln(plain)
+    return 0
+}

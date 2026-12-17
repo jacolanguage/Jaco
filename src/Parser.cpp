@@ -1059,10 +1059,13 @@ TypeRef Parser::parse_type() {
             result.is_array = true;
             continue;
         }
+        if (match("&")) {
+            // `T&` is a reference; on an array type it marks the elements
+            // (`T&[]` is an array of references) - the printer writes & then []
+            result.is_reference = true;
+            continue;
+        }
         break;
-    }
-    if (match("&")) {
-        result.is_reference = true;
     }
     return result;
 }

@@ -101,6 +101,35 @@ Value reference_value(std::shared_ptr<Frame> frame, int slot) {
     return result;
 }
 
+Value global_reference_value(const std::string& name) {
+    Value result;
+    result.kind = ValueKind::Reference;
+    result.reference_data = std::make_shared<ReferenceObject>();
+    result.reference_data->target = ReferenceObject::Target::Global;
+    result.reference_data->name = name;
+    return result;
+}
+
+Value field_reference_value(Value object, const std::string& name) {
+    Value result;
+    result.kind = ValueKind::Reference;
+    result.reference_data = std::make_shared<ReferenceObject>();
+    result.reference_data->target = ReferenceObject::Target::Field;
+    result.reference_data->container = std::move(object);
+    result.reference_data->name = name;
+    return result;
+}
+
+Value element_reference_value(Value array, int index) {
+    Value result;
+    result.kind = ValueKind::Reference;
+    result.reference_data = std::make_shared<ReferenceObject>();
+    result.reference_data->target = ReferenceObject::Target::Element;
+    result.reference_data->container = std::move(array);
+    result.reference_data->index = index;
+    return result;
+}
+
 bool truthy(const Value& input) {
     switch (input.kind) {
         case ValueKind::Null: return false;
@@ -367,9 +396,17 @@ bool values_equal(const Value& left, const Value& right) {
         case ValueKind::Class: return left.class_data == right.class_data;
         case ValueKind::Function: return left.function_data == right.function_data;
         case ValueKind::Native: return left.native_data == right.native_data;
-        case ValueKind::Reference:
-            return left.reference_data->frame == right.reference_data->frame &&
-                   left.reference_data->slot == right.reference_data->slot;
+        case ValueKind::Reference: {
+            const auto& left_ref = *left.reference_data;
+            const auto& right_ref = *right.reference_data;
+            // a generalized reference has no stable address to compare; it is
+            // only equal to itself
+            if (left_ref.target != ReferenceObject::Target::Slot ||
+                right_ref.target != ReferenceObject::Target::Slot) {
+                return left.reference_data == right.reference_data;
+            }
+            return left_ref.frame == right_ref.frame && left_ref.slot == right_ref.slot;
+        }
         default: return false;
     }
 }
@@ -435,6 +472,9 @@ std::string op_code_name(OpCode op) {
         case OpCode::GetRef: return "GetRef";
         case OpCode::LoadRef: return "LoadRef";
         case OpCode::StoreRef: return "StoreRef";
+        case OpCode::GetGlobalRef: return "GetGlobalRef";
+        case OpCode::GetFieldRef: return "GetFieldRef";
+        case OpCode::GetIndexRef: return "GetIndexRef";
     }
     return "?";
 }

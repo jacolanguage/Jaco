@@ -1,5 +1,0 @@
-error: '&' needs a local variable (globals and fields are not addressable yet)
-  --> tests/errors/address_of_global.ja:4
-  |
-4 |     i64* p = &global_value;
-  |     ^

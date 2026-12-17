@@ -19,7 +19,8 @@ enum class OpCode : uint8_t {
     Call, Return, Argc,
     MakeArray, MakeRange, MakeClass, Inherit, Method, ClassField, NewInstance, MarkStruct,
     Closure, Length, Cast,
-    GetRef, LoadRef, StoreRef
+    GetRef, LoadRef, StoreRef,
+    GetGlobalRef, GetFieldRef, GetIndexRef
 };
 
 struct Instruction {

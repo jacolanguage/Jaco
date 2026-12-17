@@ -326,13 +326,18 @@ fn main() -> i32 {
 }
 ```
 
-A reference argument must be an lvalue (a variable or `*p`). `&` on a
-reference gives the same reference back. Only local variables (including
-parameters and captured variables) are addressable: taking the address of a
-global or a field is a compile error, and reference return types are not
-supported. Because the grammar ignores newlines, a statement that starts with
-`*` or `&` after a line ending in an expression needs a `;` (or parentheses) -
-the same rule that already applies to lines starting with `-` or `+`.
+A reference argument must be an lvalue: a variable, `*p`, a field, an array
+element or a global. `&` on a reference gives the same reference back.
+References that point at something other than a plain local slot (a global, an
+object field, an array element) keep the target alive for as long as the
+reference exists. A `T&[]` is an array whose elements are references: reading
+`refs[i]` loads the referent and assigning to it stores through the reference.
+A function may return a reference (`fn pick(i64[] items, i64 index) -> i64&`),
+and its call is then an lvalue: it can be read, assigned to, passed to a `T&`
+parameter or bound to a `T&` local. Because the grammar ignores newlines, a
+statement that starts with `*` or `&` after a line ending in an expression
+needs a `;` (or parentheses) - the same rule that already applies to lines
+starting with `-` or `+`.
 
 ## Member access and `this`
 
