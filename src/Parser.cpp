@@ -1619,7 +1619,7 @@ NodePtr Parser::parse_primary() {
             literal->flag = tok.text == "true";
             return literal;
         }
-        if (tok.text == "null") {
+        if (tok.text == "null" || tok.text == "nullptr" || tok.text == "nullref") {
             advance();
             return make_node(NodeKind::NullLit, tok.line);
         }

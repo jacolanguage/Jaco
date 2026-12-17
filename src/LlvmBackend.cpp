@@ -131,7 +131,7 @@ Kind kind_of_declared_type(const std::string& type) {
     if (base == "bool") {
         return Kind::Bool;
     }
-    if (base == "void") {
+    if (base == "void" || base == "null" || base == "nullptr" || base == "nullref") {
         return Kind::Null;
     }
     return Kind::Int;

@@ -1,0 +1,9 @@
+fn main() -> i32 {
+    i8* p = nullptr;
+    __writeln(p == nullptr)
+    auto q = nullref;
+    __writeln(q == null)
+    nullptr nothing = nullptr;
+    __writeln(nothing == null)
+    return 0
+}

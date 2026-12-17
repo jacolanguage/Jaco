@@ -89,7 +89,8 @@ null
 Integers are decimal or `0x` hexadecimal. A floating literal ending in `f` is
 rounded to `f32`, otherwise it is `f64`. Strings support the escapes
 `\n \t \r \0 \\ \" \'` and `\xNN` (two hex digits); an unknown escape keeps the
-escaped character.
+escaped character. `null`, `nullptr` and `nullref` are the same null value,
+and any of them also works as a type name (`nullptr p = nullptr`).
 
 ## Variables and types
 

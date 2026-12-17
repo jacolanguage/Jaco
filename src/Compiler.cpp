@@ -307,7 +307,8 @@ void Compiler::check_type(const TypeRef& type, int line) {
     static const std::set<std::string> primitives = {
         "i1", "i2", "i4", "i8", "i16", "i32", "i64", "i128",
         "u1", "u2", "u4", "u8", "u16", "u32", "u64", "u128",
-        "f16", "f32", "f64", "bool", "char", "string", "void", "any", "auto"
+        "f16", "f32", "f64", "bool", "char", "string", "void", "any", "auto",
+        "null", "nullptr", "nullref"
     };
     if (type.is_function) {
         for (const TypeRef& parameter : type.parameters) {
