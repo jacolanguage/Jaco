@@ -20,6 +20,23 @@ a commit that contains the grammar; after changing the grammar, commit it and
 update `rev`. When the grammar is published, replace the URL with the real
 repository and drop `path`.
 
+### Colouring `null`, `export` and custom types
+
+`null`, `nullptr` and `nullref` are captured as `@constant.null`, and `export`
+as `@keyword.modifier`, so a theme can colour them apart from other constants
+and keywords (they fall back to `constant.builtin` / `keyword` when the theme
+does not name them). User-defined type names (`HINSTANCE`, `Vector`, a class)
+are `@type` - if the theme has no `type` colour they look like ordinary text.
+In a theme's `style.syntax` block:
+
+```json
+"type": { "color": "#e5c07b" },
+"type.builtin": { "color": "#56b6c2" },
+"type.parameter": { "color": "#e5c07b" },
+"constant.null": { "color": "#d19a66" },
+"keyword.modifier": { "color": "#c678dd" }
+```
+
 ## The language server
 
 `jaco lsp` speaks the Language Server Protocol over stdio (JSON-RPC); the

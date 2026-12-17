@@ -8,6 +8,9 @@
   "set_all" "zero_all" "static_cast" "dynamic_cast" "bit_cast"
 ] @keyword
 
+; its own capture so a theme can colour it differently (falls back to keyword)
+"export" @keyword.modifier
+
 (visibility_section) @keyword
 
 [
@@ -15,7 +18,9 @@
 ] @constant.builtin
 
 (boolean) @constant.builtin
-(null) @constant.builtin
+; null, nullptr and nullref share one node; the capture is its own so a theme
+; can colour them apart from true/false (falls back to constant.builtin)
+(null) @constant.null
 (default_arg) @constant.builtin
 (match_pattern "_" @constant.builtin)
 
