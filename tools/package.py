@@ -7,9 +7,10 @@ The layout is the same on every OS:
       jaco-lsp[.exe]    the standalone language server
       <libffi shared library>   e.g. libffi-8.dll, libffi.so.8, libffi.dylib
       std/              the standard library (Jaco reads it next to the exe)
-      bin/<platform>/   the platform's libraries (win, linux or macos)
+      bin/<platform>/   the platform's libraries (win, linux or darwin)
         dlls/           shared libraries (raylib.dll, libraylib.so, ...)
-        libs/           import and static libraries (raylibdll.lib, .a, ...)
+        libs/           import and static libraries (raylibdll.lib, .a, and
+                        every Windows SDK import library on Windows)
 
 Meson builds are preferred when the build directory is not given:
 
@@ -171,6 +172,32 @@ def find_libffi(executable, build_dir, explicit):
     return None
 
 
+def windows_sdk_library_dir():
+    """The Windows SDK's x64 import libraries, when this is Windows and one is
+    installed (the um\\x64 directory holding kernel32.lib)."""
+    if os.name != "nt":
+        return None
+    roots = []
+    program_files = os.environ.get("ProgramFiles(x86)") or os.environ.get("ProgramFiles")
+    if program_files:
+        roots.append(Path(program_files) / "Windows Kits" / "10" / "Lib")
+    for entry in os.environ.get("LIB", "").split(os.pathsep):
+        if entry:
+            roots.append(Path(entry))
+    for root in roots:
+        if not root.is_dir():
+            continue
+        versions = sorted((path for path in root.iterdir() if path.is_dir()), reverse=True)
+        for version in versions:
+            for architecture in ("x64", "x86", "arm64"):
+                candidate = version / "um" / architecture
+                if (candidate / "kernel32.lib").exists():
+                    return candidate
+            if (root / "kernel32.lib").exists():
+                return root
+    return None
+
+
 def main():
     parser = argparse.ArgumentParser(description="Package a built Jaco into a directory")
     parser.add_argument("--build-dir", help="Meson build directory (preferred; auto-detected)")
@@ -217,21 +244,46 @@ def main():
     shutil.copytree(std_source, std_target, ignore_dangling_symlinks=True)
 
     # the platform's libraries that ship with the std bindings: shared ones
-    # under bin/<platform>/dlls, import/static ones under bin/<platform>/libs
-    platform_name = "win" if os.name == "nt" else ("macos" if sys.platform == "darwin" else "linux")
-    library_root = output / "bin" / platform_name
+    # under bin/<platform>/dlls, import/static ones under bin/<platform>/libs.
+    # Every platform directory is written (a dist can serve more than the
+    # machine that built it); the compiler only searches the host's.
+    def classify(entry):
+        suffix = entry.suffix.lower()
+        if suffix == ".dll" or suffix == ".lib":
+            return ["win"]
+        if suffix == ".so" or ".so." in entry.name.lower():
+            return ["linux"]
+        if suffix == ".dylib":
+            return ["darwin"]
+        if suffix == ".a":
+            return ["linux", "darwin"]
+        return []
+
     for entry in sorted(std_source.rglob("*")):
         if not entry.is_file():
             continue
-        suffix = entry.suffix.lower()
-        if suffix in SHARED_SUFFIXES or ".so." in entry.name.lower():
-            destination = library_root / "dlls"
-        elif suffix in (".lib", ".a"):
-            destination = library_root / "libs"
-        else:
+        platforms = classify(entry)
+        if not platforms:
             continue
+        suffix = entry.suffix.lower()
+        folder = "dlls" if suffix in SHARED_SUFFIXES or ".so." in entry.name.lower() else "libs"
+        for platform_name in platforms:
+            destination = output / "bin" / platform_name / folder
+            destination.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(entry, destination / entry.name)
+
+    # every Windows import library from the installed SDK, so any extern
+    # `from "user32"` resolves; skipped when there is no Windows SDK
+    sdk_directory = windows_sdk_library_dir()
+    if sdk_directory:
+        destination = output / "bin" / "win" / "libs"
         destination.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(entry, destination / entry.name)
+        for entry in sorted(sdk_directory.glob("*.lib")):
+            target = destination / entry.name
+            # unchanged files are skipped: a build packages every time
+            if target.exists() and target.stat().st_size == entry.stat().st_size:
+                continue
+            shutil.copy2(entry, target)
 
     print(f"packaged {build_dir.name} -> {output}")
     for path in sorted(output.iterdir()):

@@ -91,6 +91,15 @@ def main():
     check(result.returncode == 0 and manifest.exists(), "init creates jaco.toml",
           result.stdout + result.stderr)
 
+    # jaco init --shared writes a library project
+    result = run([jaco, "init", "shlib", "--shared"], BUILD)
+    shared_manifest = BUILD / "shlib" / "jaco.toml"
+    shared_source = BUILD / "shlib" / "source" / "main.ja"
+    check(result.returncode == 0 and shared_manifest.exists()
+          and 'kind = "shared"' in shared_manifest.read_text(encoding="utf-8")
+          and "dll_main" in shared_source.read_text(encoding="utf-8"),
+          "init --shared writes a library project", result.stdout + result.stderr)
+
     # jaco add edits [dependencies]
     result = run([jaco, "add", "shapes", "--path", "../util"], fresh)
     text = manifest.read_text(encoding="utf-8")

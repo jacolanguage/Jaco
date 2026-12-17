@@ -129,7 +129,7 @@ void print_usage() {
         "  jaco test [manifest] [--dir <tests>]  run every test file\n"
         "  jaco install [manifest]            copy the built executable\n"
         "  jaco lsp                          run the language server (stdio)\n"
-        "  jaco init [directory]             create jaco.toml + source/main.ja\n"
+        "  jaco init [directory] [--shared|--static]  create a project (a library with --shared/--static)\n"
         "  jaco version\n"
         "\n"
         "flags: -o <path>  -O0..-O3  --backend vm|llvm  --emit-bytecode  --run  --json\n";
@@ -254,7 +254,7 @@ std::vector<std::string> installation_library_directories() {
 #ifdef _WIN32
     const char* platform_name = "win";
 #elif defined(__APPLE__)
-    const char* platform_name = "macos";
+    const char* platform_name = "darwin";
 #else
     const char* platform_name = "linux";
 #endif
@@ -1170,7 +1170,20 @@ int command_format(const std::vector<std::string>& args) {
 }
 
 int command_init(const std::vector<std::string>& args) {
-    std::string directory = args.empty() ? "." : args[0];
+    std::string directory;
+    std::string kind = "exe";
+    for (size_t index = 0; index < args.size(); index++) {
+        if (args[index] == "--shared" || args[index] == "--dll") {
+            kind = "shared";
+        } else if (args[index] == "--static") {
+            kind = "static";
+        } else if (directory.empty()) {
+            directory = args[index];
+        }
+    }
+    if (directory.empty()) {
+        directory = ".";
+    }
     std::filesystem::create_directories(directory);
     std::string manifest = join_path(directory, "jaco.toml");
     std::string main_file = join_path(join_path(directory, "source"), "main.ja");
@@ -1186,7 +1199,8 @@ int command_init(const std::vector<std::string>& args) {
     write_text_file(manifest,
                   "[package]\n"
                   "name = \"" + project_name + "\"\n"
-                  "version = \"0.1.0\"\n"
+                  "version = \"0.1.0\"\n" +
+                  (kind == "exe" ? std::string() : "kind = \"" + kind + "\"\n") +
                   "main = \"source/main.ja\"\n"
                   "sources = [\"source\"]\n"
                   "bin_output = \"build/dist\"\n"
@@ -1195,16 +1209,33 @@ int command_init(const std::vector<std::string>& args) {
                   "targets = [\"llvm\", \"bytecode\"]\n"
                   "\n"
                   "[dependencies]\n");
-    write_text_file(main_file,
-                  "import std/io\n"
-                  "\n"
-                  "fn main(i32 argc, i8** argv) -> i32 {\n"
-                  "    std::io::println(\"Hello from Jaco!\")\n"
-                  "    return 0\n"
-                  "}\n");
+    if (kind == "exe") {
+        write_text_file(main_file,
+                      "import std/io\n"
+                      "\n"
+                      "fn main(i32 argc, i8** argv) -> i32 {\n"
+                      "    std::io::println(\"Hello from Jaco!\")\n"
+                      "    return 0\n"
+                      "}\n");
+    } else {
+        write_text_file(main_file,
+                      "import std/windows\n"
+                      "\n"
+                      "// Every top-level function of a library is exported with a C ABI.\n"
+                      "fn add(i64 a, i64 b) -> i64 {\n"
+                      "    return a + b\n"
+                      "}\n"
+                      "\n"
+                      "// Runs when the library loads (a DLL needs it on Windows).\n"
+                      "fn dll_main(HINSTANCE instance, DWORD reason, LPVOID reserved) -> void {\n"
+                      "    if (reason == windows::DLL_PROCESS_ATTACH) {\n"
+                      "        __writeln(\"library loaded\")\n"
+                      "    }\n"
+                      "}\n");
+    }
     std::cout << "created " << manifest << "\n";
     std::cout << "created " << main_file << "\n";
-    std::cout << "next: jaco build --run\n";
+    std::cout << "next: jaco build" << (kind == "exe" ? " --run" : "") << "\n";
     return 0;
 }
 
