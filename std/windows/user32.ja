@@ -152,6 +152,19 @@ namespace windows {
         LONG_PTR SetClassLongPtrA(HWND window, i32 index, LONG_PTR value);
         BOOL GetWindowRect(HWND window, LPVOID rect);
         BOOL GetClientRect(HWND window, LPVOID rect);
+        BOOL GetWindowInfo(HWND window, LPVOID info);
+        HWND GetAncestor(HWND window, u32 flags);
+        HWND GetTopWindow(HWND window);
+        HWND GetWindow(HWND window, u32 command);
+        i32 SetWindowRgn(HWND window, HRGN region, BOOL redraw);
+        BOOL FlashWindowEx(LPVOID info);
+        BOOL GetUpdateRect(HWND window, LPVOID rect, BOOL erase);
+        BOOL ValidateRect(HWND window, LPVOID rect);
+        BOOL ShowScrollBar(HWND window, i32 bar, BOOL show);
+        i32 GetScrollPos(HWND window, i32 bar);
+        i32 SetScrollPos(HWND window, i32 bar, i32 position, BOOL redraw);
+        BOOL GetScrollRange(HWND window, i32 bar, LPVOID minimum, LPVOID maximum);
+        BOOL EnableScrollBar(HWND window, u32 bar, u32 arrows);
         BOOL ClientToScreen(HWND window, LPVOID point);
         BOOL ScreenToClient(HWND window, LPVOID point);
         BOOL AdjustWindowRect(LPVOID rect, u32 style, BOOL menu);
@@ -818,6 +831,51 @@ namespace windows {
     const u32 MONITOR_DEFAULTTONULL = 0;
     const u32 MONITOR_DEFAULTTOPRIMARY = 1;
     const u32 MONITOR_DEFAULTTONEAREST = 2;
+
+    // windowinfo is a 60-byte buffer: cbSize, rcWindow, rcClient, styles...
+    const i32 WINDOWINFO_SIZE = 60;
+    const i32 WINDOWINFO_CB_SIZE = 0;
+    const i32 WINDOWINFO_WINDOW_RECT = 4;
+    const i32 WINDOWINFO_CLIENT_RECT = 20;
+    const i32 WINDOWINFO_STYLE = 36;
+    const i32 WINDOWINFO_EX_STYLE = 40;
+    const i32 WINDOWINFO_STATUS = 44;
+    const i32 WINDOWINFO_BORDERS = 48;
+    const i32 WINDOWINFO_ATOM = 56;
+
+    // GetAncestor flags and GetWindow commands
+    const u32 GA_PARENT = 1;
+    const u32 GA_ROOT = 2;
+    const u32 GA_ROOTOWNER = 3;
+    const u32 GW_HWNDFIRST = 0;
+    const u32 GW_HWNDLAST = 1;
+    const u32 GW_HWNDNEXT = 2;
+    const u32 GW_HWNDPREV = 3;
+    const u32 GW_OWNER = 4;
+    const u32 GW_CHILD = 5;
+
+    // FlashWindowEx flags and the 32-byte flashwinfo buffer
+    const i32 FLASHWINFO_SIZE = 32;
+    const u32 FLASHW_CAPTION = 1;
+    const u32 FLASHW_TRAY = 2;
+    const u32 FLASHW_ALL = 3;
+    const u32 FLASHW_TIMER = 4;
+    const u32 FLASHW_TIMERNOFG = 12;
+    const u32 FLASHW_STOP = 0;
+
+    // scroll commands and EnableScrollBar arrows
+    const i32 SB_LINEUP = 0;
+    const i32 SB_LINEDOWN = 1;
+    const i32 SB_PAGEUP = 2;
+    const i32 SB_PAGEDOWN = 3;
+    const i32 SB_THUMBPOSITION = 4;
+    const i32 SB_THUMBTRACK = 5;
+    const i32 SB_TOP = 6;
+    const i32 SB_BOTTOM = 7;
+    const u32 ESB_ENABLE_BOTH = 0;
+    const u32 ESB_DISABLE_BOTH = 3;
+    const u32 ESB_DISABLE_LEFT = 1;
+    const u32 ESB_DISABLE_RIGHT = 2;
 
     // edit control messages
     const u32 EM_GETSEL = 0x00B0;

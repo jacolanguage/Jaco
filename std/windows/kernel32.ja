@@ -284,6 +284,17 @@ namespace windows {
         HANDLE CreateToolhelp32Snapshot(u32 flags, u32 process_id);
         BOOL Process32First(HANDLE snapshot, LPVOID entry);
         BOOL Process32Next(HANDLE snapshot, LPVOID entry);
+
+        // disks, volumes and file identity
+        BOOL GetDiskFreeSpaceExA(char* directory, LPVOID free_bytes,
+                                 LPVOID total_bytes, LPVOID total_free_bytes);
+        u32 GetDriveTypeA(char* root);
+        u32 GetLogicalDrives();
+        BOOL GetVolumeInformationA(char* root, i8* volume_name, u32 volume_size,
+                                   LPVOID serial, LPVOID max_component, LPVOID flags,
+                                   i8* fs_name, u32 fs_size);
+        u32 GetFinalPathNameByHandleA(HANDLE file, i8* path, u32 size, u32 flags);
+        BOOL GetFileInformationByHandle(HANDLE file, LPVOID info);
     }
 
    // win32_find_dataa is a fixed layout with two inline string arrays, which a
@@ -446,5 +457,42 @@ namespace windows {
     fn process_entry_parent_id(i64 entry) -> u32 { return peek_u32(entry, PROCESSENTRY32_PARENT_ID) }
     fn process_entry_threads(i64 entry) -> u32 { return peek_u32(entry, PROCESSENTRY32_THREADS) }
     fn process_entry_name(i64 entry) -> string { return peek_string(entry, PROCESSENTRY32_EXE_FILE) }
+
+    // drive types (GetDriveTypeA) and logical-drive bits (GetLogicalDrives)
+    const u32 DRIVE_UNKNOWN = 0;
+    const u32 DRIVE_NO_ROOT_DIR = 1;
+    const u32 DRIVE_REMOVABLE = 2;
+    const u32 DRIVE_FIXED = 3;
+    const u32 DRIVE_REMOTE = 4;
+    const u32 DRIVE_CDROM = 5;
+    const u32 DRIVE_RAMDISK = 6;
+
+    // GetFinalPathNameByHandleA flags
+    const u32 FILE_NAME_NORMALIZED = 0;
+    const u32 FILE_NAME_OPENED = 8;
+    const u32 VOLUME_NAME_DOS = 0;
+    const u32 VOLUME_NAME_GUID = 1;
+    const u32 VOLUME_NAME_NT = 2;
+
+    // by_handle_file_information is a 52-byte buffer
+    const i32 BY_HANDLE_FILE_INFORMATION_SIZE = 52;
+    const i32 FILE_INFO_ATTRIBUTES = 0;
+    const i32 FILE_INFO_CREATION_TIME = 4;
+    const i32 FILE_INFO_ACCESS_TIME = 12;
+    const i32 FILE_INFO_WRITE_TIME = 20;
+    const i32 FILE_INFO_VOLUME_SERIAL = 28;
+    const i32 FILE_INFO_SIZE_HIGH = 32;
+    const i32 FILE_INFO_SIZE_LOW = 36;
+    const i32 FILE_INFO_LINKS = 40;
+    const i32 FILE_INFO_INDEX_HIGH = 44;
+    const i32 FILE_INFO_INDEX_LOW = 48;
+
+    fn file_info_size(i64 info) -> i64 {
+        return (i64)peek_u32(info, FILE_INFO_SIZE_HIGH) * 4294967296 +
+               (i64)peek_u32(info, FILE_INFO_SIZE_LOW);
+    }
+
+    fn file_info_attributes(i64 info) -> u32 { return peek_u32(info, FILE_INFO_ATTRIBUTES) }
+    fn file_info_links(i64 info) -> u32 { return peek_u32(info, FILE_INFO_LINKS) }
 }
 }

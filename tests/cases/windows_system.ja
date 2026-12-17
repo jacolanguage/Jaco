@@ -1,0 +1,73 @@
+// Disk, volume, file identity and window information bindings.
+import std/windows/mod
+import std/string
+
+using namespace std::windows;
+
+fn main() -> i32 {
+    // disks and volumes: the system drive is a fixed disk
+    i64 free_bytes = alloc(8);
+    i64 total_bytes = alloc(8);
+    i64 total_free = alloc(8);
+    __writeln(GetDiskFreeSpaceExA("C:\\", free_bytes, total_bytes, total_free) != 0)
+    __writeln(peek_i64(free_bytes, 0) > 0)
+    __writeln(peek_i64(total_bytes, 0) >= peek_i64(free_bytes, 0))
+    __writeln(GetDriveTypeA("C:\\") == DRIVE_FIXED)
+    __writeln((GetLogicalDrives() & 4) != 0)   // bit 2 is the C: drive
+    i64 volume_name = alloc(260);
+    i64 serial = alloc(4);
+    i64 max_component = alloc(4);
+    i64 volume_flags = alloc(4);
+    i64 fs_name = alloc(260);
+    __writeln(GetVolumeInformationA("C:\\", volume_name, 260, serial, max_component,
+                                    volume_flags, fs_name, 260) != 0)
+    __writeln(peek_string(fs_name, 0).Length > 0)
+    free(volume_name)
+    free(serial)
+    free(max_component)
+    free(volume_flags)
+    free(fs_name)
+
+    // file identity through a handle
+    HANDLE file = CreateFileA("README.md", GENERIC_READ, FILE_SHARE_READ, 0,
+                              OPEN_EXISTING, 0, 0);
+    __writeln(file != INVALID_HANDLE_VALUE)
+    i64 info = alloc(BY_HANDLE_FILE_INFORMATION_SIZE);
+    zero(info, BY_HANDLE_FILE_INFORMATION_SIZE)
+    __writeln(GetFileInformationByHandle(file, info) != 0)
+    __writeln(file_info_size(info) > 0)
+    __writeln(file_info_links(info) > 0)
+    i64 path = alloc(1024);
+    zero(path, 1024)
+    __writeln(GetFinalPathNameByHandleA(file, path, 1024, VOLUME_NAME_DOS) > 0)
+    __writeln(string::ends_with(peek_string(path, 0), "README.md"))
+    CloseHandle(file)
+    free(path)
+    free(info)
+
+    // window information and the ancestor chain
+    HWND window = CreateWindowExA(0, "STATIC", "info test", WS_OVERLAPPED | WS_HSCROLL,
+                                  10, 10, 300, 200, 0, 0, 0, 0);
+    __writeln(window != 0)
+    i64 window_info = alloc(WINDOWINFO_SIZE);
+    zero(window_info, WINDOWINFO_SIZE)
+    poke_i32(window_info, WINDOWINFO_CB_SIZE, WINDOWINFO_SIZE)
+    __writeln(GetWindowInfo(window, window_info) != 0)
+    __writeln(peek_i32(window_info, WINDOWINFO_CLIENT_RECT + 8) > 0)  // rcClient.right
+    __writeln(GetAncestor(window, GA_ROOT) == window)
+    __writeln(GetTopWindow(0) != 0)
+    __writeln(ShowScrollBar(window, SB_HORZ, 0) != 0)
+    i32 minimum = 0;
+    i32 maximum = 0;
+    i64 range_min = alloc(4);
+    i64 range_max = alloc(4);
+    poke_i32(range_min, 0, minimum)
+    poke_i32(range_max, 0, maximum)
+    __writeln(GetScrollRange(window, SB_HORZ, range_min, range_max) != 0)
+    free(range_min)
+    free(range_max)
+    HRGN region = CreateRectRgn(0, 0, 10, 10);
+    __writeln(SetWindowRgn(window, region, 1) != 0)
+    DestroyWindow(window)
+    return 0
+}
