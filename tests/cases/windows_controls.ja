@@ -1,0 +1,66 @@
+// The common-control helpers: a list view, tree view, tab control, status bar
+// and progress bar created as children of a hidden window.
+import std/windows/mod
+
+using namespace std::windows;
+
+fn main() -> i32 {
+    i64 controls = alloc(INITCOMMONCONTROLSEX_SIZE);
+    zero(controls, INITCOMMONCONTROLSEX_SIZE);
+    poke_i32(controls, 0, INITCOMMONCONTROLSEX_SIZE);
+    poke_i32(controls, 4, ICC_LISTVIEW_CLASSES | ICC_TREEVIEW_CLASSES |
+                          ICC_TAB_CLASSES | ICC_BAR_CLASSES | ICC_PROGRESS_CLASS);
+    __writeln(InitCommonControlsEx(controls) != 0)
+    free(controls);
+
+    HWND parent = CreateWindowExA(0, "STATIC", "parent", WS_OVERLAPPED,
+                                  0, 0, 400, 300, 0, 0, 0, 0);
+    __writeln(parent != 0)
+
+    // list view: columns, items, text round trip
+    HWND list = CreateWindowExA(0, "SysListView32", "", WS_CHILD | WS_VISIBLE | LVS_REPORT,
+                               0, 0, 200, 120, parent, 0, 0, 0);
+    __writeln(list != 0)
+    list_view_insert_column(list, 0, "Name", 120, 0)
+    list_view_insert_item(list, 0, "first")
+    list_view_insert_item(list, 1, "second")
+    __writeln(list_view_item_count(list))
+    __writeln(list_view_get_item_text(list, 1, 0))
+    list_view_set_item_text(list, 0, 0, "changed")
+    __writeln(list_view_get_item_text(list, 0, 0))
+    list_view_delete_all(list)
+    __writeln(list_view_item_count(list))
+
+    // tree view: a root with one child
+    HWND tree = CreateWindowExA(0, "SysTreeView32", "", WS_CHILD | WS_VISIBLE,
+                                0, 0, 100, 100, parent, 0, 0, 0);
+    HWND root = tree_view_insert_item(tree, TVI_ROOT, "root");
+    __writeln(root != 0)
+    __writeln(tree_view_insert_item(tree, root, "child") != 0)
+    __writeln(tree_view_count(tree))
+
+    // tab control
+    HWND tab = CreateWindowExA(0, "SysTabControl32", "", WS_CHILD | WS_VISIBLE,
+                               0, 0, 100, 100, parent, 0, 0, 0);
+    tab_ctrl_insert_item(tab, 0, "one")
+    tab_ctrl_insert_item(tab, 1, "two")
+    __writeln(tab_ctrl_count(tab))
+    __writeln(tab_ctrl_selected(tab))
+
+    // status bar and progress bar
+    HWND status = CreateWindowExA(0, "msctls_statusbar32", "", WS_CHILD | WS_VISIBLE,
+                                  0, 0, 200, 20, parent, 0, 0, 0);
+    __writeln(status_bar_set_text(status, 0, "ready"))
+    HWND progress = CreateWindowExA(0, "msctls_progress32", "", WS_CHILD | WS_VISIBLE,
+                                    0, 0, 100, 20, parent, 0, 0, 0);
+    progress_bar_set_range(progress, 0, 100)
+    __writeln(progress_bar_set_position(progress, 40))
+
+    DestroyWindow(status)
+    DestroyWindow(progress)
+    DestroyWindow(tab)
+    DestroyWindow(tree)
+    DestroyWindow(list)
+    __writeln(DestroyWindow(parent) != 0)
+    return 0
+}

@@ -2,6 +2,7 @@
 // image lists, window subclassing). Controls are manipulated with
 // send_message_a(control, LVM_..., ...) and the constants below.
 import std/windows
+import std/windows/user32
 
 namespace std {
 namespace windows {
@@ -190,10 +191,11 @@ namespace windows {
     const u32 TVIF_PARAM = 4;
     const u32 TVIF_STATE = 8;
     const u32 TVIF_CHILDREN = 0x40;
-    const u32 TVI_ROOT = 0x10000;
-    const u32 TVI_FIRST = 0x10001;
-    const u32 TVI_LAST = 0x10002;
-    const u32 TVI_SORT = 0x10003;
+    // tree item handles are sign-extended pointer values, not small indices
+    const i64 TVI_ROOT = -65536;
+    const i64 TVI_FIRST = -65535;
+    const i64 TVI_LAST = -65534;
+    const i64 TVI_SORT = -65533;
     const u32 TVGN_ROOT = 0;
     const u32 TVGN_NEXT = 1;
     const u32 TVGN_CHILD = 4;
@@ -221,5 +223,172 @@ namespace windows {
     const u32 PBM_GETPOS = 0x408;
     const u32 PBS_SMOOTH = 1;
     const u32 PBS_VERTICAL = 4;
+
+    // tab control
+    struct TCITEMA {
+        u32 mask;
+        u32 dwState;
+        u32 dwStateMask;
+        LPSTR pszText;
+        i32 cchTextMax;
+        i32 iImage;
+        LPARAM lParam;
+    }
+
+    const i32 TCITEMA_SIZE = 40;
+    const u32 TCM_FIRST = 0x1300;
+    const u32 TCM_GETITEMCOUNT = 0x1304;
+    const u32 TCM_INSERTITEMA = 0x1307;
+    const u32 TCM_DELETEITEM = 0x1308;
+    const u32 TCM_GETCURSEL = 0x130B;
+    const u32 TCM_SETCURSEL = 0x130C;
+    const u32 TCIF_TEXT = 1;
+    const u32 TCIF_IMAGE = 2;
+
+    // the insert struct for a tree view: hParent, hInsertAfter, then TVITEMA
+    struct TVINSERTSTRUCTA {
+        HWND hParent;
+        HWND hInsertAfter;
+        TVITEMA item;
+    }
+
+    const i32 TVINSERTSTRUCTA_SIZE = 96;
+
+    // Control helpers: the C headers express these as macros over
+    // SendMessageA, so they are functions here. A struct field wants a real C
+    // address, so text goes through a temporary buffer (a Jaco string is not
+    // an address); the control copies the text during the call.
+    fn text_buffer(string text) -> i64 {
+        i64 buffer = alloc(text.Length + 16);
+        zero(buffer, text.Length + 16);
+        poke_string(buffer, 0, text);
+        return buffer;
+    }
+
+    fn list_view_insert_column(HWND list, i32 index, string title, i32 width,
+                               i32 alignment) -> i32 {
+        i64 column = alloc(LVCOLUMNA_SIZE);
+        zero(column, LVCOLUMNA_SIZE);
+        i64 title_buffer = text_buffer(title);
+        poke_i32(column, 0, LVCF_FMT | LVCF_WIDTH | LVCF_TEXT);
+        poke_i32(column, 4, alignment);
+        poke_i32(column, 8, width);
+        poke_i64(column, 16, title_buffer);
+        i32 result = (i32)SendMessageA(list, LVM_INSERTCOLUMNA, index, column);
+        free(title_buffer);
+        free(column);
+        return result;
+    }
+
+    fn list_view_insert_item(HWND list, i32 index, string text) -> i32 {
+        i64 item = alloc(LVITEMA_SIZE);
+        zero(item, LVITEMA_SIZE);
+        i64 text_pointer = text_buffer(text);
+        poke_i32(item, 0, LVIF_TEXT);
+        poke_i32(item, 4, index);
+        poke_i64(item, 24, text_pointer);
+        i32 result = (i32)SendMessageA(list, LVM_INSERTITEMA, 0, item);
+        free(text_pointer);
+        free(item);
+        return result;
+    }
+
+    fn list_view_set_item_text(HWND list, i32 index, i32 subitem, string text) -> bool {
+        i64 item = alloc(LVITEMA_SIZE);
+        zero(item, LVITEMA_SIZE);
+        i64 text_pointer = text_buffer(text);
+        poke_i32(item, 0, LVIF_TEXT);
+        poke_i32(item, 4, index);
+        poke_i32(item, 8, subitem);
+        poke_i64(item, 24, text_pointer);
+        bool result = SendMessageA(list, LVM_SETITEMTEXTA, index, item) != 0;
+        free(text_pointer);
+        free(item);
+        return result;
+    }
+
+    fn list_view_get_item_text(HWND list, i32 index, i32 subitem) -> string {
+        i64 buffer = alloc(260);
+        zero(buffer, 260);
+        i64 item = alloc(LVITEMA_SIZE);
+        zero(item, LVITEMA_SIZE);
+        poke_i32(item, 8, subitem);
+        poke_i64(item, 24, buffer);
+        poke_i32(item, 32, 260);
+        SendMessageA(list, LVM_GETITEMTEXTA, index, item);
+        string text = peek_string(buffer, 0);
+        free(item);
+        free(buffer);
+        return text;
+    }
+
+    fn list_view_delete_all(HWND list) -> void {
+        SendMessageA(list, LVM_DELETEALLITEMS, 0, 0);
+    }
+
+    fn list_view_item_count(HWND list) -> i32 {
+        return (i32)SendMessageA(list, LVM_GETITEMCOUNT, 0, 0);
+    }
+
+    fn list_view_selected_count(HWND list) -> i32 {
+        return (i32)SendMessageA(list, LVM_GETSELECTEDCOUNT, 0, 0);
+    }
+
+    fn list_view_set_extended_style(HWND list, u32 style) -> u32 {
+        return (u32)SendMessageA(list, LVM_SETEXTENDEDLISTVIEWSTYLE, style, style);
+    }
+
+    fn tree_view_insert_item(HWND tree, HWND parent, string text) -> HWND {
+        i64 insert = alloc(TVINSERTSTRUCTA_SIZE);
+        zero(insert, TVINSERTSTRUCTA_SIZE);
+        i64 text_pointer = text_buffer(text);
+        poke_i64(insert, 0, parent);
+        poke_i64(insert, 8, TVI_LAST);
+        poke_i32(insert, 16, TVIF_TEXT);
+        poke_i64(insert, 40, text_pointer);
+        HWND result = SendMessageA(tree, TVM_INSERTITEMA, 0, insert);
+        free(text_pointer);
+        free(insert);
+        return result;
+    }
+
+    fn tree_view_count(HWND tree) -> i32 {
+        return (i32)SendMessageA(tree, TVM_GETCOUNT, 0, 0);
+    }
+
+    fn tab_ctrl_insert_item(HWND tab, i32 index, string text) -> i32 {
+        i64 item = alloc(TCITEMA_SIZE);
+        zero(item, TCITEMA_SIZE);
+        i64 text_pointer = text_buffer(text);
+        poke_i32(item, 0, TCIF_TEXT);
+        poke_i64(item, 16, text_pointer);
+        i32 result = (i32)SendMessageA(tab, TCM_INSERTITEMA, index, item);
+        free(text_pointer);
+        free(item);
+        return result;
+    }
+
+    fn tab_ctrl_selected(HWND tab) -> i32 {
+        return (i32)SendMessageA(tab, TCM_GETCURSEL, 0, 0);
+    }
+
+    fn tab_ctrl_count(HWND tab) -> i32 {
+        return (i32)SendMessageA(tab, TCM_GETITEMCOUNT, 0, 0);
+    }
+
+    fn status_bar_set_text(HWND bar, i32 part, string text) -> bool {
+        i64 text_pointer = text_buffer(text);
+        bool result = SendMessageA(bar, SB_SETTEXTA, part, text_pointer) != 0;
+        free(text_pointer);
+        return result;
+    }
+
+    fn progress_bar_set_position(HWND bar, i32 position) -> i32 {
+        return (i32)SendMessageA(bar, PBM_SETPOS, position, 0);
+    }
+
+    fn progress_bar_set_range(HWND bar, i32 low, i32 high) -> void {
+        SendMessageA(bar, PBM_SETRANGE32, low, high);
+    }
 }
 }

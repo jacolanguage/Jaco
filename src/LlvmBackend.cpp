@@ -2332,6 +2332,7 @@ bool Emitter::compile_function(int proto_index, std::string& error) {
                     name == "__peek_i64" || name == "__poke_i64" ||
                     name == "__peek_f32" || name == "__poke_f32" ||
                     name == "__peek_f64" || name == "__poke_f64" ||
+                    name == "__byte_at" ||
                     name == "std.io.println" || name == "std.io.print") {
                     function_names[static_cast<size_t>(eval_depth)] = name;
                     meta[static_cast<size_t>(eval_depth)].kind = Kind::Int;
@@ -2932,6 +2933,41 @@ bool Emitter::compile_function(int proto_index, std::string& error) {
                     // the extern binding is resolved at compile time
                     builder.CreateStore(ConstantInt::get(i64_type, 0), temp(callee_index));
                     meta[static_cast<size_t>(callee_index)].kind = Kind::Null;
+                    eval_depth = callee_index + 1;
+                    break;
+                }
+                if (name == "__byte_at") {
+                    // the byte at an index of a string, -1 out of range
+                    if (arg_count != 2) {
+                        return fail("__byte_at needs two arguments");
+                    }
+                    Value* pointer = builder.CreateIntToPtr(load(callee_index + 1),
+                                                            PointerType::get(context, 0));
+                    Value* index_value = load(callee_index + 2);
+                    Value* length = builder.CreateCall(strlen_function, {pointer});
+                    Value* in_range = builder.CreateAnd(
+                        builder.CreateICmpSGE(index_value, ConstantInt::get(i64_type, 0)),
+                        builder.CreateICmpSLT(index_value, length));
+                    BasicBlock* inside = BasicBlock::Create(context, "byte_inside", function);
+                    BasicBlock* outside = BasicBlock::Create(context, "byte_outside", function);
+                    BasicBlock* done = BasicBlock::Create(context, "byte_done", function);
+                    builder.CreateCondBr(in_range, inside, outside);
+                    builder.SetInsertPoint(inside);
+                    Value* byte = builder.CreateSExt(
+                        builder.CreateLoad(
+                            Type::getInt8Ty(context),
+                            builder.CreateGEP(Type::getInt8Ty(context), pointer, index_value)),
+                        i64_type);
+                    builder.CreateBr(done);
+                    builder.SetInsertPoint(outside);
+                    builder.CreateBr(done);
+                    builder.SetInsertPoint(done);
+                    PHINode* result = builder.CreatePHI(i64_type, 2, "byte_result");
+                    result->addIncoming(byte, inside);
+                    result->addIncoming(ConstantInt::get(i64_type, -1), outside);
+                    builder.CreateStore(result, temp(callee_index));
+                    meta[static_cast<size_t>(callee_index)] = Meta{};
+                    meta[static_cast<size_t>(callee_index)].kind = Kind::Int;
                     eval_depth = callee_index + 1;
                     break;
                 }
