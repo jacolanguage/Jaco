@@ -52,6 +52,10 @@ fn main() -> i32 {
     __writeln(lstrlenA(text))
     free(text)
 
+    // the UCRT stream objects (std/windows/crt)
+    __writeln(_fileno(__acrt_iob_func(STDOUT_STREAM)))
+    __writeln(_fileno(__acrt_iob_func(STDERR_STREAM)))
+
     // a registered class whose wndproc is a C function, then a real dispatch
     i64 class_name = alloc(32);
     poke_string(class_name, 0, "JacoTestWindow");

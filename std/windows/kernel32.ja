@@ -282,6 +282,7 @@ namespace windows {
     const u32 CTRL_CLOSE_EVENT = 2;
     const u32 CTRL_LOGOFF_EVENT = 5;
     const u32 CTRL_SHUTDOWN_EVENT = 6;
+    const u32 ATTACH_PARENT_PROCESS = 0xFFFFFFFF;
 
     // console
     const u32 ENABLE_PROCESSED_INPUT = 1;

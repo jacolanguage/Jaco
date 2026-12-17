@@ -9,6 +9,7 @@ import std/windows/comctl32
 import std/windows/comdlg32
 import std/windows/ole32
 import std/windows/oleaut32
+import std/windows/crt
 import std/windows/ws2_32
 import std/windows/winmm
 import std/windows/shlwapi

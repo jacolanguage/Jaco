@@ -229,7 +229,7 @@ core (`__write`, `__input`, `__read_file`, `__os`, `__pow`, ... installed by the
 | `std/random` | `random` class: `next`, `below`, `between`, `fraction`, `chance`, `choice` |
 | `std/fs` | `fs::read_file`, `fs::write_file`, `fs::exists` |
 | `std/os` | `os::name`, `os::is_windows`, `os::is_linux`, `os::is_macos` |
-| `std/windows` | Win32 API bindings: shared types and buffer helpers in `std/windows.ja`; one module per DLL under `std/windows/` - `kernel32`, `user32`, `gdi32`, `advapi32`, `shell32`, `comctl32`, `comdlg32`, `ole32`, `oleaut32`, `ws2_32`, `winmm`, `shlwapi`, `version`, `psapi`, `dwmapi`, `uxtheme`, `wininet`; `import std/windows/mod` for everything, `using namespace std::windows;` for unqualified names |
+| `std/windows` | Win32 API bindings: shared types and buffer helpers in `std/windows.ja`; one module per DLL under `std/windows/` - `kernel32`, `user32`, `gdi32`, `advapi32`, `shell32`, `comctl32`, `comdlg32`, `ole32`, `oleaut32`, `crt` (the UCRT streams), `ws2_32`, `winmm`, `shlwapi`, `version`, `psapi`, `dwmapi`, `uxtheme`, `wininet`; `import std/windows/mod` for everything, `using namespace std::windows;` for unqualified names |
 
 Imports are file-based: `import std/io` pulls in `std/io.ja`, and
 `import lib/util` pulls in `lib/util.ja` relative to the importing file (or a

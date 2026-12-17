@@ -1,0 +1,41 @@
+// crt: the C runtime's stdio streams (UCRT). Used to reconnect stdout and
+// stderr after AttachConsole, since the CRT caches its handles at startup:
+//
+//     if (AttachConsole(ATTACH_PARENT_PROCESS) == 0) { AllocConsole() }
+//     freopen("CONOUT$", "w", __acrt_iob_func(STDOUT_STREAM))
+//     freopen("CONOUT$", "w", __acrt_iob_func(STDERR_STREAM))
+import std/windows
+
+namespace std {
+namespace windows {
+    extern "C" from "ucrtbase" using "ucrt.lib" {
+        LPVOID __acrt_iob_func(u32 index);
+        LPVOID freopen(char* path, char* mode, LPVOID stream);
+        i32 _fileno(LPVOID stream);
+        i32 _dup2(i32 source, i32 target);
+        i32 _open_osfhandle(i64 handle, i32 flags);
+        i64 _get_osfhandle(i32 descriptor);
+        i32 _close(i32 descriptor);
+    }
+
+    // stream indexes for __acrt_iob_func
+    const u32 STDIN_STREAM = 0;
+    const u32 STDOUT_STREAM = 1;
+    const u32 STDERR_STREAM = 2;
+
+    // open flags for _open_osfhandle
+    const i32 _O_RDONLY = 0;
+    const i32 _O_WRONLY = 1;
+    const i32 _O_RDWR = 2;
+    const i32 _O_APPEND = 8;
+    const i32 _O_TEXT = 0x4000;
+    const i32 _O_BINARY = 0x8000;
+
+    // connects the C runtime's stdout/stderr to the current console
+    fn connect_console_streams() -> void {
+        freopen("CONOUT$", "w", __acrt_iob_func(STDOUT_STREAM));
+        freopen("CONOUT$", "w", __acrt_iob_func(STDERR_STREAM));
+        freopen("CONIN$", "r", __acrt_iob_func(STDIN_STREAM));
+    }
+}
+}
