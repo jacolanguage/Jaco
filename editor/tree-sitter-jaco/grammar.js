@@ -6,6 +6,7 @@ const PRIMITIVE_TYPES = [
   'i1', 'i2', 'i4', 'i8', 'i16', 'i32', 'i64', 'i128',
   'u1', 'u2', 'u4', 'u8', 'u16', 'u32', 'u64', 'u128',
   'f16', 'f32', 'f64', 'bool', 'char', 'string', 'void', 'any', 'auto',
+  'null', 'nullptr', 'nullref',
 ];
 
 module.exports = grammar({
@@ -18,6 +19,7 @@ module.exports = grammar({
     $.preproc,
     'const',
     'volatile',
+    'export',
   ],
 
   word: $ => $.identifier,
@@ -50,7 +52,7 @@ module.exports = grammar({
     float: $ => /(\d+\.\d+([eE][+-]?\d+)?|\d+[eE][+-]?\d+)[fF]?/,
     string: $ => /"([^"\\\n]|\\.)*"/,
     boolean: $ => choice('true', 'false'),
-    null: $ => 'null',
+    null: $ => choice('null', 'nullptr', 'nullref'),
     default_arg: $ => 'default',
 
     // ------------------------------------------------------------------ types

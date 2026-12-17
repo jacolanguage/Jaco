@@ -4,7 +4,7 @@
   "fn" "struct" "class" "enum" "namespace" "import" "from" "using" "extern"
   "typedef" "return" "break" "continue" "if" "else" "while" "do" "for"
   "foreach" "in" "switch" "case" "default" "match" "constructor" "public"
-  "private" "static" "mutable" "constexpr" "as" "lambda"
+  "private" "static" "mutable" "constexpr" "as" "lambda" "export"
   "set_all" "zero_all" "static_cast" "dynamic_cast" "bit_cast"
 ] @keyword
 

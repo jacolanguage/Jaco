@@ -343,6 +343,39 @@
               "value": "auto"
             }
           }
+        },
+        {
+          "type": "TOKEN",
+          "content": {
+            "type": "PREC",
+            "value": 2,
+            "content": {
+              "type": "STRING",
+              "value": "null"
+            }
+          }
+        },
+        {
+          "type": "TOKEN",
+          "content": {
+            "type": "PREC",
+            "value": 2,
+            "content": {
+              "type": "STRING",
+              "value": "nullptr"
+            }
+          }
+        },
+        {
+          "type": "TOKEN",
+          "content": {
+            "type": "PREC",
+            "value": 2,
+            "content": {
+              "type": "STRING",
+              "value": "nullref"
+            }
+          }
         }
       ]
     },
@@ -372,8 +405,21 @@
       ]
     },
     "null": {
-      "type": "STRING",
-      "value": "null"
+      "type": "CHOICE",
+      "members": [
+        {
+          "type": "STRING",
+          "value": "null"
+        },
+        {
+          "type": "STRING",
+          "value": "nullptr"
+        },
+        {
+          "type": "STRING",
+          "value": "nullref"
+        }
+      ]
     },
     "default_arg": {
       "type": "STRING",
@@ -3964,6 +4010,10 @@
     {
       "type": "STRING",
       "value": "volatile"
+    },
+    {
+      "type": "STRING",
+      "value": "export"
     }
   ],
   "conflicts": [
@@ -4011,5 +4061,6 @@
   "precedences": [],
   "externals": [],
   "inline": [],
-  "supertypes": []
+  "supertypes": [],
+  "reserved": {}
 }
