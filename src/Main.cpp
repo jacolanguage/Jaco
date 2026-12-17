@@ -1221,8 +1221,8 @@ int command_init(const std::vector<std::string>& args) {
         write_text_file(main_file,
                       "import std/windows\n"
                       "\n"
-                      "// Every top-level function of a library is exported with a C ABI.\n"
-                      "fn add(i64 a, i64 b) -> i64 {\n"
+                      "// `export fn` is what a library exposes with a C ABI.\n"
+                      "export fn add(i64 a, i64 b) -> i64 {\n"
                       "    return a + b\n"
                       "}\n"
                       "\n"
