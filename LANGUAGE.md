@@ -456,6 +456,7 @@ public:
 - `constructor(...) zero_all {}` sets every field to `null`.
 - Structs are data-only: methods, constructors and inheritance are rejected. Use a class for behavior.
 - A method named `to_string` returning a string is used when a value is printed through `std::io` (`print`, `println`, `printf`) or formatted with `std::string::format`; the raw `__writeln` primitive does not consult it.
+- `std::string::format` (and `std::io`'s print helpers) fill `{}` placeholders in order. An optional printf-like spec chooses the output: `{:x}` or `{x}` hex, `{X}` upper hex, `{b}` binary, `{o}` octal, `{d}` decimal, with `#` for a prefix and a width (`{08x}` zero-pads, `{8d}` space-pads, `{:#010x}` is `0x000000ff`). Negative integers format as their 64-bit pattern like C's `%llx`. Braces that are not a placeholder (`{name}`, `{ }`) stay literal text, and `string::to_hex`, `to_bin` and `to_oct` convert a number without a template.
 
 ### Operator overloading
 

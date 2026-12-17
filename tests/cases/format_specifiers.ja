@@ -1,0 +1,21 @@
+// {} placeholders with printf-like specs: x X b o d, # prefix, width, 0 pad
+import std/io
+import std/string
+
+fn main() -> i32 {
+    io.printf("{} {} {}\n", 1, "two", true)
+    io.printf("{:x} {x} {X}\n", 255, 255, 255)
+    io.printf("{:#x} {:#X}\n", 255, 255)
+    io.printf("{b} {o} {d}\n", 5, 8, 42)
+    io.printf("{08x} {#010x}\n", 255, 255)
+    io.printf("[{8d}][{08d}]\n", 42, 42)
+    io.printf("text {not a spec} stays\n", 99)
+    io.printf("{}\n", (u64)-1)
+    io.printf("{x}\n", (u64)-1)
+    io.printf("no values {}\n")
+    __writeln(string::to_hex(0x7ffb12345678))
+    __writeln(string::to_hex((u64)-1))
+    __writeln(string::to_bin(10))
+    __writeln(string::to_oct(64))
+    return 0
+}

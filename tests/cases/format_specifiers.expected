@@ -1,0 +1,14 @@
+1 two true
+ff ff FF
+0xff 0XFF
+101 10 42
+000000ff 0x000000ff
+[      42][00000042]
+text {not a spec} stays
+18446744073709551615
+ffffffffffffffff
+no values {}
+7ffb12345678
+ffffffffffffffff
+1010
+100

@@ -217,19 +217,122 @@ namespace string {
         return (string)value
     }
 
+    // one integer in a given base, with an optional 0x-style prefix and
+    // zero or space padding. Negative values format as their 64-bit two's
+    // complement pattern, like C's %llx.
+    fn format_int(i64 value, i64 base, bool upper, bool prefix, i64 width,
+                  bool zero_pad) -> string {
+        string digits = "0123456789abcdef"
+        if (upper) { digits = "0123456789ABCDEF" }
+        u64 bits = ((u64)value) & 0xFFFFFFFFFFFFFFFF
+        string body = "0"
+        if (bits != 0) {
+            body = ""
+            while (bits > 0) {
+                i64 digit = (i64)(bits % (u64)base)
+                body = digits[digit] + body
+                bits = bits / (u64)base
+            }
+        }
+        string head = ""
+        if (prefix && base == 16) { head = "0x" }
+        if (prefix && base == 16 && upper) { head = "0X" }
+        if (prefix && base == 8) { head = "0o" }
+        if (prefix && base == 2) { head = "0b" }
+        i64 missing = width - (head.Length + body.Length)
+        string pad = ""
+        if (missing > 0) {
+            if (zero_pad) { pad = repeat("0", missing) } else { pad = repeat(" ", missing) }
+        }
+        if (zero_pad) { return head + pad + body }
+        return pad + head + body
+    }
+
+    fn to_hex(u64 value) -> string {
+        return format_int((i64)value, 16, false, false, 0, false)
+    }
+
+    fn to_bin(u64 value) -> string {
+        return format_int((i64)value, 2, false, false, 0, false)
+    }
+
+    fn to_oct(u64 value) -> string {
+        return format_int((i64)value, 8, false, false, 0, false)
+    }
+
+    // the placeholders are {} plus printf-like specs: {:x}, {X}, {b}, {o},
+    // {d}, with an optional # prefix and width ({:#010x}, {08x}); anything
+    // else between braces stays literal text
+    fn looks_like_spec(string spec) -> bool {
+        i64 index = 0
+        if (index < spec.Length && spec[index] == ":") { index++ }
+        if (index < spec.Length && spec[index] == "#") { index++ }
+        if (index < spec.Length && spec[index] == "0") { index++ }
+        while (index < spec.Length && find_char("0123456789", spec[index]) >= 0) {
+            index++
+        }
+        if (index < spec.Length) {
+            string kind = spec[index]
+            if (kind != "x" && kind != "X" && kind != "b" && kind != "o" && kind != "d") {
+                return false
+            }
+            index++
+        }
+        return index == spec.Length
+    }
+
+    fn format_spec(string spec, any value) -> string {
+        if (spec == "") { return to_text(value) }
+        string kind_of = __type(value)
+        if (kind_of != "int" && kind_of != "bool") { return to_text(value) }
+        i64 index = 0
+        if (index < spec.Length && spec[index] == ":") { index++ }
+        bool prefix = false
+        bool zero_pad = false
+        i64 width = 0
+        if (index < spec.Length && spec[index] == "#") { prefix = true; index++ }
+        if (index < spec.Length && spec[index] == "0") { zero_pad = true; index++ }
+        while (index < spec.Length && find_char("0123456789", spec[index]) >= 0) {
+            width = width * 10 + (i64)(__byte_at(spec[index], 0) - 48)
+            index++
+        }
+        i64 base = 10
+        bool upper = false
+        if (index < spec.Length) {
+            string kind = spec[index]
+            if (kind == "x" || kind == "X") { base = 16 }
+            if (kind == "X") { upper = true }
+            if (kind == "b") { base = 2 }
+            if (kind == "o") { base = 8 }
+        }
+        return format_int((i64)value, base, upper, prefix, width, zero_pad)
+    }
+
     fn format_array(string template, any[] values) -> string {
         string result = ""
         string rest = template
         i64 index = 0
         while (true) {
-            i64 found = find(rest, "{}")
+            i64 found = find(rest, "{")
             if (found < 0 || index >= values.Length) {
                 result += rest
                 break
             }
+            string after = slice(rest, found + 1, rest.Length - found - 1)
+            i64 close = find(after, "}")
+            if (close < 0) {
+                result += rest
+                break
+            }
+            string spec = slice(after, 0, close)
+            if (!looks_like_spec(spec)) {
+                result += slice(rest, 0, found + 1)
+                rest = after
+                continue
+            }
             result += slice(rest, 0, found)
-            result += to_text(values[index])
-            rest = slice(rest, found + 2, rest.Length - found - 2)
+            result += format_spec(spec, values[index])
+            rest = slice(after, close + 1, after.Length - close - 1)
             index++
         }
         return result
