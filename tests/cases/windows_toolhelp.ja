@@ -1,0 +1,76 @@
+// tlhelp32: process, thread, module and heap snapshots, and reading memory of
+// a process by handle or by pid.
+import std/windows/mod
+
+using namespace std::windows;
+
+fn main() -> i32 {
+    u32 self = GetCurrentProcessId();
+
+    // processes
+    HANDLE processes = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+    i64 process_entry = process_entry_new();
+    __writeln(Process32First(processes, process_entry) != 0)
+    __writeln(process_entry_name(process_entry).Length > 0)
+    CloseHandle(processes)
+    free(process_entry)
+
+    // threads of this process: at least the main one
+    HANDLE threads = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
+    i64 thread_entry = thread_entry_new();
+    i32 own_threads = 0;
+    if (Thread32First(threads, thread_entry) != 0) {
+        do {
+            if (thread_entry_owner(thread_entry) == self) {
+                own_threads = own_threads + 1;
+            }
+        } while (Thread32Next(threads, thread_entry) != 0)
+    }
+    __writeln(own_threads >= 1)
+    CloseHandle(threads)
+    free(thread_entry)
+
+    // modules of this process: the first one is the executable image
+    HANDLE modules = CreateToolhelp32Snapshot(TH32CS_SNAPMODULE | TH32CS_SNAPMODULE32, self);
+    i64 module_entry = module_entry_new();
+    i32 module_count = 0;
+    if (Module32First(modules, module_entry) != 0) {
+        __writeln(module_entry_name(module_entry).Length > 0)
+        __writeln(module_entry_path(module_entry).Length > 0)
+        __writeln(module_entry_base(module_entry) != 0)
+        do { module_count = module_count + 1; } while (Module32Next(modules, module_entry) != 0)
+    }
+    __writeln(module_count > 1)
+    CloseHandle(modules)
+    free(module_entry)
+
+    // heaps of this process
+    HANDLE heaps = CreateToolhelp32Snapshot(TH32CS_SNAPHEAPLIST, self);
+    i64 heap_list = heap_list_new();
+    __writeln(Heap32ListFirst(heaps, heap_list) != 0)
+    i64 heap_id = heap_list_heap_id(heap_list);
+    i64 heap_entry = heap_entry_new();
+    __writeln(Heap32First(heap_entry, self, heap_id) != 0)
+    __writeln(heap_entry_size(heap_entry) >= 0)
+    CloseHandle(heaps)
+    free(heap_list)
+    free(heap_entry)
+
+    // reading memory: through a process handle and through the pid API
+    i64 page = VirtualAlloc(0, 4096, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
+    poke_i64(page, 0, 123456789)
+    i64 buffer = alloc(8);
+    i64 read = alloc(8);
+    __writeln(ReadProcessMemory(GetCurrentProcess(), page, buffer, 8, read) != 0)
+    __writeln(peek_i64(buffer, 0))
+    __writeln(peek_i64(read, 0))
+    poke_i64(buffer, 0, 42)
+    __writeln(WriteProcessMemory(GetCurrentProcess(), page, buffer, 8, read) != 0)
+    __writeln(peek_i64(page, 0))
+    __writeln(Toolhelp32ReadProcessMemory(self, page, buffer, 8, read) != 0)
+    __writeln(peek_i64(buffer, 0))
+    free(buffer)
+    free(read)
+    VirtualFree(page, 0, MEM_RELEASE)
+    return 0
+}

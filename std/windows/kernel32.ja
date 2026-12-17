@@ -284,6 +284,20 @@ namespace windows {
         HANDLE CreateToolhelp32Snapshot(u32 flags, u32 process_id);
         BOOL Process32First(HANDLE snapshot, LPVOID entry);
         BOOL Process32Next(HANDLE snapshot, LPVOID entry);
+        BOOL Thread32First(HANDLE snapshot, LPVOID entry);
+        BOOL Thread32Next(HANDLE snapshot, LPVOID entry);
+        BOOL Module32First(HANDLE snapshot, LPVOID entry);
+        BOOL Module32Next(HANDLE snapshot, LPVOID entry);
+        BOOL Heap32ListFirst(HANDLE snapshot, LPVOID entry);
+        BOOL Heap32ListNext(HANDLE snapshot, LPVOID entry);
+        BOOL Heap32First(LPVOID entry, u32 process_id, u64 heap_id);
+        BOOL Heap32Next(LPVOID entry);
+        BOOL Toolhelp32ReadProcessMemory(u32 process_id, LPVOID base, LPVOID buffer,
+                                         u64 size, LPVOID read);
+        BOOL ReadProcessMemory(HANDLE process, LPVOID base, LPVOID buffer, u64 size,
+                               LPVOID read);
+        BOOL WriteProcessMemory(HANDLE process, LPVOID base, LPVOID buffer, u64 size,
+                                LPVOID written);
 
         // disks, volumes and file identity
         BOOL GetDiskFreeSpaceExA(char* directory, LPVOID free_bytes,
@@ -494,5 +508,100 @@ namespace windows {
 
     fn file_info_attributes(i64 info) -> u32 { return peek_u32(info, FILE_INFO_ATTRIBUTES) }
     fn file_info_links(i64 info) -> u32 { return peek_u32(info, FILE_INFO_LINKS) }
+
+    // the other toolhelp entry types are raw buffers too, for the same reason
+    const u32 TH32CS_SNAPMODULE32 = 0x10;
+
+    // threadentry32: 28 bytes
+    const i32 THREADENTRY32_SIZE = 28;
+    const i32 THREADENTRY32_THREAD_ID = 8;
+    const i32 THREADENTRY32_OWNER_PROCESS_ID = 12;
+    const i32 THREADENTRY32_BASE_PRIORITY = 16;
+    const i32 THREADENTRY32_DELTA_PRIORITY = 20;
+    const i32 THREADENTRY32_FLAGS = 24;
+
+    fn thread_entry_new() -> i64 {
+        i64 entry = alloc(THREADENTRY32_SIZE);
+        zero(entry, THREADENTRY32_SIZE);
+        poke_i32(entry, 0, THREADENTRY32_SIZE);
+        return entry;
+    }
+
+    fn thread_entry_id(i64 entry) -> u32 { return peek_u32(entry, THREADENTRY32_THREAD_ID) }
+    fn thread_entry_owner(i64 entry) -> u32 {
+        return peek_u32(entry, THREADENTRY32_OWNER_PROCESS_ID);
+    }
+
+    // moduleentry32: 568 bytes (inline module name and path)
+    const i32 MODULEENTRY32_SIZE = 568;
+    const i32 MODULEENTRY32_MODULE_ID = 4;
+    const i32 MODULEENTRY32_PROCESS_ID = 8;
+    const i32 MODULEENTRY32_BASE_ADDRESS = 24;
+    const i32 MODULEENTRY32_BASE_SIZE = 32;
+    const i32 MODULEENTRY32_HANDLE = 40;
+    const i32 MODULEENTRY32_MODULE_NAME = 48;
+    const i32 MODULEENTRY32_EXE_PATH = 304;
+
+    fn module_entry_new() -> i64 {
+        i64 entry = alloc(MODULEENTRY32_SIZE);
+        zero(entry, MODULEENTRY32_SIZE);
+        poke_i32(entry, 0, MODULEENTRY32_SIZE);
+        return entry;
+    }
+
+    fn module_entry_name(i64 entry) -> string {
+        return peek_string(entry, MODULEENTRY32_MODULE_NAME);
+    }
+
+    fn module_entry_path(i64 entry) -> string {
+        return peek_string(entry, MODULEENTRY32_EXE_PATH);
+    }
+
+    fn module_entry_base(i64 entry) -> i64 { return peek_i64(entry, MODULEENTRY32_BASE_ADDRESS) }
+    fn module_entry_size(i64 entry) -> u32 { return peek_u32(entry, MODULEENTRY32_BASE_SIZE) }
+    fn module_entry_handle(i64 entry) -> i64 { return peek_i64(entry, MODULEENTRY32_HANDLE) }
+
+    // heaplist32: 32 bytes
+    const i32 HEAPLIST32_SIZE = 32;
+    const i32 HEAPLIST32_PROCESS_ID = 8;
+    const i32 HEAPLIST32_HEAP_ID = 16;
+    const i32 HEAPLIST32_FLAGS = 24;
+    const u32 LF32_FIXED = 1;
+    const u32 LF32_FREE = 2;
+    const u32 LF32_MOVEABLE = 4;
+
+    fn heap_list_new() -> i64 {
+        i64 entry = alloc(HEAPLIST32_SIZE);
+        zero(entry, HEAPLIST32_SIZE);
+        poke_i32(entry, 0, HEAPLIST32_SIZE);
+        return entry;
+    }
+
+    fn heap_list_heap_id(i64 entry) -> i64 { return peek_i64(entry, HEAPLIST32_HEAP_ID) }
+    fn heap_list_flags(i64 entry) -> u32 { return peek_u32(entry, HEAPLIST32_FLAGS) }
+
+    // heapentry32: 56 bytes
+    const i32 HEAPENTRY32_SIZE = 56;
+    const i32 HEAPENTRY32_HANDLE = 8;
+    const i32 HEAPENTRY32_ADDRESS = 16;
+    const i32 HEAPENTRY32_BLOCK_SIZE = 24;
+    const i32 HEAPENTRY32_FLAGS = 32;
+    const i32 HEAPENTRY32_LOCK_COUNT = 36;
+    const i32 HEAPENTRY32_PROCESS_ID = 44;
+    const i32 HEAPENTRY32_HEAP_ID = 48;
+    const u32 HF32_DEFAULT = 1;
+    const u32 HF32_SHARED = 2;
+
+    fn heap_entry_new() -> i64 {
+        i64 entry = alloc(HEAPENTRY32_SIZE);
+        zero(entry, HEAPENTRY32_SIZE);
+        poke_i32(entry, 0, HEAPENTRY32_SIZE);
+        return entry;
+    }
+
+    fn heap_entry_address(i64 entry) -> i64 { return peek_i64(entry, HEAPENTRY32_ADDRESS) }
+    fn heap_entry_size(i64 entry) -> i64 { return peek_i64(entry, HEAPENTRY32_BLOCK_SIZE) }
+    fn heap_entry_flags(i64 entry) -> u32 { return peek_u32(entry, HEAPENTRY32_FLAGS) }
+    fn heap_entry_lock_count(i64 entry) -> u32 { return peek_u32(entry, HEAPENTRY32_LOCK_COUNT) }
 }
 }
