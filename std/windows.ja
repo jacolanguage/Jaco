@@ -194,9 +194,17 @@ namespace windows {
             __poke_i64(base, index, 0);
             index = index + 8;
         }
-        while (index < bytes) {
+        while (index + 4 <= bytes) {
             __poke_i32(base, index, 0);
             index = index + 4;
+        }
+        if (index < bytes) {
+            // the last 1-3 bytes: clear only those, keeping the rest of the
+            // containing word (never write past `bytes`)
+            u32 current = peek_u32(base, index);
+            i32 remaining = (i32)(bytes - index);
+            u32 keep = 0xFFFFFFFF << (remaining * 8);
+            poke_i32(base, index, (i32)(current & keep));
         }
     }
 
