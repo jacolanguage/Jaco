@@ -1,0 +1,8 @@
+import std/windows/mod
+
+fn main() -> i32 {
+    __writeln(windows::DLL_PROCESS_ATTACH)
+    __writeln(windows::SM_CXSCREEN)
+    __writeln(windows::MB_ICONINFORMATION)
+    return 0
+}

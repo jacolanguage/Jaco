@@ -1,0 +1,5 @@
+// Everything Windows: import this to get the core types and every DLL module.
+import std/windows
+import std/windows/kernel32
+import std/windows/user32
+import std/windows/shell32

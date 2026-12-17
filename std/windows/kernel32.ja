@@ -1,0 +1,36 @@
+// kernel32: files, processes, threads, modules and memory management.
+// Types and constants come from std/windows.
+namespace std {
+namespace windows {
+    extern "C" from "kernel32" {
+        DWORD GetCurrentProcessId();
+        HMODULE GetModuleHandleA(LPCSTR name);
+        u64 GetTickCount64();
+        void Sleep(DWORD millis);
+        DWORD GetCurrentThreadId();
+        DWORD GetLastError();
+        HANDLE GetStdHandle(DWORD which);
+        BOOL ReadFile(HANDLE file, LPVOID buffer, DWORD count, DWORD* read, LPVOID overlapped);
+        BOOL WriteFile(HANDLE file, LPVOID buffer, DWORD count, DWORD* written, LPVOID overlapped);
+        HANDLE CreateFileA(LPCSTR path, DWORD access, DWORD share, LPVOID security,
+                           DWORD creation, DWORD flags, HANDLE from_file);
+        BOOL CloseHandle(HANDLE object);
+        HMODULE LoadLibraryA(LPCSTR name);
+        LPVOID GetProcAddress(HMODULE library, LPCSTR name);
+        BOOL FreeLibrary(HMODULE library);
+        HANDLE CreateThread(LPVOID attributes, i64 stack_size, LPVOID start,
+                            LPVOID parameter, DWORD flags, DWORD* thread_id);
+        DWORD WaitForSingleObject(HANDLE object, DWORD millis);
+    }
+
+    const i64 INVALID_HANDLE_VALUE = -1;
+    const i32 STD_INPUT_HANDLE = -10;
+    const i32 STD_OUTPUT_HANDLE = -11;
+    const i32 STD_ERROR_HANDLE = -12;
+    const i32 GENERIC_READ = 0x80000000;
+    const i32 GENERIC_WRITE = 0x40000000;
+    const i32 OPEN_EXISTING = 3;
+    const i32 CREATE_ALWAYS = 2;
+    const i32 INFINITE = -1;
+}
+}

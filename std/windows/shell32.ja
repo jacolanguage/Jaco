@@ -1,0 +1,12 @@
+// shell32: the shell and explorer helpers.
+namespace std {
+namespace windows {
+    extern "C" from "shell32" using "shell32.lib" {
+        i64 ShellExecuteA(HWND window, LPCSTR operation, LPCSTR file,
+                          LPCSTR parameters, LPCSTR directory, i32 show);
+        i32 ShellAboutA(HWND window, LPCSTR title, LPCSTR other, HANDLE icon);
+    }
+
+    const i32 SW_SHOWNORMAL_SHELL = 1;
+}
+}

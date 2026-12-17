@@ -1,0 +1,31 @@
+// user32: windows, messages, dialogs and menus.
+namespace std {
+namespace windows {
+    // user32 has no default import library: name it, and the linker finds it
+    // in the Windows SDK while the VM loads the DLL through the FFI
+    extern "C" from "user32" using "user32.lib" {
+        i32 GetSystemMetrics(i32 index);
+        i32 MessageBoxA(HWND window, LPCSTR text, LPCSTR caption, UINT type);
+        HWND GetForegroundWindow();
+        HWND FindWindowA(LPCSTR class_name, LPCSTR window_name);
+        BOOL ShowWindow(HWND window, i32 command);
+        BOOL IsWindowVisible(HWND window);
+        i32 GetWindowTextLengthA(HWND window);
+        BOOL SetWindowTextA(HWND window, LPCSTR text);
+        HWND GetConsoleWindow();
+        BOOL SetConsoleTitleA(LPCSTR title);
+    }
+
+    const i32 SM_CXSCREEN = 0;
+    const i32 SM_CYSCREEN = 1;
+    const i32 MB_OK = 0;
+    const i32 MB_YESNO = 4;
+    const i32 MB_ICONERROR = 0x10;
+    const i32 MB_ICONQUESTION = 0x20;
+    const i32 MB_ICONWARNING = 0x30;
+    const i32 MB_ICONINFORMATION = 0x40;
+    const i32 SW_HIDE = 0;
+    const i32 SW_SHOWNORMAL = 1;
+    const i32 SW_SHOW = 5;
+}
+}
