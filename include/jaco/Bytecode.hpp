@@ -49,6 +49,8 @@ struct FunctionProto {
     bool is_method = false;
     bool is_constructor = false;
     int variadic_index = -1;
+    // `export fn f(...)`: a library exposes it as a C symbol
+    bool is_exported = false;
 };
 
 // Compile-time class metadata, serialized with the bytecode so a native

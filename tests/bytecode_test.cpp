@@ -134,7 +134,7 @@ int main() {
     // header: "JACOBC" plus the little-endian format version
     CHECK(bytes.size() > 8);
     CHECK(bytes.compare(0, 6, "JACOBC") == 0);
-    CHECK(static_cast<unsigned char>(bytes[6]) == 5);
+    CHECK(static_cast<unsigned char>(bytes[6]) == 6);
     CHECK(static_cast<unsigned char>(bytes[7]) == 0);
 
     // 128-bit constants are stored low half first, exactly two's complement

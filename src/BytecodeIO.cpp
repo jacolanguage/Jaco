@@ -38,7 +38,7 @@ namespace Jaco {
 namespace {
 
 const char magic[6] = {'J', 'A', 'C', 'O', 'B', 'C'};
-constexpr uint16_t format_version = 5;
+constexpr uint16_t format_version = 6;
 
 // The old unversioned files were "JACOBC01": magic followed by the ASCII "01".
 constexpr uint16_t legacy_version = ('0' | ('1' << 8));
@@ -195,6 +195,7 @@ void write_chunk(std::ostream& stream, const Chunk& program) {
         write_string(stream, function->name);
         write_bool(stream, function->is_method);
         write_bool(stream, function->is_constructor);
+        write_bool(stream, function->is_exported);
         write_int32(stream, function->variadic_index);
         write_int32(stream, static_cast<int32_t>(function->params.size()));
         for (const std::string& Param : function->params) {
@@ -277,6 +278,7 @@ Chunk read_chunk(std::istream& stream) {
         function->name = read_string(stream);
         function->is_method = read_bool(stream);
         function->is_constructor = read_bool(stream);
+        function->is_exported = read_bool(stream);
         function->variadic_index = read_int32(stream);
         int32_t param_count = read_count(stream, "parameter");
         for (int32_t Param = 0; Param < param_count; Param++) {

@@ -39,10 +39,13 @@ namespace windows {
     // in the Windows SDK while the VM loads the DLL through the FFI
     extern "C" from "user32" using "user32.lib" {
         i32 GetSystemMetrics(i32 index);
+        i32 MessageBoxA(HWND window, LPCSTR text, LPCSTR caption, UINT type);
     }
 #endif
 
     const i32 SM_CXSCREEN = 0;
     const i32 SM_CYSCREEN = 1;
+    const i32 MB_OK = 0;
+    const i32 MB_ICONINFORMATION = 0x40;
 }
 }

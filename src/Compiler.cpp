@@ -2783,6 +2783,7 @@ int Compiler::compile_function(const NodePtr& fn, bool is_method, bool is_constr
     proto_ptr->name = fn->name.empty() ? "<lambda>" : fn->name;
     proto_ptr->is_method = is_method;
     proto_ptr->is_constructor = is_constructor;
+    proto_ptr->is_exported = fn->text.find("export") != std::string::npos;
     int proto_index = static_cast<int>(output.functions.size());
     output.functions.push_back(proto_ptr);
 

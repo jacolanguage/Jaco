@@ -87,9 +87,9 @@ def main():
     library = BUILD / "mathlib"
     write(library / "source" / "mathlib.ja",
           "import std/windows\n\n"
-          "fn add(i64 a, i64 b) -> i64 { return a + b }\n"
-          "fn mul(i64 a, i64 b) -> i64 { return a * b }\n"
-          "fn bump(i64& value) -> void { value = value + 1 }\n"
+          "export fn add(i64 a, i64 b) -> i64 { return a + b }\n"
+          "export fn mul(i64 a, i64 b) -> i64 { return a * b }\n"
+          "export fn bump(i64& value) -> void { value = value + 1 }\n"
           "fn dll_main(HINSTANCE instance, DWORD reason, LPVOID reserved) -> void {\n"
           "    if (reason == windows::DLL_PROCESS_ATTACH) { __writeln(\"mathlib loaded\") }\n"
           "}\n")
@@ -155,7 +155,7 @@ def main():
     # an unsupported export type is a clear error, not a broken object
     broken = BUILD / "broken"
     write(broken / "source" / "broken.ja",
-          "fn take_any(any value) -> i64 { return 1 }\n")
+          "export fn take_any(any value) -> i64 { return 1 }\n")
     write(broken / "jaco.toml", manifest("broken", "shared", "broken"))
     result = run([jaco, "build"], broken)
     detail = result.stdout + result.stderr
@@ -181,3 +181,5 @@ def main():
 
 if __name__ == "__main__":
     sys.exit(main())
+
+

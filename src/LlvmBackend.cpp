@@ -820,6 +820,9 @@ bool Emitter::emit(const Chunk& program, const std::string& path, std::string& e
             }
             const FunctionProto& proto =
                 *program_chunk->functions[static_cast<size_t>(entry.second)];
+            if (!proto.is_exported) {
+                continue;   // only `export fn` is part of the library's API
+            }
             if (proto.is_method || proto.variadic_index >= 0 || proto.params.size() > 8 ||
                 proto.param_types.size() != proto.params.size()) {
                 continue;
@@ -926,14 +929,26 @@ bool Emitter::emit(const Chunk& program, const std::string& path, std::string& e
                 FunctionType::get(i32_type, {pointer_type, i32_type, pointer_type}, false),
                 Function::ExternalLinkage, "DllMain", module.get());
             BasicBlock* dll_block = BasicBlock::Create(context, "entry", dll_function);
+            BasicBlock* dll_call = BasicBlock::Create(context, "dll_main", dll_function);
+            BasicBlock* dll_done = BasicBlock::Create(context, "done", dll_function);
             IRBuilder<> dll_builder(dll_block);
             Value* hinstance =
                 dll_builder.CreatePtrToInt(&*dll_function->arg_begin(), i64_type);
-            Value* reason = dll_builder.CreateZExt(
-                &*(dll_function->arg_begin() + 1), i64_type);
+            Value* reason32 = &*(dll_function->arg_begin() + 1);
+            Value* reason = dll_builder.CreateZExt(reason32, i64_type);
             Value* reserved =
                 dll_builder.CreatePtrToInt(&*(dll_function->arg_begin() + 2), i64_type);
+            // only process-level events reach Jaco: calling arbitrary code for
+            // every thread under the loader lock is the risky part
+            dll_builder.CreateCondBr(
+                dll_builder.CreateOr(
+                    dll_builder.CreateICmpEQ(reason32, ConstantInt::get(i32_type, 1)),
+                    dll_builder.CreateICmpEQ(reason32, ConstantInt::get(i32_type, 0))),
+                dll_call, dll_done);
+            dll_builder.SetInsertPoint(dll_call);
             call_dll_main(dll_builder, hinstance, reason, reserved);
+            dll_builder.CreateBr(dll_done);
+            dll_builder.SetInsertPoint(dll_done);
             dll_builder.CreateRet(ConstantInt::get(i32_type, 1));
         }
         return true;

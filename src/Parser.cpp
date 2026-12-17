@@ -112,6 +112,12 @@ NodePtr Parser::parse_program() {
 
 NodePtr Parser::parse_item() {
     int line = current().line;
+    if (check("export") && peek(1).text == "fn") {
+        advance();
+        NodePtr function = parse_function();
+        function->text = function->text.empty() ? "export" : "export " + function->text;
+        return function;
+    }
     if (check("static") || check("volatile")) {
         advance();
         return parse_item();

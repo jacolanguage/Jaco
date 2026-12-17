@@ -211,7 +211,7 @@ sources = ["source"]
 targets = ["llvm"]
 ```
 
-Every top-level function becomes a C-callable export with its Jaco name, using
+Every `export fn` becomes a C-callable export with its Jaco name, using
 a C ABI (`i64`/`i32`/... integers, `bool`, `f64`/`f32`, `string` as `char*`,
 `T*` and `T&` as pointers). `dll_main`, if defined, runs when the library
 loads (a DLL process attach / a `.so` constructor). A program that depends on a
