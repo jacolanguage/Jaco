@@ -12,8 +12,8 @@ namespace windows {
         BOOL IsWindowVisible(HWND window);
         i32 GetWindowTextLengthA(HWND window);
         BOOL SetWindowTextA(HWND window, LPCSTR text);
-        HWND GetConsoleWindow();
-        BOOL SetConsoleTitleA(LPCSTR title);
+        HWND GetDesktopWindow();
+        BOOL MessageBeep(UINT type);
     }
 
     const i32 SM_CXSCREEN = 0;

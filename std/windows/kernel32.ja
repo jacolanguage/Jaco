@@ -1,26 +1,96 @@
-// kernel32: files, processes, threads, modules and memory management.
-// Types and constants come from std/windows.
+// kernel32: files, processes, threads, synchronization, modules, memory,
+// environment and console. Types and constants come from std/windows.
 namespace std {
 namespace windows {
     extern "C" from "kernel32" {
+        // process and thread
         DWORD GetCurrentProcessId();
-        HMODULE GetModuleHandleA(LPCSTR name);
-        u64 GetTickCount64();
-        void Sleep(DWORD millis);
         DWORD GetCurrentThreadId();
-        DWORD GetLastError();
-        HANDLE GetStdHandle(DWORD which);
-        BOOL ReadFile(HANDLE file, LPVOID buffer, DWORD count, DWORD* read, LPVOID overlapped);
-        BOOL WriteFile(HANDLE file, LPVOID buffer, DWORD count, DWORD* written, LPVOID overlapped);
-        HANDLE CreateFileA(LPCSTR path, DWORD access, DWORD share, LPVOID security,
-                           DWORD creation, DWORD flags, HANDLE from_file);
-        BOOL CloseHandle(HANDLE object);
-        HMODULE LoadLibraryA(LPCSTR name);
-        LPVOID GetProcAddress(HMODULE library, LPCSTR name);
-        BOOL FreeLibrary(HMODULE library);
+        HANDLE GetCurrentProcess();
+        HANDLE GetCurrentThread();
+        DWORD GetProcessId(HANDLE process);
+        DWORD GetThreadId(HANDLE thread);
+        HANDLE OpenProcess(DWORD access, BOOL inherit, DWORD process_id);
+        BOOL GetExitCodeProcess(HANDLE process, DWORD* exit_code);
+        BOOL TerminateProcess(HANDLE process, UINT exit_code);
+        void ExitProcess(UINT exit_code);
         HANDLE CreateThread(LPVOID attributes, i64 stack_size, LPVOID start,
                             LPVOID parameter, DWORD flags, DWORD* thread_id);
         DWORD WaitForSingleObject(HANDLE object, DWORD millis);
+        DWORD WaitForMultipleObjects(DWORD count, LPVOID handles, BOOL wait_all, DWORD millis);
+        void Sleep(DWORD millis);
+        u32 GetTickCount();
+        u64 GetTickCount64();
+        BOOL QueryPerformanceCounter(i64* counter);
+        BOOL QueryPerformanceFrequency(i64* frequency);
+        BOOL Beep(DWORD frequency, DWORD duration);
+
+        // synchronization objects
+        HANDLE CreateMutexA(LPVOID attributes, BOOL initial_owner, LPCSTR name);
+        HANDLE OpenMutexA(DWORD access, BOOL inherit, LPCSTR name);
+        BOOL ReleaseMutex(HANDLE mutex);
+        HANDLE CreateEventA(LPVOID attributes, BOOL manual_reset, BOOL initial_state, LPCSTR name);
+        BOOL SetEvent(HANDLE event);
+        BOOL ResetEvent(HANDLE event);
+        HANDLE CreateSemaphoreA(LPVOID attributes, i32 initial, i32 maximum, LPCSTR name);
+        BOOL ReleaseSemaphore(HANDLE semaphore, i32 release, i32* previous);
+
+        // modules and handles
+        HMODULE GetModuleHandleA(LPCSTR name);
+        HMODULE LoadLibraryA(LPCSTR name);
+        LPVOID GetProcAddress(HMODULE library, LPCSTR name);
+        BOOL FreeLibrary(HMODULE library);
+        BOOL CloseHandle(HANDLE object);
+        BOOL DuplicateHandle(HANDLE process, HANDLE source, HANDLE target_process,
+                             HANDLE* target, DWORD access, BOOL inherit, DWORD options);
+        DWORD GetLastError();
+        void SetLastError(DWORD code);
+
+        // console
+        HANDLE GetStdHandle(DWORD which);
+        BOOL SetStdHandle(DWORD which, HANDLE handle);
+        HWND GetConsoleWindow();
+        BOOL SetConsoleTitleA(LPCSTR title);
+        BOOL AllocConsole();
+        BOOL FreeConsole();
+        BOOL AttachConsole(DWORD process_id);
+
+        // files
+        HANDLE CreateFileA(LPCSTR path, DWORD access, DWORD share, LPVOID security,
+                           DWORD creation, DWORD flags, HANDLE from_file);
+        BOOL ReadFile(HANDLE file, LPVOID buffer, DWORD count, DWORD* read, LPVOID overlapped);
+        BOOL WriteFile(HANDLE file, LPVOID buffer, DWORD count, DWORD* written, LPVOID overlapped);
+        DWORD GetFileSize(HANDLE file, DWORD* high);
+        DWORD SetFilePointer(HANDLE file, i32 distance, i32* high, DWORD method);
+        BOOL FlushFileBuffers(HANDLE file);
+        BOOL DeleteFileA(LPCSTR path);
+        BOOL CopyFileA(LPCSTR from, LPCSTR to, BOOL fail_if_exists);
+        BOOL MoveFileA(LPCSTR from, LPCSTR to);
+        BOOL CreateDirectoryA(LPCSTR path, LPVOID security);
+        BOOL RemoveDirectoryA(LPCSTR path);
+        DWORD GetFileAttributesA(LPCSTR path);
+        BOOL SetFileAttributesA(LPCSTR path, DWORD attributes);
+        DWORD GetCurrentDirectoryA(DWORD size, LPCSTR buffer);
+        BOOL SetCurrentDirectoryA(LPCSTR path);
+        BOOL CreatePipe(HANDLE* read, HANDLE* write, LPVOID attributes, DWORD size);
+
+        // memory
+        HANDLE GetProcessHeap();
+        LPVOID HeapAlloc(HANDLE heap, DWORD flags, u64 bytes);
+        LPVOID HeapReAlloc(HANDLE heap, DWORD flags, LPVOID memory, u64 bytes);
+        BOOL HeapFree(HANDLE heap, DWORD flags, LPVOID memory);
+        LPVOID VirtualAlloc(LPVOID address, u64 size, DWORD type, DWORD protect);
+        BOOL VirtualFree(LPVOID address, u64 size, DWORD type);
+        void RtlMoveMemory(LPVOID destination, LPVOID source, u64 length);
+        void RtlZeroMemory(LPVOID destination, u64 length);
+
+        // environment and command line
+        string GetCommandLineA();
+        DWORD GetEnvironmentVariableA(LPCSTR name, LPCSTR buffer, DWORD size);
+        BOOL SetEnvironmentVariableA(LPCSTR name, LPCSTR value);
+        DWORD ExpandEnvironmentStringsA(LPCSTR source, LPCSTR buffer, DWORD size);
+        BOOL GetComputerNameA(LPCSTR buffer, DWORD* size);
+        BOOL GetUserNameA(LPCSTR buffer, DWORD* size);
     }
 
     const i64 INVALID_HANDLE_VALUE = -1;
@@ -29,8 +99,27 @@ namespace windows {
     const i32 STD_ERROR_HANDLE = -12;
     const i32 GENERIC_READ = 0x80000000;
     const i32 GENERIC_WRITE = 0x40000000;
-    const i32 OPEN_EXISTING = 3;
+    const i32 FILE_SHARE_READ = 1;
+    const i32 FILE_SHARE_WRITE = 2;
+    const i32 CREATE_NEW = 1;
     const i32 CREATE_ALWAYS = 2;
+    const i32 OPEN_EXISTING = 3;
+    const i32 OPEN_ALWAYS = 4;
+    const i32 TRUNCATE_EXISTING = 5;
+    const i32 FILE_BEGIN = 0;
+    const i32 FILE_CURRENT = 1;
+    const i32 FILE_END = 2;
     const i32 INFINITE = -1;
+    const i32 WAIT_OBJECT_0 = 0;
+    const i32 WAIT_TIMEOUT = 258;
+    const i32 MEM_COMMIT = 0x1000;
+    const i32 MEM_RESERVE = 0x2000;
+    const i32 MEM_RELEASE = 0x8000;
+    const i32 PAGE_READWRITE = 4;
+    const i32 HEAP_ZERO_MEMORY = 8;
+    const i32 PROCESS_ALL_ACCESS = 0x1FFFFF;
+    const i32 INVALID_FILE_ATTRIBUTES = -1;
+    const i32 FILE_ATTRIBUTE_NORMAL = 0x80;
+    const i32 FILE_ATTRIBUTE_DIRECTORY = 0x10;
 }
 }
