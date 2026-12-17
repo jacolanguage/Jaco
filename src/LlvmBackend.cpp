@@ -2328,6 +2328,10 @@ bool Emitter::compile_function(int proto_index, std::string& error) {
                     name == "__os" || name == "__pow" || name == "__sin" || name == "__cos" ||
                     name == "__log" || name == "__exp" || name == "__tan" || name == "syscall" ||
                     name == "__bind_extern" || name == "__type" ||
+                    name == "__peek_i32" || name == "__poke_i32" ||
+                    name == "__peek_i64" || name == "__poke_i64" ||
+                    name == "__peek_f32" || name == "__poke_f32" ||
+                    name == "__peek_f64" || name == "__poke_f64" ||
                     name == "std.io.println" || name == "std.io.print") {
                     function_names[static_cast<size_t>(eval_depth)] = name;
                     meta[static_cast<size_t>(eval_depth)].kind = Kind::Int;
@@ -2928,6 +2932,63 @@ bool Emitter::compile_function(int proto_index, std::string& error) {
                     // the extern binding is resolved at compile time
                     builder.CreateStore(ConstantInt::get(i64_type, 0), temp(callee_index));
                     meta[static_cast<size_t>(callee_index)].kind = Kind::Null;
+                    eval_depth = callee_index + 1;
+                    break;
+                }
+                if (name.rfind("__peek_", 0) == 0 || name.rfind("__poke_", 0) == 0) {
+                    // a raw load/store through base + offset, like the VM
+                    bool is_poke = name.rfind("__poke_", 0) == 0;
+                    std::string suffix = name.substr(7);
+                    int wanted = is_poke ? 3 : 2;
+                    if (arg_count != wanted) {
+                        return fail(name + " needs " + std::to_string(wanted) + " arguments");
+                    }
+                    Value* base = builder.CreateIntToPtr(load(callee_index + 1),
+                                                         PointerType::get(context, 0));
+                    Value* offset = load(callee_index + 2);
+                    Value* address = builder.CreateGEP(Type::getInt8Ty(context), base, offset);
+                    Type* value_type = suffix == "f64" ? double_type
+                                     : suffix == "f32" ? Type::getFloatTy(context)
+                                     : suffix == "i64" ? i64_type
+                                                       : Type::getInt32Ty(context);
+                    if (is_poke) {
+                        Value* stored = load(callee_index + 3);
+                        Kind value_kind = meta[static_cast<size_t>(callee_index + 3)].kind;
+                        if (suffix == "f64") {
+                            stored = value_kind == Kind::Float
+                                ? builder.CreateBitCast(stored, double_type)
+                                : builder.CreateSIToFP(stored, double_type);
+                        } else if (suffix == "f32") {
+                            stored = value_kind == Kind::Float
+                                ? builder.CreateBitCast(stored, double_type)
+                                : builder.CreateSIToFP(stored, double_type);
+                            stored = builder.CreateFPTrunc(stored, value_type);
+                        } else if (suffix == "i32") {
+                            stored = builder.CreateTrunc(stored, value_type);
+                        }
+                        builder.CreateStore(stored, address);
+                        builder.CreateStore(ConstantInt::get(i64_type, 0), temp(callee_index));
+                        meta[static_cast<size_t>(callee_index)] = Meta{};
+                        meta[static_cast<size_t>(callee_index)].kind = Kind::Null;
+                    } else {
+                        Value* loaded = builder.CreateLoad(value_type, address);
+                        Meta result_meta;
+                        if (suffix == "i32") {
+                            loaded = builder.CreateSExt(loaded, i64_type);
+                            result_meta.kind = Kind::Int;
+                        } else if (suffix == "f64") {
+                            loaded = builder.CreateBitCast(loaded, i64_type);
+                            result_meta.kind = Kind::Float;
+                        } else if (suffix == "f32") {
+                            loaded = builder.CreateBitCast(
+                                builder.CreateFPExt(loaded, double_type), i64_type);
+                            result_meta.kind = Kind::Float;
+                        } else {
+                            result_meta.kind = Kind::Int;
+                        }
+                        builder.CreateStore(loaded, temp(callee_index));
+                        meta[static_cast<size_t>(callee_index)] = result_meta;
+                    }
                     eval_depth = callee_index + 1;
                     break;
                 }

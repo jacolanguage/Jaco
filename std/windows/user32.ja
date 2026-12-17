@@ -141,12 +141,15 @@ namespace windows {
         BOOL SetForegroundWindow(HWND window);
         HWND GetDesktopWindow();
         HWND FindWindowA(char* class_name, char* window_name);
+        i32 GetClassNameA(HWND window, i8* name, i32 max);
         u32 GetWindowThreadProcessId(HWND window, LPVOID process_id);
         i32 GetWindowTextA(HWND window, i8* text, i32 max);
         i32 GetWindowTextLengthA(HWND window);
         BOOL SetWindowTextA(HWND window, char* text);
         LONG_PTR GetWindowLongPtrA(HWND window, i32 index);
         LONG_PTR SetWindowLongPtrA(HWND window, i32 index, LONG_PTR value);
+        LONG_PTR GetClassLongPtrA(HWND window, i32 index);
+        LONG_PTR SetClassLongPtrA(HWND window, i32 index, LONG_PTR value);
         BOOL GetWindowRect(HWND window, LPVOID rect);
         BOOL GetClientRect(HWND window, LPVOID rect);
         BOOL ClientToScreen(HWND window, LPVOID point);
@@ -167,7 +170,11 @@ namespace windows {
         BOOL WaitMessage();
         void PostQuitMessage(i32 code);
         BOOL PostMessageA(HWND window, u32 message, WPARAM wparam, LPARAM lparam);
+        BOOL PostThreadMessageA(u32 thread, u32 message, WPARAM wparam, LPARAM lparam);
+        u32 GetMessagePos();
         LRESULT SendMessageA(HWND window, u32 message, WPARAM wparam, LPARAM lparam);
+        LRESULT SendMessageTimeoutA(HWND window, u32 message, WPARAM wparam, LPARAM lparam,
+                                    u32 flags, u32 timeout, LPVOID result);
         u32 RegisterWindowMessageA(char* name);
         BOOL InvalidateRect(HWND window, LPVOID rect, BOOL erase);
         BOOL RedrawWindow(HWND window, LPVOID rect, HRGN region, u32 flags);
@@ -199,6 +206,8 @@ namespace windows {
         i16 GetKeyState(i32 key);
         i16 GetAsyncKeyState(i32 key);
         BOOL GetKeyboardState(i8* state);
+        u32 MapVirtualKeyA(u32 code, u32 type);
+        i32 GetKeyNameTextA(i32 lparam, i8* buffer, i32 size);
         HWND SetCapture(HWND window);
         BOOL ReleaseCapture();
         HWND GetCapture();
@@ -233,6 +242,8 @@ namespace windows {
         HANDLE LoadImageA(HINSTANCE instance, char* name, u32 type, i32 width, i32 height,
                           u32 flags);
         i32 LoadStringA(HINSTANCE instance, u32 id, i8* buffer, i32 max);
+        HANDLE LoadAcceleratorsA(HINSTANCE instance, char* name);
+        i32 TranslateAcceleratorA(HWND window, HANDLE table, LPVOID message);
 
         // menus
         HMENU CreateMenu();
@@ -244,10 +255,23 @@ namespace windows {
         BOOL DeleteMenu(HMENU menu, u32 position, u32 flags);
         BOOL SetMenu(HWND window, HMENU menu);
         HMENU GetMenu(HWND window);
+        HMENU GetSubMenu(HMENU menu, i32 position);
+        i32 GetMenuStringA(HMENU menu, u32 item, i8* buffer, i32 max, u32 flags);
+        BOOL CheckMenuRadioItem(HMENU menu, u32 first, u32 last, u32 checked, u32 flags);
+        BOOL SetMenuDefaultItem(HMENU menu, u32 item, u32 by_position);
         BOOL DrawMenuBar(HWND window);
         BOOL TrackPopupMenu(HMENU menu, u32 flags, i32 x, i32 y, i32 reserved,
                             HWND window, LPVOID rect);
         HMENU GetSystemMenu(HWND window, BOOL revert);
+
+        // scrollbars and monitors
+        i32 SetScrollInfo(HWND window, i32 bar, LPVOID info, BOOL redraw);
+        BOOL GetScrollInfo(HWND window, i32 bar, LPVOID info);
+        HMONITOR MonitorFromWindow(HWND window, u32 flags);
+        HMONITOR MonitorFromPoint(POINT point, u32 flags);
+        BOOL GetMonitorInfoA(HMONITOR monitor, LPVOID info);
+        i32 DrawTextExA(HDC device, char* text, i32 count, LPVOID rect, u32 format,
+                        LPVOID params);
 
         // clipboard
         BOOL OpenClipboard(HWND window);
@@ -686,8 +710,22 @@ namespace windows {
     const u32 DT_BOTTOM = 8;
     const u32 DT_WORDBREAK = 0x10;
     const u32 DT_SINGLELINE = 0x20;
+    const u32 DT_NOCLIP = 0x100;
     const u32 DT_NOPREFIX = 0x800;
     const u32 DT_END_ELLIPSIS = 0x8000;
+
+    // menu flags
+    const u32 MF_STRING = 0;
+    const u32 MF_GRAYED = 1;
+    const u32 MF_CHECKED = 8;
+    const u32 MF_POPUP = 0x10;
+    const u32 MF_SEPARATOR = 0x800;
+    const u32 TPM_LEFTALIGN = 0;
+    const u32 TPM_CENTERALIGN = 4;
+    const u32 TPM_RIGHTALIGN = 8;
+    const u32 TPM_LEFTBUTTON = 0;
+    const u32 TPM_RIGHTBUTTON = 2;
+    const i32 CW_USEDEFAULT = -2147483648;
 
     // system colors
     const i32 COLOR_SCROLLBAR = 0;
@@ -769,6 +807,17 @@ namespace windows {
     const u32 SB_VERT = 1;
     const u32 SB_CTL = 2;
     const u32 SB_BOTH = 3;
+    const u32 SIF_RANGE = 1;
+    const u32 SIF_PAGE = 2;
+    const u32 SIF_POS = 4;
+    const u32 SIF_DISABLENOSCROLL = 8;
+    const u32 SIF_TRACKPOS = 0x10;
+    const u32 SIF_ALL = 0x17;
+
+    // monitors
+    const u32 MONITOR_DEFAULTTONULL = 0;
+    const u32 MONITOR_DEFAULTTOPRIMARY = 1;
+    const u32 MONITOR_DEFAULTTONEAREST = 2;
 
     // edit control messages
     const u32 EM_GETSEL = 0x00B0;

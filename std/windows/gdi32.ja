@@ -120,8 +120,10 @@ namespace windows {
         u32 GetTextColor(HDC device);
         u32 SetBkColor(HDC device, u32 color);
         i32 SetBkMode(HDC device, i32 mode);
+        u32 SetTextAlign(HDC device, u32 align);
         BOOL TextOutA(HDC device, i32 x, i32 y, char* text, i32 count);
         BOOL GetTextExtentPoint32A(HDC device, char* text, i32 count, LPVOID size);
+        BOOL GetTextMetricsA(HDC device, LPVOID metrics);
 
         // drawing
         BOOL MoveToEx(HDC device, i32 x, i32 y, LPVOID point);
@@ -130,16 +132,26 @@ namespace windows {
         BOOL Ellipse(HDC device, i32 left, i32 top, i32 right, i32 bottom);
         BOOL RoundRect(HDC device, i32 left, i32 top, i32 right, i32 bottom,
                        i32 width, i32 height);
+        BOOL Arc(HDC device, i32 left, i32 top, i32 right, i32 bottom,
+                 i32 start_x, i32 start_y, i32 end_x, i32 end_y);
+        BOOL Chord(HDC device, i32 left, i32 top, i32 right, i32 bottom,
+                   i32 start_x, i32 start_y, i32 end_x, i32 end_y);
         BOOL Polygon(HDC device, LPVOID points, i32 count);
         BOOL Polyline(HDC device, LPVOID points, i32 count);
         u32 SetPixel(HDC device, i32 x, i32 y, u32 color);
         u32 GetPixel(HDC device, i32 x, i32 y);
+        BOOL FloodFill(HDC device, i32 x, i32 y, u32 color);
         BOOL BitBlt(HDC destination, i32 x, i32 y, i32 width, i32 height,
                     HDC source, i32 source_x, i32 source_y, u32 operation);
         BOOL StretchBlt(HDC destination, i32 x, i32 y, i32 width, i32 height,
                         HDC source, i32 source_x, i32 source_y, i32 source_width,
                         i32 source_height, u32 operation);
         BOOL PatBlt(HDC device, i32 x, i32 y, i32 width, i32 height, u32 operation);
+        HBRUSH CreatePatternBrush(HBITMAP bitmap);
+        i32 ExcludeClipRect(HDC device, i32 left, i32 top, i32 right, i32 bottom);
+        i32 IntersectClipRect(HDC device, i32 left, i32 top, i32 right, i32 bottom);
+        i32 SelectClipRgn(HDC device, HRGN region);
+        i32 GetClipBox(HDC device, LPVOID rect);
     }
 
     // raster operations
@@ -176,6 +188,14 @@ namespace windows {
     const i32 MM_TEXT = 1;
     const i32 R2_COPYPEN = 13;
     const i32 R2_XORPEN = 7;
+    const u32 TA_NOUPDATECP = 0;
+    const u32 TA_UPDATECP = 1;
+    const u32 TA_LEFT = 0;
+    const u32 TA_RIGHT = 2;
+    const u32 TA_CENTER = 6;
+    const u32 TA_TOP = 0;
+    const u32 TA_BOTTOM = 8;
+    const u32 TA_BASELINE = 24;
 
     // stock objects
     const i32 WHITE_BRUSH = 0;

@@ -236,6 +236,54 @@ namespace windows {
         BOOL GetComputerNameA(i8* buffer, LPVOID size);
         u32 GetVersion();
         i32 lstrlenA(char* text);
+        i64 GetEnvironmentStringsA();
+        BOOL FreeEnvironmentStringsA(i64 strings);
+        void GetStartupInfoA(LPVOID info);
+
+        // text encoding and message text
+        i32 MultiByteToWideChar(u32 code_page, u32 flags, char* source, i32 source_length,
+                               i16* destination, i32 destination_length);
+        i32 WideCharToMultiByte(u32 code_page, u32 flags, i16* source, i32 source_length,
+                               i8* destination, i32 destination_length, char* default_char,
+                               LPVOID used_default);
+        u32 GetACP();
+        u32 GetOEMCP();
+        BOOL GetCPInfo(u32 code_page, LPVOID info);
+        u32 FormatMessageA(u32 flags, LPVOID source, u32 message_id, u32 language,
+                           i8* buffer, u32 size, LPVOID arguments);
+        i32 lstrcpyA(i8* destination, char* source);
+        i32 lstrcatA(i8* destination, char* source);
+        i32 lstrcmpA(char* left, char* right);
+        i32 lstrcmpiA(char* left, char* right);
+
+        // critical sections (shared memory)
+        void InitializeCriticalSection(LPVOID section);
+        BOOL InitializeCriticalSectionAndSpinCount(LPVOID section, u32 spin);
+        void EnterCriticalSection(LPVOID section);
+        void LeaveCriticalSection(LPVOID section);
+        BOOL TryEnterCriticalSection(LPVOID section);
+        void DeleteCriticalSection(LPVOID section);
+
+        // more files
+        BOOL GetFileSizeEx(HANDLE file, LPVOID size);
+        BOOL SetFilePointerEx(HANDLE file, i64 distance, LPVOID new_position, u32 method);
+        u32 GetFileType(HANDLE file);
+
+        // process information
+        BOOL GetProcessTimes(HANDLE process, LPVOID creation, LPVOID exit_time,
+                             LPVOID kernel, LPVOID user);
+        BOOL GetSystemTimes(LPVOID idle, LPVOID kernel, LPVOID user);
+        BOOL QueryFullProcessImageNameA(HANDLE process, u32 flags, i8* name, LPVOID size);
+        BOOL IsWow64Process(HANDLE process, LPVOID wow64);
+        BOOL GetModuleHandleExA(u32 flags, char* name, LPVOID module);
+        u32 SetErrorMode(u32 mode);
+        u64 VirtualQuery(LPVOID address, LPVOID info, u64 length);
+
+        // toolhelp snapshots (the entry structs have inline arrays, so they are
+        // raw buffers - see the PROCESSENTRY32 offsets below)
+        HANDLE CreateToolhelp32Snapshot(u32 flags, u32 process_id);
+        BOOL Process32First(HANDLE snapshot, LPVOID entry);
+        BOOL Process32Next(HANDLE snapshot, LPVOID entry);
     }
 
    // win32_find_dataa is a fixed layout with two inline string arrays, which a
@@ -344,5 +392,59 @@ namespace windows {
     const u32 ERROR_BROKEN_PIPE = 109;
     const u32 ERROR_ALREADY_EXISTS = 183;
     const u32 ERROR_MORE_DATA = 234;
+
+    // code pages and message formatting
+    const u32 CP_ACP = 0;
+    const u32 CP_OEMCP = 1;
+    const u32 CP_UTF8 = 65001;
+    const u32 MB_PRECOMPOSED = 1;
+    const u32 WC_NO_BEST_FIT_CHARS = 0x400;
+    const u32 FORMAT_MESSAGE_ALLOCATE_BUFFER = 0x100;
+    const u32 FORMAT_MESSAGE_IGNORE_INSERTS = 0x200;
+    const u32 FORMAT_MESSAGE_FROM_HMODULE = 0x800;
+    const u32 FORMAT_MESSAGE_FROM_SYSTEM = 0x1000;
+    const u32 LANG_NEUTRAL = 0;
+
+    // file types
+    const u32 FILE_TYPE_UNKNOWN = 0;
+    const u32 FILE_TYPE_DISK = 1;
+    const u32 FILE_TYPE_CHAR = 2;
+    const u32 FILE_TYPE_PIPE = 3;
+
+    // a critical section is opaque: allocate CRITICAL_SECTION_SIZE bytes
+    const i32 CRITICAL_SECTION_SIZE = 40;
+
+    // toolhelp snapshots
+    const u32 TH32CS_SNAPHEAPLIST = 1;
+    const u32 TH32CS_SNAPPROCESS = 2;
+    const u32 TH32CS_SNAPTHREAD = 4;
+    const u32 TH32CS_SNAPMODULE = 8;
+    const u32 TH32CS_SNAPALL = 15;
+    const u32 TH32CS_INHERIT = 0x80000000;
+
+    // processentry32 has an inline char array, which a Jaco struct cannot
+    // hold: allocate PROCESSENTRY32_SIZE bytes, set dwSize, read fields here
+    const i32 PROCESSENTRY32_SIZE = 304;
+    const i32 PROCESSENTRY32_SIZE_FIELD = 0;
+    const i32 PROCESSENTRY32_PROCESS_ID = 8;
+    const i32 PROCESSENTRY32_HEAP_ID = 16;
+    const i32 PROCESSENTRY32_MODULE_ID = 24;
+    const i32 PROCESSENTRY32_THREADS = 28;
+    const i32 PROCESSENTRY32_PARENT_ID = 32;
+    const i32 PROCESSENTRY32_PRIORITY = 36;
+    const i32 PROCESSENTRY32_FLAGS = 40;
+    const i32 PROCESSENTRY32_EXE_FILE = 44;
+
+    fn process_entry_new() -> i64 {
+        i64 entry = alloc(PROCESSENTRY32_SIZE);
+        zero(entry, PROCESSENTRY32_SIZE);
+        poke_i32(entry, PROCESSENTRY32_SIZE_FIELD, PROCESSENTRY32_SIZE);
+        return entry;
+    }
+
+    fn process_entry_id(i64 entry) -> u32 { return peek_u32(entry, PROCESSENTRY32_PROCESS_ID) }
+    fn process_entry_parent_id(i64 entry) -> u32 { return peek_u32(entry, PROCESSENTRY32_PARENT_ID) }
+    fn process_entry_threads(i64 entry) -> u32 { return peek_u32(entry, PROCESSENTRY32_THREADS) }
+    fn process_entry_name(i64 entry) -> string { return peek_string(entry, PROCESSENTRY32_EXE_FILE) }
 }
 }

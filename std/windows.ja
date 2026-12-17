@@ -70,6 +70,8 @@ namespace windows {
     typedef i64 HMENU;
     typedef i64 HKEY;
     typedef i64 HKL;
+    typedef i64 HMONITOR;
+    typedef i64 HHOOK;
 
     // pointers and strings
     typedef i64 LPVOID;

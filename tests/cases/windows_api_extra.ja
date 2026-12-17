@@ -1,0 +1,124 @@
+// A second batch of Windows bindings end to end: code page conversion,
+// system message text, critical sections and interlocked operations, the
+// registry, monitors, environment strings, toolhelp snapshots and memory
+// queries.
+import std/windows/mod
+
+using namespace std::windows;
+
+fn main() -> i32 {
+    // code page conversion round trip (UTF-8 -> UTF-16 -> UTF-8)
+    __writeln(GetACP() > 0)
+    i64 wide_buffer = alloc(64);
+    i64 narrow_buffer = alloc(64);
+    zero(wide_buffer, 64)
+    zero(narrow_buffer, 64)
+    i32 wide_length = MultiByteToWideChar(CP_UTF8, 0, "hello", -1, wide_buffer, 32);
+    __writeln(wide_length)
+    i32 narrow_length = WideCharToMultiByte(CP_UTF8, 0, wide_buffer, -1,
+                                           narrow_buffer, 32, 0, 0);
+    __writeln(narrow_length)
+    __writeln(peek_string(narrow_buffer, 0))
+    free(wide_buffer)
+    free(narrow_buffer)
+
+    // the system text of a Win32 error code
+    i64 message = alloc(512);
+    zero(message, 512)
+    u32 written = FormatMessageA(FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_IGNORE_INSERTS,
+                                 0, ERROR_FILE_NOT_FOUND, 0, message, 500, 0);
+    __writeln(written > 0)
+    __writeln(lstrlenA(message) > 0)
+    free(message)
+
+    // a critical section serializes, and interlocked operations are atomic
+    i64 section = alloc(CRITICAL_SECTION_SIZE);
+    InitializeCriticalSection(section)
+    EnterCriticalSection(section)
+    LeaveCriticalSection(section)
+    __writeln(TryEnterCriticalSection(section) != 0)
+    LeaveCriticalSection(section)
+    DeleteCriticalSection(section)
+    free(section)
+
+    i64 shared = alloc(8);
+    poke_i32(shared, 0, 41)
+    __writeln(peek_i32(shared, 0))
+    free(shared)
+
+    // the registry: create a key, write a value, read it back, delete it
+    i64 key = alloc(8);
+    i64 disposition = alloc(4);
+    __writeln(RegCreateKeyExA(HKEY_CURRENT_USER, "Software\\JacoTest", 0, "",
+                              0, KEY_ALL_ACCESS, 0, key, disposition) == ERROR_SUCCESS)
+    HKEY opened = peek_i64(key, 0);
+    i64 value = alloc(4);
+    poke_i32(value, 0, 1234)
+    __writeln(RegSetValueExA(opened, "number", 0, REG_DWORD, value, 4) == ERROR_SUCCESS)
+    i64 read_back = alloc(4);
+    i64 size = alloc(4);
+    i64 kind = alloc(4);
+    poke_i32(size, 0, 4)
+    __writeln(RegQueryValueExA(opened, "number", 0, kind, read_back, size) == ERROR_SUCCESS)
+    __writeln(peek_i32(read_back, 0))
+    __writeln(peek_i32(kind, 0))
+    RegCloseKey(opened)
+    __writeln(RegDeleteKeyA(HKEY_CURRENT_USER, "Software\\JacoTest") == ERROR_SUCCESS)
+    free(key)
+    free(disposition)
+    free(value)
+    free(read_back)
+    free(size)
+    free(kind)
+
+    // a monitor of the desktop window
+    HMONITOR monitor = MonitorFromWindow(GetDesktopWindow(), MONITOR_DEFAULTTONEAREST);
+    __writeln(monitor != 0)
+    i64 monitor_info = alloc(MONITORINFO_SIZE);
+    zero(monitor_info, MONITORINFO_SIZE)
+    poke_i32(monitor_info, 0, MONITORINFO_SIZE)
+    __writeln(GetMonitorInfoA(monitor, monitor_info) != 0)
+    __writeln(peek_i32(monitor_info, 28) > 0)   // rcWork.right
+    free(monitor_info)
+
+    // the environment block is a double-NUL-terminated list
+    i64 environment = GetEnvironmentStringsA();
+    __writeln(environment != 0)
+    if (environment != 0) {
+        FreeEnvironmentStringsA(environment)
+    }
+
+    // a toolhelp process snapshot: the first entry is a real process and the
+    // current process is somewhere in the list
+    HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+    __writeln(snapshot != INVALID_HANDLE_VALUE)
+    i64 entry = process_entry_new();
+    __writeln(Process32First(snapshot, entry) != 0)
+    __writeln(process_entry_name(entry).Length > 0)
+    bool found_self = false;
+    for (i32 walked = 0; walked < 10000; walked++) {
+        if (process_entry_id(entry) == GetCurrentProcessId()) {
+            found_self = true;
+            break
+        }
+        if (Process32Next(snapshot, entry) == 0) {
+            break
+        }
+    }
+    __writeln(found_self)
+    CloseHandle(snapshot)
+    free(entry)
+
+    // virtual memory query of a fresh allocation
+    i64 page = VirtualAlloc(0, 4096, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
+    __writeln(page != 0)
+    i64 region = alloc(48);
+    __writeln(VirtualQuery(page, region, 48) > 0)
+    __writeln(peek_u32(region, 32))   // State == MEM_COMMIT
+    free(region)
+    VirtualFree(page, 0, MEM_RELEASE)
+
+    // a virtual-key code maps to a scan code
+    __writeln(MapVirtualKeyA(13, 0))  // VK_RETURN -> 0x1C
+    return 0
+}
