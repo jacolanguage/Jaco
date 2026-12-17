@@ -218,22 +218,35 @@ namespace string {
     }
 
     // one integer in a given base, with an optional 0x-style prefix and
-    // zero or space padding. Negative values format as their 64-bit two's
-    // complement pattern, like C's %llx.
-    fn format_int(i64 value, i64 base, bool upper, bool prefix, i64 width,
-                  bool zero_pad) -> string {
+    // zero or space padding. Digits are extracted with shifts and a mask so
+    // the 64-bit pattern is the same on the VM (128-bit exact) and the
+    // native backend (64-bit two's complement); base 10 uses the value's
+    // own text so its width and sign print exactly as usual.
+    fn format_digits(i64 value, i64 base, bool upper) -> string {
         string digits = "0123456789abcdef"
         if (upper) { digits = "0123456789ABCDEF" }
-        u64 bits = ((u64)value) & 0xFFFFFFFFFFFFFFFF
-        string body = "0"
-        if (bits != 0) {
-            body = ""
-            while (bits > 0) {
-                i64 digit = (i64)(bits % (u64)base)
-                body = digits[digit] + body
-                bits = bits / (u64)base
-            }
+        i64 bits_per_digit = 1
+        if (base == 8) { bits_per_digit = 3 }
+        if (base == 16) { bits_per_digit = 4 }
+        i64 count = (64 + bits_per_digit - 1) / bits_per_digit
+        i64 mask = base - 1
+        i64 start = count - 1
+        while (start > 0 && ((value >> (start * bits_per_digit)) & mask) == 0) {
+            start = start - 1
         }
+        string body = ""
+        i64 index = start
+        while (index >= 0) {
+            body += digits[(value >> (index * bits_per_digit)) & mask]
+            index = index - 1
+        }
+        return body
+    }
+
+    fn format_int(i64 value, i64 base, bool upper, bool prefix, i64 width,
+                  bool zero_pad) -> string {
+        string body = ""
+        if (base == 10) { body = (string)value } else { body = format_digits(value, base, upper) }
         string head = ""
         if (prefix && base == 16) { head = "0x" }
         if (prefix && base == 16 && upper) { head = "0X" }
@@ -293,7 +306,7 @@ namespace string {
         if (index < spec.Length && spec[index] == "#") { prefix = true; index++ }
         if (index < spec.Length && spec[index] == "0") { zero_pad = true; index++ }
         while (index < spec.Length && find_char("0123456789", spec[index]) >= 0) {
-            width = width * 10 + (i64)(__byte_at(spec[index], 0) - 48)
+            width = width * 10 + find_char("0123456789", spec[index])
             index++
         }
         i64 base = 10
@@ -305,7 +318,17 @@ namespace string {
             if (kind == "b") { base = 2 }
             if (kind == "o") { base = 8 }
         }
+        if (base == 10) {
+            return format_padded(to_text(value), prefix, width, zero_pad)
+        }
         return format_int((i64)value, base, upper, prefix, width, zero_pad)
+    }
+
+    fn format_padded(string body, bool prefix, i64 width, bool zero_pad) -> string {
+        i64 missing = width - body.Length
+        if (missing <= 0) { return body }
+        if (zero_pad) { return repeat("0", missing) + body }
+        return repeat(" ", missing) + body
     }
 
     fn format_array(string template, any[] values) -> string {
