@@ -134,7 +134,8 @@ void print_usage() {
         "  jaco init [directory] [--shared|--static]  create a project (a library with --shared/--static)\n"
         "  jaco version\n"
         "\n"
-        "flags: -o <path>  -O0..-O3  --backend vm|llvm  --emit-bytecode  --run  --json\n";
+        "flags: -o <path>  -O0..-O3  --backend vm|llvm  --emit-bytecode  --run  --json\n"
+        "       -D<name>[=<value>]  define a preprocessor macro (before --)\n";
 }
 
 std::vector<std::string> tail(const std::vector<std::string>& args, size_t start) {
@@ -652,6 +653,9 @@ std::string build_fingerprint(const std::string& manifest,
                               const std::vector<std::string>& targets,
                               const std::string& optimization) {
     std::string text = read_text_file(manifest) + "|" + optimization;
+    for (const auto& define : preprocessor_defines()) {
+        text += "|D" + define.first + "=" + define.second;
+    }
     for (const std::string& target : targets) {
         text += "|" + target;
     }
@@ -1631,12 +1635,25 @@ int run_cli_unchecked(int argument_count, char** argument_values) {
     }
     // --json switches diagnostics to one JSON object per line; it is a tool
     // flag, not a program argument, so it is removed before the first "--".
+    // -Dname[=value] defines a preprocessor macro the same way.
     for (size_t index = 0; index < args.size();) {
         if (args[index] == "--") {
             break;
         }
         if (args[index] == "--json") {
             set_json_diagnostics(true);
+            args.erase(args.begin() + static_cast<std::ptrdiff_t>(index));
+            continue;
+        }
+        if (args[index].size() > 2 && args[index].compare(0, 2, "-D") == 0) {
+            std::string definition = args[index].substr(2);
+            size_t equals = definition.find('=');
+            if (equals == std::string::npos) {
+                add_preprocessor_define(definition, "1");
+            } else {
+                add_preprocessor_define(definition.substr(0, equals),
+                                        definition.substr(equals + 1));
+            }
             args.erase(args.begin() + static_cast<std::ptrdiff_t>(index));
             continue;
         }

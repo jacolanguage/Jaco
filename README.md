@@ -116,6 +116,9 @@ auto inferred = 5
 Any command accepts `--json` (before a `--`): diagnostics become one JSON
 object per line on stderr, e.g.
 `{"severity":"error","message":"undefined name 'x'","file":"app.ja","line":3}`.
+`-Dname[=value]` (also before `--`) defines a preprocessor macro for every
+compiled file: `#ifdef name` sees it and `name` expands to the value (1 when no
+value is given). `jaco build` includes the defines in its rebuild fingerprint.
 
 `jaco fmt` reads `.jaformat` from the file's directory (or the nearest parent),
 like `.clang-format`: a small TOML file with `indent_width`, `max_blank_lines`

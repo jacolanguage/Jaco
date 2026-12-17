@@ -241,6 +241,25 @@ def main():
               and (dual / "build" / "obj" / "dual.o").exists(),
               "both targets build", result.stdout + result.stderr)
 
+    # command-line defines reach the preprocessor (and a value is expanded)
+    defines = BUILD / "defines"
+    write(defines / "main.ja",
+          "#ifdef FLAG\n"
+          "fn main() -> i32 { __writeln(\"on\"); return 0 }\n"
+          "#else\n"
+          "fn main() -> i32 { __writeln(\"off\"); return 0 }\n"
+          "#endif\n")
+    result = run([jaco, "run", "main.ja", "-DFLAG"], defines)
+    check(result.returncode == 0 and "on" in result.stdout,
+          "a command-line define reaches the preprocessor", result.stdout + result.stderr)
+    result = run([jaco, "run", "main.ja"], defines)
+    check(result.returncode == 0 and "off" in result.stdout,
+          "without the define the other branch is compiled", result.stdout + result.stderr)
+    write(defines / "value.ja", "fn main() -> i32 {\n    __writeln(VALUE)\n    return 0\n}\n")
+    result = run([jaco, "run", "value.ja", "-DVALUE=7"], defines)
+    check(result.returncode == 0 and "7" in result.stdout,
+          "a define value is expanded", result.stdout + result.stderr)
+
     # the library project checks live in their own script, sharing this jaco
     library_script = ROOT / "tests" / "library_test.py"
     result = run([sys.executable, str(library_script), str(Path(jaco).resolve())], ROOT)

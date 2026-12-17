@@ -9,6 +9,12 @@ namespace Jaco {
 
 namespace {
 
+// `-Dname[=value]` from the command line, shared by every preprocess call
+std::vector<std::pair<std::string, std::string>>& command_line_defines() {
+    static std::vector<std::pair<std::string, std::string>> defines;
+    return defines;
+}
+
 struct MacroDef {
     bool has_params = false;
     std::vector<std::string> params;
@@ -251,8 +257,23 @@ const std::vector<std::string>& multi_symbols() {
 
 }
 
+void add_preprocessor_define(const std::string& name, const std::string& value) {
+    command_line_defines().push_back({name, value});
+}
+
+void clear_preprocessor_defines() {
+    command_line_defines().clear();
+}
+
+std::vector<std::pair<std::string, std::string>> preprocessor_defines() {
+    return command_line_defines();
+}
+
 std::string preprocess(const std::string& source) {
     std::map<std::string, MacroDef> macros;
+    for (const auto& define : command_line_defines()) {
+        macros[define.first].body = define.second.empty() ? "1" : define.second;
+    }
 #if defined(_WIN32)
     macros["JACO_OS"].body = "\"windows\"";
     macros["JACO_OS_WINDOWS"].body = "1";
