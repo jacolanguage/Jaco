@@ -19,7 +19,6 @@ module.exports = grammar({
     $.preproc,
     'const',
     'volatile',
-    'export',
   ],
 
   word: $ => $.identifier,
@@ -110,6 +109,7 @@ module.exports = grammar({
 
     function_declaration: $ => seq(
       repeat(choice('public', 'private')),
+      optional('export'),
       'fn', field('name', $.identifier), optional($.generic_parameters),
       field('parameters', $.parameters),
       optional(seq('->', field('return_type', $.type))),

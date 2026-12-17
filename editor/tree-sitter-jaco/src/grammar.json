@@ -1115,6 +1115,18 @@
           }
         },
         {
+          "type": "CHOICE",
+          "members": [
+            {
+              "type": "STRING",
+              "value": "export"
+            },
+            {
+              "type": "BLANK"
+            }
+          ]
+        },
+        {
           "type": "STRING",
           "value": "fn"
         },
@@ -4010,10 +4022,6 @@
     {
       "type": "STRING",
       "value": "volatile"
-    },
-    {
-      "type": "STRING",
-      "value": "export"
     }
   ],
   "conflicts": [
