@@ -77,6 +77,21 @@ class Client:
         })
         return response["result"]
 
+    def references(self, uri, line, character):
+        response = self.request(600 + line, "textDocument/references", {
+            "textDocument": {"uri": uri},
+            "position": {"line": line, "character": character},
+            "context": {"includeDeclaration": True},
+        })
+        return response["result"]
+
+    def rename(self, uri, line, character, new_name):
+        return self.request(700 + line, "textDocument/rename", {
+            "textDocument": {"uri": uri},
+            "position": {"line": line, "character": character},
+            "newName": new_name,
+        })
+
     def items(self, uri, line, character):
         response = self.request(100 + line, "textDocument/completion", {
             "textDocument": {"uri": uri},
@@ -254,6 +269,27 @@ def main():
     hovered = client.hover(uri, 7, 4)
     if hovered is not None:
         print("FAIL expected no hover", hovered)
+        failures += 1
+
+    found = client.references(uri, 6, 6)   # the local `point`
+    if found is None or len(found) != 2 or \
+            any(location["range"]["start"]["line"] not in (5, 6) for location in found):
+        print("FAIL local references", found)
+        failures += 1
+    found = client.references(uri, 6, 15)  # the function `helper`
+    if found is None or len(found) != 2 or \
+            sorted(location["range"]["start"]["line"] for location in found) != [1, 6]:
+        print("FAIL function references", found)
+        failures += 1
+    edit = client.rename(uri, 6, 15, "assist")
+    edits = edit.get("result", {}).get("changes", {}).get(uri, [])
+    if len(edits) != 2 or sorted(item["range"]["start"]["line"] for item in edits) != [1, 6] or \
+            any(item["newText"] != "assist" for item in edits):
+        print("FAIL rename", edit)
+        failures += 1
+    bad = client.rename(uri, 6, 15, "not a name")
+    if "error" not in bad:
+        print("FAIL expected a rename error for an invalid name", bad)
         failures += 1
 
     if client.shutdown() != 0:

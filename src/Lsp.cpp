@@ -682,6 +682,103 @@ JsonValue definition(const DocumentIndex& index, const std::string& uri,
     return location;
 }
 
+// One whole-word occurrence of a name in the document.
+struct Occurrence {
+    int line = 0;
+    size_t start = 0;
+    size_t end = 0;
+};
+
+std::vector<Occurrence> find_word_occurrences(const std::vector<std::string>& lines,
+                                              const std::string& word) {
+    std::vector<Occurrence> occurrences;
+    if (word.empty()) {
+        return occurrences;
+    }
+    for (int line = 0; line < static_cast<int>(lines.size()); line++) {
+        const std::string& text = lines[static_cast<size_t>(line)];
+        size_t position = 0;
+        while ((position = text.find(word, position)) != std::string::npos) {
+            size_t after = position + word.size();
+            bool starts_word = position == 0 || !is_word_char(text[position - 1]);
+            bool ends_word = after >= text.size() || !is_word_char(text[after]);
+            if (starts_word && ends_word) {
+                occurrences.push_back({line, position, after});
+            }
+            position = after;
+        }
+    }
+    return occurrences;
+}
+
+// Every occurrence of the word under the cursor that resolves to the same
+// declaration (the declaration itself included). The light index is
+// per-document, so this is a same-file answer; a dynamically typed receiver
+// can make it miss uses.
+std::vector<Occurrence> matching_occurrences(const DocumentIndex& index,
+                                             const std::vector<std::string>& lines,
+                                             int line, int character) {
+    std::vector<Occurrence> matches;
+    WordTarget target = resolve_word(index, lines, line, character);
+    if (target.line == 0 || target.word.empty()) {
+        return matches;
+    }
+    for (const Occurrence& occurrence : find_word_occurrences(lines, target.word)) {
+        DocumentIndex probe = index;
+        probe.cursor_line = occurrence.line + 1;
+        WordTarget other = resolve_word(probe, lines, occurrence.line,
+                                        static_cast<int>(occurrence.start));
+        if (other.line == target.line && other.word == target.word) {
+            matches.push_back(occurrence);
+        }
+    }
+    return matches;
+}
+
+JsonValue occurrence_range(const Occurrence& occurrence) {
+    JsonValue start = JsonValue::object();
+    start.set("line", JsonValue::integer(occurrence.line));
+    start.set("character", JsonValue::integer(static_cast<long long>(occurrence.start)));
+    JsonValue end = JsonValue::object();
+    end.set("line", JsonValue::integer(occurrence.line));
+    end.set("character", JsonValue::integer(static_cast<long long>(occurrence.end)));
+    JsonValue range = JsonValue::object();
+    range.set("start", start);
+    range.set("end", end);
+    return range;
+}
+
+// Find references: every resolved occurrence of the word under the cursor.
+JsonValue references(const DocumentIndex& index, const std::string& uri,
+                     const std::vector<std::string>& lines, int line, int character) {
+    JsonValue result = JsonValue::array();
+    for (const Occurrence& occurrence : matching_occurrences(index, lines, line, character)) {
+        JsonValue location = JsonValue::object();
+        location.set("uri", JsonValue::string(uri));
+        location.set("range", occurrence_range(occurrence));
+        result.push(location);
+    }
+    return result;
+}
+
+// Rename: a workspace edit replacing every resolved occurrence.
+JsonValue rename(const DocumentIndex& index, const std::string& uri,
+                 const std::vector<std::string>& lines, int line, int character,
+                 const std::string& new_name) {
+    JsonValue edits = JsonValue::array();
+    for (const Occurrence& occurrence : matching_occurrences(index, lines, line, character)) {
+        JsonValue edit = JsonValue::object();
+        edit.set("range", occurrence_range(occurrence));
+        edit.set("newText", JsonValue::string(new_name));
+        edits.push(edit);
+    }
+    JsonValue changes = JsonValue::object();
+    changes.set(uri, edits);
+    JsonValue result = JsonValue::object();
+    result.set("changes", changes);
+    return result;
+}
+
 // Hover: the declaration of the word under the cursor as a code block.
 JsonValue hover(const DocumentIndex& index, const std::vector<std::string>& lines,
                 int line, int character) {
@@ -880,6 +977,8 @@ int run_language_server() {
             capabilities.set("completionProvider", completion);
             capabilities.set("definitionProvider", JsonValue::boolean(true));
     capabilities.set("hoverProvider", JsonValue::boolean(true));
+            capabilities.set("referencesProvider", JsonValue::boolean(true));
+            capabilities.set("renameProvider", JsonValue::boolean(true));
             capabilities.set("documentFormattingProvider", JsonValue::boolean(true));
             JsonValue server_info = JsonValue::object();
             server_info.set("name", JsonValue::string("jaco"));
@@ -954,6 +1053,39 @@ int run_language_server() {
                 std::vector<std::string> lines = split_lines(found->second);
                 DocumentIndex index = build_index(uri, found->second, line);
                 send_response(id, definition(index, uri, lines, line, character));
+            }
+        } else if (method == "textDocument/references") {
+            std::string uri = message.at("params").at("textDocument").at("uri").as_string();
+            int line = static_cast<int>(message.at("params").at("position").at("line").as_integer());
+            int character = static_cast<int>(message.at("params").at("position").at("character").as_integer());
+            auto found = documents.find(uri);
+            if (found == documents.end()) {
+                send_response(id, JsonValue::array());
+            } else {
+                std::vector<std::string> lines = split_lines(found->second);
+                DocumentIndex index = build_index(uri, found->second, line);
+                send_response(id, references(index, uri, lines, line, character));
+            }
+        } else if (method == "textDocument/rename") {
+            std::string uri = message.at("params").at("textDocument").at("uri").as_string();
+            int line = static_cast<int>(message.at("params").at("position").at("line").as_integer());
+            int character = static_cast<int>(message.at("params").at("position").at("character").as_integer());
+            std::string new_name = message.at("params").at("newName").as_string();
+            bool valid_name = !new_name.empty() &&
+                (std::isalpha(static_cast<unsigned char>(new_name[0])) ||
+                 new_name[0] == '_') &&
+                std::all_of(new_name.begin(), new_name.end(), [](char ch) {
+                    return is_word_char(ch);
+                });
+            auto found = documents.find(uri);
+            if (!valid_name) {
+                send_error(id, -32602, "'" + new_name + "' is not a valid identifier");
+            } else if (found == documents.end()) {
+                send_response(id, JsonValue());
+            } else {
+                std::vector<std::string> lines = split_lines(found->second);
+                DocumentIndex index = build_index(uri, found->second, line);
+                send_response(id, rename(index, uri, lines, line, character, new_name));
             }
         } else if (method == "textDocument/hover") {
             std::string uri = message.at("params").at("textDocument").at("uri").as_string();
