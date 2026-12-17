@@ -2,14 +2,18 @@
 
 #include <chrono>
 #include <cmath>
+#include <condition_variable>
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <memory>
+#include <mutex>
 #include <sstream>
 #include <thread>
+#include <unordered_map>
 
 #ifdef _WIN32
 #include <direct.h>
@@ -52,8 +56,45 @@ std::string kind_name(ValueKind kind) {
         case ValueKind::Class: return "class";
         case ValueKind::Function: return "function";
         case ValueKind::Native: return "native";
+        case ValueKind::Reference: return "reference";
     }
     return "unknown";
+}
+
+// Process-wide handles for the concurrency primitives. A worker thread gets
+// its own Vm; these ids are what crosses between threads (an integer in a
+// Value, or inside a std class). The registry is never destroyed because
+// worker threads may still be running at process exit.
+struct WorkerHandle {
+    std::thread thread;
+    std::shared_ptr<Value> result;
+};
+
+struct ConcurrencyRegistry {
+    std::mutex mutex;
+    std::unordered_map<long long, WorkerHandle> threads;
+    std::unordered_map<long long, std::shared_ptr<std::mutex>> mutexes;
+    std::unordered_map<long long, std::shared_ptr<std::condition_variable>> conditions;
+    long long next_id = 1;
+};
+
+ConcurrencyRegistry& concurrency_registry() {
+    static ConcurrencyRegistry* registry = new ConcurrencyRegistry();
+    return *registry;
+}
+
+std::shared_ptr<std::mutex> find_mutex(long long id) {
+    ConcurrencyRegistry& registry = concurrency_registry();
+    std::lock_guard<std::mutex> lock(registry.mutex);
+    auto found = registry.mutexes.find(id);
+    return found == registry.mutexes.end() ? nullptr : found->second;
+}
+
+std::shared_ptr<std::condition_variable> find_condition(long long id) {
+    ConcurrencyRegistry& registry = concurrency_registry();
+    std::lock_guard<std::mutex> lock(registry.mutex);
+    auto found = registry.conditions.find(id);
+    return found == registry.conditions.end() ? nullptr : found->second;
 }
 
 }
@@ -99,6 +140,111 @@ void install_standard_library(Vm& machine) {
         long long millis = arg_int(args, 0);
         if (millis > 0) {
             std::this_thread::sleep_for(std::chrono::milliseconds(millis));
+        }
+        return null_value();
+    });
+
+    // Concurrency. A spawned thread owns a fresh Vm (its own stack, frames and
+    // a snapshot of the globals) and shares only the immutable program and the
+    // values passed to it; a channel built on the mutex/condition primitives
+    // below is how values move between threads. Sharing a mutable object
+    // without a channel is a data race, and the cycle collector is still
+    // single-threaded (a stop-the-world scheme is the later step).
+    add("__thread_spawn", [](Vm& machine, std::vector<Value>& args) -> Value {
+        Value callee = args.empty() ? null_value() : args[0];
+        std::vector<Value> call_args(args.begin() + (args.empty() ? 0 : 1), args.end());
+        auto globals = machine.globals_snapshot();
+        auto result = std::make_shared<Value>(null_value());
+        ConcurrencyRegistry& registry = concurrency_registry();
+        std::lock_guard<std::mutex> lock(registry.mutex);
+        long long id = registry.next_id++;
+        registry.threads[id] = WorkerHandle{
+            std::thread([callee, call_args, globals, result]() {
+                try {
+                    Vm worker;
+                    worker.import_globals(globals);
+                    *result = worker.invoke(callee, call_args);
+                } catch (const std::exception& error) {
+                    std::cerr << "error: " << error.what() << std::endl;
+                }
+            }),
+            result};
+        return int_number(id);
+    });
+    add("__thread_join", [](Vm&, std::vector<Value>& args) -> Value {
+        long long id = arg_int(args, 0);
+        WorkerHandle handle;
+        {
+            ConcurrencyRegistry& registry = concurrency_registry();
+            std::lock_guard<std::mutex> lock(registry.mutex);
+            auto found = registry.threads.find(id);
+            if (found == registry.threads.end()) {
+                return null_value();
+            }
+            handle = std::move(found->second);
+            registry.threads.erase(found);
+        }
+        // the registry lock is released before joining, or the worker could
+        // never finish while another spawn waits
+        if (handle.thread.joinable()) {
+            handle.thread.join();
+        }
+        return handle.result ? *handle.result : null_value();
+    });
+    add("__mutex_new", [](Vm&, std::vector<Value>&) -> Value {
+        ConcurrencyRegistry& registry = concurrency_registry();
+        std::lock_guard<std::mutex> lock(registry.mutex);
+        long long id = registry.next_id++;
+        registry.mutexes[id] = std::make_shared<std::mutex>();
+        return int_number(id);
+    });
+    add("__mutex_lock", [](Vm&, std::vector<Value>& args) -> Value {
+        std::shared_ptr<std::mutex> target = find_mutex(arg_int(args, 0));
+        if (target) {
+            target->lock();
+        }
+        return null_value();
+    });
+    add("__mutex_unlock", [](Vm&, std::vector<Value>& args) -> Value {
+        std::shared_ptr<std::mutex> target = find_mutex(arg_int(args, 0));
+        if (target) {
+            target->unlock();
+        }
+        return null_value();
+    });
+    add("__mutex_try_lock", [](Vm&, std::vector<Value>& args) -> Value {
+        std::shared_ptr<std::mutex> target = find_mutex(arg_int(args, 0));
+        return bool_value(target && target->try_lock());
+    });
+    add("__cond_new", [](Vm&, std::vector<Value>&) -> Value {
+        ConcurrencyRegistry& registry = concurrency_registry();
+        std::lock_guard<std::mutex> lock(registry.mutex);
+        long long id = registry.next_id++;
+        registry.conditions[id] = std::make_shared<std::condition_variable>();
+        return int_number(id);
+    });
+    add("__cond_wait", [](Vm&, std::vector<Value>& args) -> Value {
+        std::shared_ptr<std::condition_variable> condition = find_condition(arg_int(args, 0));
+        std::shared_ptr<std::mutex> target = find_mutex(arg_int(args, 1));
+        if (condition && target) {
+            // the mutex is already locked by this thread (like pthread_cond_wait)
+            std::unique_lock<std::mutex> lock(*target, std::adopt_lock);
+            condition->wait(lock);
+            lock.release();  // it is locked again when wait returns
+        }
+        return null_value();
+    });
+    add("__cond_signal", [](Vm&, std::vector<Value>& args) -> Value {
+        std::shared_ptr<std::condition_variable> condition = find_condition(arg_int(args, 0));
+        if (condition) {
+            condition->notify_one();
+        }
+        return null_value();
+    });
+    add("__cond_broadcast", [](Vm&, std::vector<Value>& args) -> Value {
+        std::shared_ptr<std::condition_variable> condition = find_condition(arg_int(args, 0));
+        if (condition) {
+            condition->notify_all();
         }
         return null_value();
     });

@@ -1,0 +1,148 @@
+namespace std {
+// Worker threads, mutexes and channels. The VM provides the primitives
+// (__thread_spawn, __thread_join, __mutex_*, __cond_*); the native backend
+// rejects them, like __time_ms.
+//
+// A spawned function runs on its own VM: it sees a snapshot of the globals and
+// whatever values its closure captured. Captured locals are shared (not
+// copied), so pass arguments through a factory function (a fresh frame per
+// call) or a channel instead of mutating a captured variable without a lock.
+
+class thread {
+private:
+    i64 handle;
+    any result;
+    bool joined;
+
+public:
+    constructor(fn() -> any work) {
+        this->handle = __thread_spawn(work)
+        this->joined = false
+    }
+
+    // waits for the worker and returns what it returned
+    fn join() -> any {
+        if (!this->joined) {
+            this->result = __thread_join(this->handle)
+            this->joined = true
+        }
+        return this->result
+    }
+}
+
+class mutex {
+private:
+    i64 handle;
+
+public:
+    constructor() { this->handle = __mutex_new() }
+
+    fn lock() -> void { __mutex_lock(this->handle) }
+    fn unlock() -> void { __mutex_unlock(this->handle) }
+    fn try_lock() -> bool { return __mutex_try_lock(this->handle) }
+}
+
+class channel<T> {
+private:
+    i64 lock;
+    i64 not_empty;
+    i64 not_full;
+    i64 capacity;
+    T[] items;
+    i64 head;
+    bool closed;
+
+    fn stored() -> i64 { return this->items.Length - this->head }
+
+public:
+    // capacity 0 is unbounded; a bounded channel makes send wait
+    constructor(i64 capacity = 0) {
+        this->lock = __mutex_new()
+        this->not_empty = __cond_new()
+        this->not_full = __cond_new()
+        this->capacity = capacity
+        this->items = []
+        this->head = 0
+        this->closed = false
+    }
+
+    // blocks while a bounded channel is full; false when it is closed
+    fn send(T value) -> bool {
+        __mutex_lock(this->lock)
+        while (this->capacity > 0 && this->stored() >= this->capacity && !this->closed) {
+            __cond_wait(this->not_full, this->lock)
+        }
+        if (this->closed) {
+            __mutex_unlock(this->lock)
+            return false
+        }
+        this->items = this->items + [value]
+        __cond_signal(this->not_empty)
+        __mutex_unlock(this->lock)
+        return true
+    }
+
+    // blocks until a value arrives; null when it is closed and empty
+    fn receive() -> T {
+        __mutex_lock(this->lock)
+        while (this->stored() == 0 && !this->closed) {
+            __cond_wait(this->not_empty, this->lock)
+        }
+        if (this->stored() == 0) {
+            __mutex_unlock(this->lock)
+            return null
+        }
+        T value = this->items[this->head]
+        this->head = this->head + 1
+        if (this->head >= 32 && this->head * 2 >= this->items.Length) {
+            // drop the consumed prefix so a long-lived channel does not grow
+            T[] rest = []
+            for (i64 index = this->head; index < this->items.Length; index++) {
+                rest = rest + [this->items[index]]
+            }
+            this->items = rest
+            this->head = 0
+        }
+        __cond_signal(this->not_full)
+        __mutex_unlock(this->lock)
+        return value
+    }
+
+    // a non-blocking receive: null when the channel is empty
+    fn try_receive() -> T {
+        __mutex_lock(this->lock)
+        if (this->stored() == 0) {
+            __mutex_unlock(this->lock)
+            return null
+        }
+        T value = this->items[this->head]
+        this->head = this->head + 1
+        __cond_signal(this->not_full)
+        __mutex_unlock(this->lock)
+        return value
+    }
+
+    // wakes every waiting sender and receiver; queued values stay readable
+    fn close() -> void {
+        __mutex_lock(this->lock)
+        this->closed = true
+        __cond_broadcast(this->not_empty)
+        __cond_broadcast(this->not_full)
+        __mutex_unlock(this->lock)
+    }
+
+    fn is_closed() -> bool {
+        __mutex_lock(this->lock)
+        bool value = this->closed
+        __mutex_unlock(this->lock)
+        return value
+    }
+
+    fn length() -> i64 {
+        __mutex_lock(this->lock)
+        i64 count = this->stored()
+        __mutex_unlock(this->lock)
+        return count
+    }
+}
+}

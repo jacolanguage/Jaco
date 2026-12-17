@@ -56,6 +56,16 @@ void Vm::set_global(const std::string& name, Value Value) {
     global_values[name] = Value;
 }
 
+std::unordered_map<std::string, Value> Vm::globals_snapshot() const {
+    return global_values;
+}
+
+void Vm::import_globals(const std::unordered_map<std::string, Value>& values) {
+    for (const auto& pair : values) {
+        global_values.emplace(pair.first, pair.second);
+    }
+}
+
 void Vm::push(Value Value) {
     stack.push_back(Value);
 }

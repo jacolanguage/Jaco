@@ -220,6 +220,12 @@ void gc_remove_root_provider(int id) {
 
 bool gc_should_collect() {
     std::lock_guard<std::mutex> lock(heap_mutex());
+    if (root_providers().size() > 1) {
+        // another VM (thread) is alive and its stack could move while it is
+        // marked: automatic collection waits for the single-VM case until a
+        // stop-the-world scheme exists
+        return false;
+    }
     return collection_requested() || allocations_since_collection() >= collection_threshold;
 }
 

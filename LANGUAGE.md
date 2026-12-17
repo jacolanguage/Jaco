@@ -640,6 +640,49 @@ native backend emits real `syscall` instructions on Linux and calls the
 equivalent CRT functions on Windows (which has no stable syscall ABI). The
 native backend requires the syscall number to be a compile-time constant.
 
+## Threads
+
+`std/thread` exposes worker threads, mutexes and channels on top of the VM's
+concurrency primitives:
+
+```ja
+import std/thread
+
+fn worker(channel<i64> out, i64 value) -> fn() -> any {
+    return lambda() -> any => {
+        out.send(value * value)
+        return value
+    }
+}
+
+fn main() -> i32 {
+    channel<i64> results = channel()
+    thread[] workers = []
+    for (i64 index = 1; index <= 3; index++) {
+        workers = workers + [thread(worker(results, index))]
+    }
+    i64 sum = 0
+    for (i64 count = 0; count < 3; count++) {
+        sum = sum + results.receive()
+    }
+    for (i64 index = 0; index < workers.Length; index++) {
+        workers[index].join()
+    }
+    __writeln(sum)   // 1 + 4 + 9 = 14
+    return 0
+}
+```
+
+A spawned function runs on its own VM: a fresh frame stack and a snapshot of
+the globals, so global writes stay inside that worker. Values move between
+threads through a `channel<T>` (`send` / `receive` / `try_receive` / `close`);
+a `mutex` guards shared memory. Closures capture variables by reference, so a
+captured local is shared, not copied - pass per-call arguments through a
+factory function (as above) or a channel instead of mutating a captured loop
+variable. The native backend rejects the thread primitives, like `__time_ms`,
+and the cycle collector still assumes one executing VM (automatic collection is
+skipped while several are alive).
+
 ## Warnings
 
 Warnings are non-fatal: they go to stderr and compilation continues.

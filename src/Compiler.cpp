@@ -89,7 +89,9 @@ Chunk Compiler::compile(const NodePtr& program, int level, std::vector<std::stri
         "__peek_i32", "__poke_i32", "__peek_i64", "__poke_i64",
         "__peek_f32", "__poke_f32", "__peek_f64", "__poke_f64",
         "__pow", "__log", "__exp", "__sin", "__cos", "__tan", "error",
-        "__gc_objects", "__gc_collect", "syscall", "__type", "__byte_at", "__time_ms", "__sleep_ms"
+        "__gc_objects", "__gc_collect", "syscall", "__type", "__byte_at", "__time_ms", "__sleep_ms",
+        "__thread_spawn", "__thread_join", "__mutex_new", "__mutex_lock", "__mutex_unlock",
+        "__mutex_try_lock", "__cond_new", "__cond_wait", "__cond_signal", "__cond_broadcast"
     };
     for (const char* name : native_names) {
         global_names.insert(name);
@@ -525,7 +527,8 @@ bool Compiler::is_known_class(const std::string& name) {
 
 void Compiler::check_known_member(const TypeRef& base_type, const std::string& member_name,
                                   int line) {
-    if (!is_known_class(base_type.name) || member_name == "Class") {
+    // an array's .Length is built in; only a plain class value has members
+    if (base_type.is_array || !is_known_class(base_type.name) || member_name == "Class") {
         return;
     }
     if (field_type(base_type.name, member_name) != nullptr) {

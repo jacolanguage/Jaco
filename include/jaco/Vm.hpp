@@ -20,6 +20,12 @@ public:
     Value get_global(const std::string& name) const;
     void set_global(const std::string& name, Value Value);
 
+    // A worker thread runs on its own Vm: the spawner snapshots its globals
+    // (functions and classes are shared values) and the worker imports them,
+    // so later writes stay per-thread.
+    std::unordered_map<std::string, Value> globals_snapshot() const;
+    void import_globals(const std::unordered_map<std::string, Value>& values);
+
     // Safe between runs, never while the VM is executing an instruction.
     void collect_garbage();
 

@@ -1,0 +1,76 @@
+import std/thread
+
+// a factory function gives the worker a fresh frame, so its captured values
+// are copies instead of a shared loop variable
+fn make_sender(channel<i64> out, i64 index) -> fn() -> any {
+    return lambda() -> any => {
+        out.send(index * 10)
+        return index
+    }
+}
+
+fn make_incrementer(mutex lock, i64& shared) -> fn() -> any {
+    return lambda() -> any => {
+        for (i64 step = 0; step < 100; step++) {
+            lock.lock()
+            shared = shared + 1
+            lock.unlock()
+        }
+        return 0
+    }
+}
+
+fn make_producer(channel<i64> out) -> fn() -> any {
+    return lambda() -> any => {
+        for (i64 number = 1; number <= 5; number++) {
+            out.send(number)
+        }
+        out.close()
+        return 0
+    }
+}
+
+fn main() -> i32 {
+    // messages between threads
+    channel<i64> results = channel()
+    thread[] senders = []
+    for (i64 index = 0; index < 4; index++) {
+        senders = senders + [thread(make_sender(results, index))]
+    }
+    i64 total = 0
+    for (i64 count = 0; count < 4; count++) {
+        total = total + results.receive()
+    }
+    __writeln(total)   // 0 + 10 + 20 + 30, in any order
+    i64 joined = 0
+    for (i64 sender_index = 0; sender_index < senders.Length; sender_index++) {
+        joined = joined + senders[sender_index].join()
+    }
+    __writeln(joined)  // 0 + 1 + 2 + 3
+
+    // a mutex serializes writes to shared memory
+    mutex lock = mutex()
+    i64 shared = 0
+    thread[] incrementers = []
+    for (i64 worker = 0; worker < 2; worker++) {
+        incrementers = incrementers + [thread(make_incrementer(lock, shared))]
+    }
+    for (i64 worker_index = 0; worker_index < incrementers.Length; worker_index++) {
+        incrementers[worker_index].join()
+    }
+    __writeln(shared)  // 200
+
+    // a bounded channel: the producer fills it, the consumer drains it
+    channel<i64> pipeline = channel(1)
+    thread producer = thread(make_producer(pipeline))
+    i64 sum = 0
+    while (sum < 15) {
+        sum = sum + pipeline.receive()
+    }
+    producer.join()
+    __writeln(sum)     // 15
+    __writeln(pipeline.receive())  // null: closed and empty
+    __writeln(pipeline.is_closed())
+    return 0
+}
+
