@@ -472,6 +472,29 @@ namespace windows {
     fn process_entry_threads(i64 entry) -> u32 { return peek_u32(entry, PROCESSENTRY32_THREADS) }
     fn process_entry_name(i64 entry) -> string { return peek_string(entry, PROCESSENTRY32_EXE_FILE) }
 
+    // The pid of the first running process whose executable name matches
+    // (case-insensitive, like the file system: "notepad.exe"); 0 when none is
+    // running. A snapshot is a moment in time - a process can exit right after.
+    fn get_pid(string program_name) -> DWORD {
+        HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+        if (snapshot == INVALID_HANDLE_VALUE) {
+            return 0;
+        }
+        i64 entry = process_entry_new();
+        DWORD result = 0;
+        if (Process32First(snapshot, entry) != 0) {
+            do {
+                if (lstrcmpiA(process_entry_name(entry), program_name) == 0) {
+                    result = process_entry_id(entry);
+                    break
+                }
+            } while (Process32Next(snapshot, entry) != 0)
+        }
+        free(entry)
+        CloseHandle(snapshot)
+        return result
+    }
+
     // drive types (GetDriveTypeA) and logical-drive bits (GetLogicalDrives)
     const u32 DRIVE_UNKNOWN = 0;
     const u32 DRIVE_NO_ROOT_DIR = 1;

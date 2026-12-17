@@ -72,5 +72,25 @@ fn main() -> i32 {
     free(buffer)
     free(read)
     VirtualFree(page, 0, MEM_RELEASE)
+
+    // get_pid: our own executable is found by name, an absent one is 0
+    i64 own_path = alloc(MAX_PATH);
+    zero(own_path, MAX_PATH)
+    GetModuleFileNameA(0, own_path, MAX_PATH)
+    string full = peek_string(own_path, 0);
+    i64 cut = -1;
+    for (i64 index = 0; index < full.Length; index++) {
+        if (full[index] == "\\") {
+            cut = index;
+        }
+    }
+    string own_name = "";
+    for (i64 letter = cut + 1; letter < full.Length; letter++) {
+        own_name = own_name + full[letter];
+    }
+    __writeln(get_pid(own_name) != 0)
+    __writeln(get_pid("no_such_program_xyz.exe"))
+    free(own_path)
     return 0
 }
+
