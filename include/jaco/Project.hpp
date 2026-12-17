@@ -65,6 +65,10 @@ struct ProjectConfig {
     // where `jaco test` looks for *.ja and `jaco install` puts executables
     std::string test_dir = "tests";
     std::string install_dir;
+    // [package] metadata for the registry index (`jaco publish`)
+    std::string repository;
+    std::string description;
+    std::string license;
 };
 
 // Reads a jaco.toml manifest (or a legacy Project.japroj JSON one).

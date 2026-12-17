@@ -176,6 +176,49 @@ def main():
     check(result.returncode != 0 and "not in the index" in (result.stdout + result.stderr),
           "an unknown package is reported", result.stdout + result.stderr)
 
+    # jaco publish writes a package's index entry (and commits it in a git index)
+    publish_index = BUILD / "publish-index"
+    publish_index.mkdir(parents=True, exist_ok=True)
+    run(["git", "init"], publish_index)
+    run(["git", "config", "user.name", "test"], publish_index)
+    run(["git", "config", "user.email", "test@test"], publish_index)
+    package = BUILD / "publisher"
+    write(package / "jaco.toml",
+          "[package]\nname = \"published\"\nversion = \"2.0.0\"\nmain = \"src/main.ja\"\n"
+          "sources = [\"src\"]\n"
+          f"repository = \"{package_repo.as_posix()}\"\n"
+          "description = \"a test package\"\n\n"
+          f"[registry]\nindex = \"{publish_index.as_posix()}\"\n")
+    write(package / "src" / "main.ja", "fn main() -> i32 { return 0 }\n")
+    result = run([jaco, "publish", "--tag", "v1"], package)
+    entry = publish_index / "published.toml"
+    entry_text = entry.read_text(encoding="utf-8") if entry.exists() else ""
+    check(result.returncode == 0
+          and f"repository = \"{package_repo.as_posix()}\"" in entry_text
+          and 'tag = "v1"' in entry_text,
+          "publish writes the index entry", result.stdout + result.stderr + entry_text)
+    log = run(["git", "log", "--oneline"], publish_index)
+    check(log.returncode == 0 and "publish published" in log.stdout,
+          "publish commits in a git index", log.stdout + log.stderr)
+    result = run([jaco, "publish"], package)
+    check(result.returncode != 0 and "already exists" in (result.stdout + result.stderr),
+          "publish refuses to overwrite", result.stdout + result.stderr)
+    write(package / "jaco.toml",
+          "[package]\nname = \"published\"\nmain = \"src/main.ja\"\nsources = [\"src\"]\n\n"
+          f"[registry]\nindex = \"{publish_index.as_posix()}\"\n")
+    result = run([jaco, "publish"], package)
+    check(result.returncode != 0 and "repository" in (result.stdout + result.stderr),
+          "publish needs a repository", result.stdout + result.stderr)
+    consumer = BUILD / "consumer"
+    write(consumer / "jaco.toml",
+          "[package]\nname = \"consumer\"\nmain = \"src/main.ja\"\nsources = [\"src\"]\n\n"
+          f"[registry]\nindex = \"{publish_index.as_posix()}\"\n")
+    write(consumer / "src" / "main.ja", "fn main() -> i32 { return 0 }\n")
+    result = run([jaco, "add", "published"], consumer)
+    text = (consumer / "jaco.toml").read_text(encoding="utf-8")
+    check(result.returncode == 0 and "published = { git =" in text,
+          "a published package resolves through add", text + result.stderr)
+
     # targets: every listed backend is built, --no_* skips one
     dual = BUILD / "dual"
     write(dual / "jaco.toml",

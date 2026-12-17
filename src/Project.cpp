@@ -295,6 +295,9 @@ ProjectConfig load_project(const std::string& path) {
         config.bin_output = text_field("bin_output", config.bin_output);
         config.obj_output = text_field("obj_output", config.obj_output);
         config.bc_output = text_field("bc_output", config.bc_output);
+        config.repository = text_field("repository", config.repository);
+        config.description = text_field("description", config.description);
+        config.license = text_field("license", config.license);
         const TomlValue* targets = table.find("targets");
         if (targets && targets->is_array()) {
             for (const TomlValue& entry : targets->items()) {

@@ -107,6 +107,7 @@ auto inferred = 5
 | `jaco build [jaco.toml] [--backend vm\|llvm] [--run] [-- args...]` | build a project |
 | `jaco fetch [jaco.toml]` | fetch git dependencies into `deps/` |
 | `jaco add <name> --path <dir>` / `--git <url> [--tag t]` | add a dependency |
+| `jaco publish [jaco.toml] [--git url] [--tag t] [--dry-run]` | write the package's entry into the registry index (a git index is committed locally) |
 | `jaco lsp` | run the language server over stdio (used by editors) |
 | `jaco init [directory]` | create `jaco.toml` and `source/main.ja` |
 | `jaco fmt <file.ja> [--check]` | re-indent and clean up whitespace (never reflows code) |
@@ -198,7 +199,10 @@ shapes = { version = "1.0.0" }
 
 `jaco add shapes` then writes the git dependency from the index entry, and
 `jaco fetch` resolves version-only dependencies the same way. A git index needs
-no server: any GitHub/GitLab repository of TOML files works.
+no server: any GitHub/GitLab repository of TOML files works. `jaco publish`
+writes the current package's entry into the index (`repository` from
+`[package]` or `--git`, plus `--tag`/`--description`) and commits it when the
+index is a git checkout - pushing it is up to you.
 
 ## Standard library
 

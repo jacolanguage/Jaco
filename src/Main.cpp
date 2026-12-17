@@ -126,6 +126,8 @@ void print_usage() {
         "  jaco build [jaco.toml] [--backend vm|llvm] [--run] [-- args...]\n"
         "  jaco fetch [jaco.toml]           fetch git dependencies into deps/\n"
         "  jaco add <name> --path <dir> | --git <url> [--tag t] [--branch b]\n"
+        "  jaco publish [jaco.toml] [--git url] [--tag t] [--description d] [--dry-run]\n"
+        "                                    write this package into the registry index\n"
         "  jaco test [manifest] [--dir <tests>]  run every test file\n"
         "  jaco install [manifest]            copy the built executable\n"
         "  jaco lsp                          run the language server (stdio)\n"
@@ -1515,6 +1517,110 @@ int command_add(const std::vector<std::string>& args) {
     return 0;
 }
 
+// jaco publish: write this package's entry (<name>.toml) into the registry
+// index. A git index is committed locally; pushing it is the user's call.
+int command_publish(const std::vector<std::string>& args) {
+    std::string manifest = default_manifest();
+    std::string repository;
+    std::string description;
+    std::string tag;
+    bool dry_run = false;
+    bool no_commit = false;
+    bool force = false;
+    for (size_t index = 0; index < args.size(); index++) {
+        const std::string& argument = args[index];
+        if (argument == "--dry-run") {
+            dry_run = true;
+        } else if (argument == "--no-commit") {
+            no_commit = true;
+        } else if (argument == "--force") {
+            force = true;
+        } else if (argument == "--git" && index + 1 < args.size()) {
+            repository = args[++index];
+        } else if (argument == "--description" && index + 1 < args.size()) {
+            description = args[++index];
+        } else if (argument == "--tag" && index + 1 < args.size()) {
+            tag = args[++index];
+        } else if (!argument.empty() && argument[0] != '-') {
+            manifest = argument;
+        }
+    }
+    if (manifest.empty()) {
+        std::cerr << "jaco: no jaco.toml found (run `jaco init` first)\n";
+        return 1;
+    }
+    ProjectConfig config = load_project(manifest);
+    if (repository.empty()) {
+        repository = config.repository;
+    }
+    if (description.empty()) {
+        description = config.description;
+    }
+    if (repository.empty()) {
+        std::cerr << "jaco: add repository = \"<url>\" to [package] (or pass --git) "
+                     "so the index can point at the sources\n";
+        return 1;
+    }
+    const std::string& name = config.name;
+    if (name.empty() || name.find_first_not_of("abcdefghijklmnopqrstuvwxyz"
+                                               "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+                                               "0123456789_.-") != std::string::npos) {
+        std::cerr << "jaco: package name '" << name
+                  << "' is not a plain identifier (letters, digits, _ . -)\n";
+        return 1;
+    }
+    std::string index = registry_index(config);
+    if (index.empty()) {
+        std::cerr << "jaco: no package registry is configured (set JACO_INDEX or "
+                     "[registry] index in jaco.toml)\n";
+        return 1;
+    }
+    auto quote = [](const std::string& text) {
+        std::string result = "\"";
+        for (char ch : text) {
+            if (ch == '"' || ch == '\\') {
+                result += '\\';
+            }
+            result += ch;
+        }
+        result += "\"";
+        return result;
+    };
+    std::string entry = "name = " + quote(name) + "\n";
+    if (!description.empty()) {
+        entry += "description = " + quote(description) + "\n";
+    }
+    entry += "repository = " + quote(repository) + "\n";
+    if (!tag.empty()) {
+        entry += "tag = " + quote(tag) + "\n";
+    }
+    entry += "version = " + quote(config.version) + "\n";
+    std::string entry_path = join_path(index, name + ".toml");
+    if (std::filesystem::exists(entry_path) && !force && !dry_run) {
+        std::cerr << "jaco: '" << entry_path << "' already exists (pass --force to replace it)\n";
+        return 1;
+    }
+    if (dry_run) {
+        std::cout << entry;
+        std::cout << "would write " << entry_path << "\n";
+        return 0;
+    }
+    write_text_file(entry_path, entry);
+    std::cout << "wrote " << entry_path << "\n";
+    if (!no_commit && std::filesystem::is_directory(join_path(index, ".git"))) {
+        std::string commit = "git -C " + shell_quote(index) + " add " +
+                             shell_quote(name + ".toml") + " && git -C " +
+                             shell_quote(index) + " commit -m " +
+                             shell_quote("publish " + name + " " + config.version);
+        if (std::system(commit.c_str()) != 0) {
+            std::cerr << "jaco: could not commit the index entry (commit it yourself)\n";
+        } else {
+            std::cout << "committed in " << index << " - push it to share the package\n";
+        }
+    }
+    return 0;
+}
+
 }
 
 int run_cli_unchecked(int argument_count, char** argument_values) {
@@ -1563,6 +1669,7 @@ int run_cli_unchecked(int argument_count, char** argument_values) {
     if (command == "install") return command_install(rest);
     if (command == "fetch") return command_fetch(rest);
     if (command == "add") return command_add(rest);
+    if (command == "publish") return command_publish(rest);
     if (command == "compile") return command_compile(rest);
     if (command == "disasm") return command_disassemble(rest);
     if (command == "check") return command_check(rest);
