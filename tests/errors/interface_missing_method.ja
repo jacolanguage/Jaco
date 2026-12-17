@@ -1,0 +1,12 @@
+interface Shape {
+    fn area() -> i64;
+    fn name() -> string;
+}
+
+class Broken : Shape {
+    fn area() -> i64 { return 0 }
+}
+
+fn main() -> i32 {
+    return 0
+}

@@ -183,6 +183,9 @@ NodePtr Parser::parse_item() {
     if (check("class")) {
         return parse_class();
     }
+    if (check("interface") || check("trait")) {
+        return parse_interface();
+    }
     if (check("enum")) {
         return parse_enum();
     }
@@ -569,6 +572,28 @@ NodePtr Parser::parse_class() {
         match(";");
     }
     return class_;
+}
+
+NodePtr Parser::parse_interface() {
+    int line = current().line;
+    advance();  // `interface` (or its alias `trait`)
+    std::string name = expect_identifier("interface name");
+    expect("{", "'{'");
+    NodePtr interface_ = make_node(NodeKind::InterfaceDecl, line);
+    interface_->name = name;
+    while (!match("}")) {
+        if (at_end()) {
+            error("unterminated interface");
+        }
+        if (match(";") || match(",")) {
+            continue;
+        }
+        if (!check("fn")) {
+            error("an interface can only declare methods");
+        }
+        interface_->children.push_back(parse_function());
+    }
+    return interface_;
 }
 
 NodePtr Parser::parse_enum() {
@@ -1757,7 +1782,9 @@ void Parser::collect_known_types() {
     }
     for (size_t index = 0; index + 1 < tokens.size(); index++) {
         if (tokens[index].kind == TokenKind::Identifier &&
-            (tokens[index].text == "struct" || tokens[index].text == "class" || tokens[index].text == "enum") &&
+            (tokens[index].text == "struct" || tokens[index].text == "class" ||
+             tokens[index].text == "interface" || tokens[index].text == "trait" ||
+             tokens[index].text == "enum") &&
             tokens[index + 1].kind == TokenKind::Identifier) {
             known_types.insert(tokens[index + 1].text);
             if (tokens[index].text != "enum") {

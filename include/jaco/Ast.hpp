@@ -9,7 +9,7 @@
 namespace Jaco {
 
 enum class NodeKind {
-    Program, Import, Namespace, FnDecl, StructDecl, ClassDecl, EnumDecl, TypedefDecl, GlobalVar,
+    Program, Import, Namespace, FnDecl, StructDecl, ClassDecl, InterfaceDecl, EnumDecl, TypedefDecl, GlobalVar,
     Field, EnumMember, Constructor,
     Block, LetStmt, ExprStmt, IfStmt, WhileStmt, DoWhileStmt, ForStmt, ForeachStmt,
     SwitchStmt, CaseClause, MatchStmt, MatchExpr, MatchArm, ReturnStmt, BreakStmt, ContinueStmt,

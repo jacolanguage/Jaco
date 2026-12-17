@@ -1,0 +1,5 @@
+error: interface 'Shape' cannot be constructed (implement it in a class)
+  --> tests/errors/interface_construct.ja:6
+  |
+6 |     Shape shape = Shape();
+  |     ^

@@ -61,6 +61,8 @@ private:
     std::map<std::string, std::vector<std::string>> class_field_order;
     std::map<std::string, std::string> class_qualified;
     std::map<std::string, std::string> class_parents;
+    // interfaces are compile-time classes: no fields, methods without bodies
+    std::set<std::string> interface_names;
     std::map<std::string, int> generic_arity;
     std::set<std::string> current_generics;
     std::map<std::string, std::set<std::string>> private_members;
@@ -125,6 +127,8 @@ private:
     bool compile_operator_call(const NodePtr& Node);
     void check_const_method_call(const std::string& class_name, const std::string& method_name, int line);
     bool is_known_class(const std::string& name);
+    bool class_provides(const std::string& class_name, const std::string& method);
+    void check_interface_destination(const TypeRef& declared, const NodePtr& value, int line);
     void check_known_member(const TypeRef& base_type, const std::string& member_name, int line);
     std::optional<TypeRef> expression_type(const NodePtr& expression);
     std::optional<TypeRef> element_type(const TypeRef& container);

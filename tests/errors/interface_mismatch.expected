@@ -1,0 +1,5 @@
+error: class 'Other' does not implement interface 'Shape'
+  --> tests/errors/interface_mismatch.ja:10
+   |
+10 |     Shape shape = Other();
+   |                   ^

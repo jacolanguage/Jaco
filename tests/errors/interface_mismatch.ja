@@ -1,0 +1,12 @@
+interface Shape {
+    fn area() -> i64;
+}
+
+class Other {
+    fn area() -> i64 { return 0 }
+}
+
+fn main() -> i32 {
+    Shape shape = Other();
+    return 0
+}

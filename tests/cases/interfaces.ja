@@ -1,0 +1,52 @@
+interface Shape {
+    fn area() -> i64;
+    fn describe() -> string;
+}
+
+class Circle : Shape {
+    i64 radius;
+
+    Circle(i64 radius) { this->radius = radius }
+
+    fn area() -> i64 { return 3 * this->radius * this->radius }
+    fn describe() -> string { return "circle" }
+}
+
+class Square : Shape {
+    i64 side;
+
+    Square(i64 side) { this->side = side }
+
+    fn area() -> i64 { return this->side * this->side }
+    fn describe() -> string { return "square" }
+}
+
+// an interface is a type: any implementing class fits
+fn twice(Shape shape) -> i64 {
+    return shape.area() + shape.area()
+}
+
+fn main() -> i32 {
+    Shape circle = Circle(2);
+    Shape square = Square(3);
+    __writeln(circle.area())
+    __writeln(square.area())
+    __writeln(twice(circle))
+    __writeln(twice(square))
+    __writeln(circle.describe())
+    __writeln(square.describe())
+
+    // the interface is a real class at runtime, so dynamic_cast sees it
+    if (dynamic_cast<Shape>(circle) != null) {
+        __writeln("circle is a shape")
+    }
+
+    // a trait is the same declaration under its other name
+    Shape[] shapes = [circle, square];
+    i64 total = 0;
+    foreach (shape in shapes) {
+        total = total + shape.area();
+    }
+    __writeln(total)
+    return 0
+}

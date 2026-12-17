@@ -225,6 +225,7 @@ void Compiler::collect_globals(const std::vector<NodePtr>& items, const std::str
             case NodeKind::FnDecl:
             case NodeKind::StructDecl:
             case NodeKind::ClassDecl:
+            case NodeKind::InterfaceDecl:
             case NodeKind::GlobalVar:
                 global_names.insert(prefix + item->name);
                 if (item->kind == NodeKind::FnDecl) {
@@ -235,7 +236,12 @@ void Compiler::collect_globals(const std::vector<NodePtr>& items, const std::str
                     }
                     function_param_types[prefix + item->name] = parameters;
                 }
-                if (item->kind == NodeKind::StructDecl || item->kind == NodeKind::ClassDecl) {
+                if (item->kind == NodeKind::InterfaceDecl) {
+                    interface_names.insert(prefix + item->name);
+                    interface_names.insert(item->name);
+                }
+                if (item->kind == NodeKind::StructDecl || item->kind == NodeKind::ClassDecl ||
+                    item->kind == NodeKind::InterfaceDecl) {
                     type_names.insert(item->name);
                     class_qualified[item->name] = prefix + item->name;
                     generic_arity[item->name] = static_cast<int>(item->names.size());
@@ -521,6 +527,60 @@ bool Compiler::is_known_class(const std::string& name) {
         if (entry.second == name) {
             return true;
         }
+    }
+    return false;
+}
+
+// Storing a known class value into an interface-typed destination: the class
+// must implement the interface. Unknown/dynamic values stay lenient.
+void Compiler::check_interface_destination(const TypeRef& declared, const NodePtr& value,
+                                           int line) {
+    if (declared.is_reference || declared.is_array || declared.pointer_depth > 0) {
+        return;
+    }
+    std::string wanted = normalize_class(declared.name);
+    if (!interface_names.count(wanted)) {
+        return;
+    }
+    std::optional<TypeRef> actual = expression_type(value);
+    if (!actual) {
+        return;
+    }
+    std::string current = normalize_class(actual->name);
+    if (!is_known_class(current)) {
+        return;
+    }
+    for (int depth = 0; depth < 32 && !current.empty(); depth++) {
+        if (current == wanted) {
+            return;
+        }
+        auto parent = class_parents.find(current);
+        if (parent == class_parents.end()) {
+            break;
+        }
+        current = normalize_class(parent->second);
+    }
+    throw CompileError("line " + std::to_string(line) + ": class '" + actual->name +
+                       "' does not implement interface '" + declared.name + "'");
+}
+
+// True when the class (or one of its non-interface ancestors) defines the
+// method. An interface's declaration does not count as an implementation.
+bool Compiler::class_provides(const std::string& class_name, const std::string& method) {
+    std::string current = normalize_class(class_name);
+    for (int depth = 0; depth < 32 && !current.empty(); depth++) {
+        if (interface_names.count(current)) {
+            return false;
+        }
+        auto found = class_methods.find(current);
+        if (found != class_methods.end() && found->second.count(method)) {
+            return true;
+        }
+        auto parent = class_parents.find(current);
+        if (parent == class_parents.end()) {
+            return false;
+        }
+        current = normalize_class(parent->second);
     }
     return false;
 }
@@ -1064,6 +1124,9 @@ void Compiler::compile_item(const NodePtr& item) {
         case NodeKind::ClassDecl:
             compile_class(item, false);
             break;
+        case NodeKind::InterfaceDecl:
+            compile_class(item, false);
+            break;
         case NodeKind::EnumDecl:
             compile_enum(item);
             break;
@@ -1185,6 +1248,10 @@ void Compiler::compile_statement(const NodePtr& statement) {
         case NodeKind::LetStmt: {
             check_type(statement->type, statement->line);
             check_shadowing(statement->name, statement->line);
+            if (!statement->children.empty()) {
+                check_interface_destination(statement->type, statement->children[0],
+                                            statement->line);
+            }
             // the initializer is compiled before the new name enters scope, so
             // `queue q = queue()` calls the class, not the half-declared local
             if (!statement->children.empty()) {
@@ -1601,6 +1668,16 @@ void Compiler::compile_expression(const NodePtr& expression) {
             break;
         }
         case NodeKind::Call: {
+            if (expression->children[0]->kind == NodeKind::Ident) {
+                ResolvedName callee_resolved = resolve_name(expression->children[0]->name);
+                if (callee_resolved.kind_value == ResolvedKind::Global &&
+                    interface_names.count(callee_resolved.global_name)) {
+                    throw CompileError(
+                        "line " + std::to_string(expression->line) + ": interface '" +
+                        expression->children[0]->name +
+                        "' cannot be constructed (implement it in a class)");
+                }
+            }
             // a function-typed callee checks how many arguments it takes
             std::optional<TypeRef> callee_type = expression_type(expression->children[0]);
             bool suppress_reference_load = reference_load_suppressed;
@@ -2747,6 +2824,7 @@ std::vector<std::string> Compiler::flatten_path(const NodePtr& Node) const {
 
 void Compiler::compile_class(const NodePtr& Node, bool is_struct) {
     std::string qualified = qualified_name(Node->name);
+    bool is_interface = Node->kind == NodeKind::InterfaceDecl;
     std::string saved_context = class_context;
     class_context = qualified;
     std::set<std::string> saved_generics = current_generics;
@@ -2766,6 +2844,29 @@ void Compiler::compile_class(const NodePtr& Node, bool is_struct) {
         }
     }
     if (!class_info.parent.empty()) {
+        if (interface_names.count(class_info.parent)) {
+            // a class naming an interface as its parent must implement every
+            // method the interface declares
+            std::vector<std::string> missing;
+            auto methods = class_methods.find(class_info.parent);
+            if (methods != class_methods.end()) {
+                for (const std::string& method : methods->second) {
+                    if (!class_provides(qualified, method)) {
+                        missing.push_back(method);
+                    }
+                }
+            }
+            if (!missing.empty()) {
+                std::string list;
+                for (size_t index = 0; index < missing.size(); index++) {
+                    list += (index > 0 ? ", " : "") + std::string("'") + missing[index] + "'";
+                }
+                throw CompileError(
+                    "line " + std::to_string(Node->line) + ": class '" + Node->name +
+                    "' does not implement " + list + " required by interface '" +
+                    class_info.parent + "'");
+            }
+        }
         emit(OpCode::GetGlobal, string_constant(qualified));
         emit(OpCode::GetGlobal, string_constant(class_info.parent));
         emit(OpCode::Inherit);
@@ -2835,6 +2936,14 @@ void Compiler::compile_class(const NodePtr& Node, bool is_struct) {
 
     for (const NodePtr& member : Node->children) {
         if (member->kind == NodeKind::FnDecl) {
+            if (is_interface) {
+                // a declaration only: the implementing class provides the body
+                check_type(member->type, member->line);
+                for (const Param& parameter : member->params) {
+                    check_type(parameter.type, member->line);
+                }
+                continue;
+            }
             int proto_index = compile_function(member, true, false);
             emit(OpCode::GetGlobal, string_constant(qualified));
             emit(OpCode::Closure, proto_index);

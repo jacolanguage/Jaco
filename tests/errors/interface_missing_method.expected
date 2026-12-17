@@ -1,0 +1,5 @@
+error: class 'Broken' does not implement 'name' required by interface 'Shape'
+  --> tests/errors/interface_missing_method.ja:6
+  |
+6 | class Broken : Shape {
+  |       ^

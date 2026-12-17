@@ -41,6 +41,7 @@ private:
     NodePtr parse_function();
     NodePtr parse_struct();
     NodePtr parse_class();
+    NodePtr parse_interface();
     NodePtr parse_enum();
     NodePtr parse_typedef();
     NodePtr parse_let_core(bool top_level, bool consume_semicolon = true);

@@ -488,6 +488,46 @@ Vec3 sum = Vec3(0, 0, 0) + Vec3(10, 5, 1)
 __writeln(sum.x)
 ```
 
+## Interfaces
+
+An `interface` (alias `trait`) declares methods that a class must provide. A
+class implements it by naming it as its parent:
+
+```ja
+interface Shape {
+    fn area() -> i64;
+    fn describe() -> string;
+}
+
+class Circle : Shape {
+    i64 radius;
+
+    Circle(i64 radius) { this->radius = radius }
+
+    fn area() -> i64 { return 3 * this->radius * this->radius }
+    fn describe() -> string { return "circle" }
+}
+
+fn twice(Shape shape) -> i64 { return shape.area() + shape.area() }
+
+Shape shape = Circle(2);
+__writeln(twice(shape))   // 24
+__writeln(shape.describe())
+```
+
+- Every method the interface declares must exist on the class (its own or
+  inherited from a class ancestor); the error names the missing ones.
+- An interface is a real class at runtime with no fields, so it works as a
+  type annotation, as a parameter type, and with `dynamic_cast<Shape>(value)`
+  (the implementing class inherits from it). It cannot be constructed.
+- A method call through an interface-typed value dispatches on the actual
+  object, so each implementation runs.
+- Interfaces cannot be generic or extend another interface, and the native
+  backend rejects calls through an interface (a static type has no single
+  implementation there).
+- Storing a known class value into an interface-typed destination checks that
+  the class implements it; dynamically typed values stay lenient.
+
 ## Enums, typedefs, namespaces
 
 ```ja
