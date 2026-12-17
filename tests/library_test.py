@@ -86,10 +86,13 @@ def main():
 
     library = BUILD / "mathlib"
     write(library / "source" / "mathlib.ja",
+          "import std/windows\n\n"
           "fn add(i64 a, i64 b) -> i64 { return a + b }\n"
           "fn mul(i64 a, i64 b) -> i64 { return a * b }\n"
           "fn bump(i64& value) -> void { value = value + 1 }\n"
-          "fn dll_main() -> void { __writeln(\"mathlib loaded\") }\n")
+          "fn dll_main(HINSTANCE instance, DWORD reason, LPVOID reserved) -> void {\n"
+          "    if (reason == windows::DLL_PROCESS_ATTACH) { __writeln(\"mathlib loaded\") }\n"
+          "}\n")
 
     app = BUILD / "app"
     write(app / "source" / "main.ja",
@@ -158,6 +161,16 @@ def main():
     detail = result.stdout + result.stderr
     check(result.returncode != 0 and "cannot export 'take_any'" in detail,
           "an unsupported export type is reported", detail)
+
+    # a Windows DLL needs its entry point
+    if WINDOWS:
+        noentry = BUILD / "noentry"
+        write(noentry / "source" / "noentry.ja", "fn value() -> i64 { return 1 }\n")
+        write(noentry / "jaco.toml", manifest("noentry", "shared", "noentry"))
+        result = run([jaco, "build"], noentry)
+        detail = result.stdout + result.stderr
+        check(result.returncode != 0 and "dll_main" in detail,
+              "a Windows DLL without dll_main is rejected", detail)
 
     if failures:
         print(f"{failures} failure(s)")

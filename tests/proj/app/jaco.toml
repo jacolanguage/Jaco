@@ -1,0 +1,8 @@
+[package]
+name = "app"
+main = "source/main.ja"
+sources = ["source"]
+targets = ["llvm"]
+
+[dependencies]
+proj = { path = ".." }

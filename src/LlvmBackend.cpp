@@ -153,7 +153,15 @@ std::string constant_text(const FunctionProto& proto, int index) {
 }
 
 // find a relative path by walking up from the working directory
-std::string resolve_existing(const std::string& relative) {
+std::string resolve_existing(const std::string& relative,
+                             const std::vector<std::string>& extra_directories = {}) {
+    // the toolchain's own library directories come first
+    for (const std::string& directory : extra_directories) {
+        std::filesystem::path candidate = std::filesystem::path(directory) / relative;
+        if (std::filesystem::is_regular_file(candidate)) {
+            return candidate.string();
+        }
+    }
     std::filesystem::path current = std::filesystem::current_path();
     while (true) {
         std::filesystem::path candidate = current / relative;
@@ -575,10 +583,11 @@ Function* Emitter::function_thunk(int proto_index) {
 }
 
 void Emitter::collect_library(const std::string& library, const std::string& import_library) {
-    std::string resolved_runtime = resolve_existing(library);
+    std::string resolved_runtime = resolve_existing(library, native_options.library_directories);
     runtime_libraries.push_back(resolved_runtime.empty() ? library : resolved_runtime);
     if (!import_library.empty()) {
-        std::string resolved_import = resolve_existing(import_library);
+        std::string resolved_import =
+            resolve_existing(import_library, native_options.library_directories);
         link_libraries.push_back(resolved_import.empty() ? import_library : resolved_import);
         return;
     }
@@ -595,7 +604,7 @@ void Emitter::collect_library(const std::string& library, const std::string& imp
     candidates.push_back((std::filesystem::path(directory) / ("lib" + stem + ".a")).string());
 #endif
     for (const std::string& candidate : candidates) {
-        std::string resolved = resolve_existing(candidate);
+        std::string resolved = resolve_existing(candidate, native_options.library_directories);
         if (!resolved.empty()) {
             link_libraries.push_back(resolved);
             break;
@@ -868,17 +877,39 @@ bool Emitter::emit(const Chunk& program, const std::string& path, std::string& e
                 module->getFunction("fn_" + std::to_string(program_chunk->entry)),
                 {ConstantInt::get(i64_type, 0)});
         }
+        const bool windows_target = triple.isOSWindows();
         auto dll_main = function_indices.find("dll_main");
-        if (dll_main != function_indices.end()) {
-            queue.push_back(dll_main->second);
+        if (native_options.shared && windows_target && dll_main == function_indices.end()) {
+            error = "LLVM backend: a Windows shared library needs a dll_main function "
+                    "(the DLL entry point)";
+            return false;
+        }
+        // dll_main(HINSTANCE, DWORD reason, LPVOID reserved): the declared
+        // parameters it has are filled, the rest are zero
+        auto call_dll_main = [&](IRBuilder<>& b, Value* hinstance, Value* reason,
+                                 Value* reserved) {
             const FunctionProto& dll_proto =
                 *program_chunk->functions[static_cast<size_t>(dll_main->second)];
-            std::vector<Value*> dll_args(
-                dll_proto.params.size(), ConstantInt::get(i64_type, 0));
+            std::vector<Value*> values = {hinstance, reason, reserved};
+            std::vector<Value*> dll_args;
+            for (size_t index = 0; index < dll_proto.params.size(); index++) {
+                dll_args.push_back(index < values.size()
+                    ? values[index] : static_cast<Value*>(ConstantInt::get(i64_type, 0)));
+            }
             dll_args.push_back(
                 ConstantInt::get(i64_type, static_cast<long long>(dll_proto.params.size())));
-            init_builder.CreateCall(
+            b.CreateCall(
                 module->getFunction("fn_" + std::to_string(dll_main->second)), dll_args);
+        };
+        if (dll_main != function_indices.end()) {
+            queue.push_back(dll_main->second);
+            // a DLL calls it from DllMain; everywhere else the load-time
+            // constructor stands in for the attach notification (reason 1)
+            if (!(native_options.shared && windows_target)) {
+                call_dll_main(init_builder, ConstantInt::get(i64_type, 0),
+                              ConstantInt::get(i64_type, 1),
+                              ConstantInt::get(i64_type, 0));
+            }
         }
         init_builder.CreateRetVoid();
         StructType* ctor_type = StructType::get(context, {i32_type, pointer_type, pointer_type});
@@ -889,6 +920,22 @@ bool Emitter::emit(const Chunk& program, const std::string& path, std::string& e
         new GlobalVariable(*module, ctor_array, false, GlobalValue::AppendingLinkage,
                            ConstantArray::get(ctor_array, {ctor_entry}),
                            "llvm.global_ctors");
+        if (native_options.shared && windows_target && dll_main != function_indices.end()) {
+            // the real Windows entry point: BOOL DllMain(HINSTANCE, DWORD, LPVOID)
+            Function* dll_function = Function::Create(
+                FunctionType::get(i32_type, {pointer_type, i32_type, pointer_type}, false),
+                Function::ExternalLinkage, "DllMain", module.get());
+            BasicBlock* dll_block = BasicBlock::Create(context, "entry", dll_function);
+            IRBuilder<> dll_builder(dll_block);
+            Value* hinstance =
+                dll_builder.CreatePtrToInt(&*dll_function->arg_begin(), i64_type);
+            Value* reason = dll_builder.CreateZExt(
+                &*(dll_function->arg_begin() + 1), i64_type);
+            Value* reserved =
+                dll_builder.CreatePtrToInt(&*(dll_function->arg_begin() + 2), i64_type);
+            call_dll_main(dll_builder, hinstance, reason, reserved);
+            dll_builder.CreateRet(ConstantInt::get(i32_type, 1));
+        }
         return true;
     };
 

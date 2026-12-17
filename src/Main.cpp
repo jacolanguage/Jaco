@@ -244,6 +244,52 @@ std::string native_crt_flags(const std::string& c_compiler) {
 #endif
 }
 
+// The packaged libraries for this platform: dist/bin/<platform>/libs (import
+// and static libraries) and dlls (shared libraries). Empty outside a package.
+std::vector<std::string> installation_library_directories() {
+    std::vector<std::string> result;
+    if (executable_directory.empty()) {
+        return result;
+    }
+#ifdef _WIN32
+    const char* platform_name = "win";
+#elif defined(__APPLE__)
+    const char* platform_name = "macos";
+#else
+    const char* platform_name = "linux";
+#endif
+    std::string base = join_path(join_path(executable_directory, "bin"), platform_name);
+    for (const char* part : {"libs", "dlls"}) {
+        std::string directory = join_path(base, part);
+        if (std::filesystem::is_directory(directory)) {
+            result.push_back(directory);
+        }
+    }
+    return result;
+}
+
+// The linker's libraries: real files by path, bare names (a system import
+// library such as user32.lib) handed to the linker's own search.
+std::string library_link_arguments(const std::vector<std::string>& libraries) {
+    std::string command;
+    for (const std::string& library : libraries) {
+        if (std::filesystem::exists(library)) {
+            command += " \"" + library + "\"";
+            continue;
+        }
+#ifdef _WIN32
+        command += " -Xlinker \"" + library + "\"";
+#else
+        if (!library.empty() && library[0] == '-') {
+            command += " " + library;
+        } else {
+            command += " -l" + library;
+        }
+#endif
+    }
+    return command;
+}
+
 // Links a native object into an executable, copies the runtime libraries next
 // to it and optionally runs it. Shared by `jaco run` and `jaco build`.
 int link_native_output(const std::string& object_path, const std::string& exe_path,
@@ -258,9 +304,7 @@ int link_native_output(const std::string& object_path, const std::string& exe_pa
     }
     std::string compiler_name = std::filesystem::path(c_compiler).filename().string();
     std::string command = compiler_name + " \"" + object_path + "\" -o \"" + exe_path + "\"";
-    for (const std::string& library : link_info.link_libraries) {
-        command += " \"" + library + "\"";
-    }
+    command += library_link_arguments(link_info.link_libraries);
     command += native_crt_flags(c_compiler);
 #ifndef _WIN32
     if (!link_info.runtime_libraries.empty()) {
@@ -375,11 +419,8 @@ int link_library_output(const std::string& object_path, const std::string& bin_d
     } else {
         command += " \"-Wl,--out-implib," + artifacts.import_library + "\"";
     }
-#else
-    for (const std::string& library : link_info.link_libraries) {
-        command += " \"" + library + "\"";
-    }
 #endif
+    command += library_link_arguments(link_info.link_libraries);
     command += native_crt_flags(c_compiler);
     if (std::system(command.c_str()) != 0) {
         std::cerr << "jaco: linking the shared library failed\n";
@@ -500,7 +541,8 @@ int command_run(const std::vector<std::string>& args) {
             std::filesystem::create_directories(object_directory);
         }
         if (!emit_llvm_object(compiled, object_path, error, &link_info,
-                              NativeOptions{native_optimization, false, false})) {
+                              NativeOptions{native_optimization, false, false,
+                                            installation_library_directories()})) {
             std::cerr << "jaco: " << error << "\n";
             return 1;
         }
@@ -927,7 +969,8 @@ int command_build(const std::vector<std::string>& args) {
             NativeLinkInfo link_info;
             int native_optimization = optimization.empty() ? 2 : std::atoi(optimization.c_str());
             if (!emit_llvm_object(compiled, output, error, &link_info,
-                                  NativeOptions{native_optimization, library, shared_library})) {
+                                  NativeOptions{native_optimization, library, shared_library,
+                                                installation_library_directories()})) {
                 std::cerr << "jaco: " << error << "\n";
                 return 1;
             }

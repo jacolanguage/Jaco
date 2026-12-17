@@ -7,6 +7,9 @@ The layout is the same on every OS:
       jaco-lsp[.exe]    the standalone language server
       <libffi shared library>   e.g. libffi-8.dll, libffi.so.8, libffi.dylib
       std/              the standard library (Jaco reads it next to the exe)
+      bin/<platform>/   the platform's libraries (win, linux or macos)
+        dlls/           shared libraries (raylib.dll, libraylib.so, ...)
+        libs/           import and static libraries (raylibdll.lib, .a, ...)
 
 Meson builds are preferred when the build directory is not given:
 
@@ -212,6 +215,23 @@ def main():
     if std_target.exists():
         shutil.rmtree(std_target)
     shutil.copytree(std_source, std_target, ignore_dangling_symlinks=True)
+
+    # the platform's libraries that ship with the std bindings: shared ones
+    # under bin/<platform>/dlls, import/static ones under bin/<platform>/libs
+    platform_name = "win" if os.name == "nt" else ("macos" if sys.platform == "darwin" else "linux")
+    library_root = output / "bin" / platform_name
+    for entry in sorted(std_source.rglob("*")):
+        if not entry.is_file():
+            continue
+        suffix = entry.suffix.lower()
+        if suffix in SHARED_SUFFIXES or ".so." in entry.name.lower():
+            destination = library_root / "dlls"
+        elif suffix in (".lib", ".a"):
+            destination = library_root / "libs"
+        else:
+            continue
+        destination.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(entry, destination / entry.name)
 
     print(f"packaged {build_dir.name} -> {output}")
     for path in sorted(output.iterdir()):

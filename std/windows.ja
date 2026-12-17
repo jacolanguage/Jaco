@@ -1,0 +1,48 @@
+// The core Windows types and constants, so a Jaco program does not need
+// windows.h. Functions are added here as they are ported (declare them with
+// `extern "C" from "kernel32" { ... }` like the raylib bindings).
+namespace std {
+namespace windows {
+    typedef i64 HANDLE;
+    typedef i64 HINSTANCE;
+    typedef i64 HMODULE;
+    typedef i64 HWND;
+    typedef i64 LPVOID;
+    typedef i64 LPARAM;
+    typedef i64 LRESULT;
+    typedef i32 DWORD;
+    typedef i32 BOOL;
+    typedef i32 UINT;
+    typedef i32 WPARAM;
+    typedef i8* LPCSTR;
+
+    // the reasons a DLL entry point is called with
+    const i32 DLL_PROCESS_ATTACH = 1;
+    const i32 DLL_THREAD_ATTACH = 2;
+    const i32 DLL_THREAD_DETACH = 3;
+    const i32 DLL_PROCESS_DETACH = 0;
+
+    // windows.h is spread over several system DLLs - kernel32 (process and
+    // file basics), user32 (windows and messages), gdi32 (drawing), advapi32
+    // (registry and security), shell32, ole32... Each block declares where its
+    // functions come from; the linker finds the system import libraries and
+    // the VM loads the already-loaded DLL through the FFI.
+    extern "C" from "kernel32" {
+        DWORD GetCurrentProcessId();
+        HMODULE GetModuleHandleA(LPCSTR name);
+        u64 GetTickCount64();
+        void Sleep(DWORD millis);
+    }
+
+#ifdef JACO_OS_WINDOWS
+    // user32 has no default import library: name it, and the linker finds it
+    // in the Windows SDK while the VM loads the DLL through the FFI
+    extern "C" from "user32" using "user32.lib" {
+        i32 GetSystemMetrics(i32 index);
+    }
+#endif
+
+    const i32 SM_CXSCREEN = 0;
+    const i32 SM_CYSCREEN = 1;
+}
+}

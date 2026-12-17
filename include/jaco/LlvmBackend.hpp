@@ -22,6 +22,9 @@ struct NativeOptions {
     int optimization_level = 2;
     bool library = false;
     bool shared = false;
+    // extra places to resolve extern libraries in (the packaged dist's
+    // bin/<platform>/libs and dlls directories)
+    std::vector<std::string> library_directories;
 };
 
 bool emit_llvm_object(const Chunk& program, const std::string& path, std::string& error,
