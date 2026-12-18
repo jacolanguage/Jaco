@@ -223,6 +223,7 @@ core (`__write`, `__input`, `__read_file`, `__os`, `__pow`, ... installed by the
 | `std/testing` | `testing::assert`, `assert_equal`, `assert_not_equal` (a failure throws with a message) |
 | `std/json` | `json::parse`, `json::stringify`, `json::pretty` (objects are `map`, arrays `any[]`) |
 | `std/time` | `time::millis`, `time::seconds`, `time::sleep`, `time::elapsed` |
+| `std/regex` | `regex::matches`, `find`, `replace`, `split`; `pattern` class: compile once, `matches`, `find`, `find_span`, `text` (`\d`, `\w`, `\s` classes, groups, alternation, anchors) |
 | `std/thread` | `thread` class (`join`), `mutex` class (`lock`, `unlock`, `try_lock`), `atomic` class (`load`, `store`, `add`, `exchange`, `compare_exchange`), `channel<T>` class (`send`, `receive`, `try_receive`, `close`, `is_closed`, `length`) - worker threads run on their own VM |
 | `std/vector` | `vector` class: growable `push`, `get`, `set`, `pop`, `length`, `capacity`, `clear`, `to_array` |
 | `std/functional` | `functional::map`, `filter`, `reduce`, `each`, `any_match`, `all_match`, `none_match`, `find`, `count`, `zip`, `enumerate`, `take`, `drop`, `flatten`, `compose`, `identity` |
@@ -243,6 +244,22 @@ Imports are file-based: `import std/io` pulls in `std/io.ja`, and
 `import lib/util` pulls in `lib/util.ja` relative to the importing file (or a
 source directory). Everything in an imported module becomes available in the
 importing program.
+
+A regex compiles once into a `pattern` and can then test many texts:
+
+```ja
+import std/regex
+
+fn main() -> i32 {
+    pattern words = regex::pattern("[a-z]+");
+    __writeln(words.matches("hello 123"))          // true
+    __writeln(regex::find("b+", "abbbc"))          // 1
+    __writeln(regex::replace("a1b22c", "[0-9]+", "#"))  // a#b#c
+    string[] pieces = regex::split("a, b,c", ",\\s*");
+    __writeln(pieces.Length)                      // 3
+    return 0
+}
+```
 
 ### Native core
 

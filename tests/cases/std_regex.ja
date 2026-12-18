@@ -1,0 +1,96 @@
+// The std/regex engine: the match table plus replace and split.
+import std/regex
+
+class Case {
+    string pattern;
+    string text;
+    bool expected;
+
+    Case(string pattern, string text, bool expected) {
+        this->pattern = pattern
+        this->text = text
+        this->expected = expected
+    }
+}
+
+fn main() -> i32 {
+    Case[] cases = [
+        Case("abc", "xabcx", true),
+        Case("^abc", "abcx", true),
+        Case("^abc", "xabc", false),
+        Case("abc$", "xabc", true),
+        Case("abc$", "abcx", false),
+        Case("a.c", "abc", true),
+        Case("a.c", "ac", false),
+        Case("ab*c", "ac", true),
+        Case("ab*c", "abbbc", true),
+        Case("ab+c", "ac", false),
+        Case("ab+c", "abc", true),
+        Case("ab?c", "ac", true),
+        Case("ab?c", "abc", true),
+        Case("[a-c]+", "xxabcxx", true),
+        Case("[^a-c]+", "abc", false),
+        Case("[^a-c]+", "xyz", true),
+        Case("[0-9][0-9]", "a42b", true),
+        Case("cat|dog", "hotdog", true),
+        Case("cat|dog", "bird", false),
+        Case("(ab)+", "ababab", true),
+        Case("(a|b)c", "bc", true),
+        Case("a*", "", true),
+        Case("\\.", "a.b", true),
+        Case("\\.", "axb", false),
+        Case("^(a|b)+$", "abba", true),
+        Case("^(a|b)+$", "abc", false),
+        Case("[0-9]+", "no digits", false),
+        Case("a.*z", "a123z456", true),
+        Case("\\d+", "abc 123", true),
+        Case("\\d+", "abc", false),
+        Case("\\w+", "  hello_1 ", true),
+        Case("\\s+", "two words", true),
+        Case("[a-c]", "d", false)
+    ];
+    i64 checks = cases.Length;
+    i64 failures = 0;
+    for (i64 index = 0; index < cases.Length; index++) {
+        Case test = cases[index];
+        if (regex::matches(test.pattern, test.text) != test.expected) {
+            failures = failures + 1;
+            __writeln("FAIL /" + test.pattern + "/ on \"" + test.text + "\"");
+        }
+    }
+
+    // a compiled pattern can be reused, and knows its text
+    pattern compiled = regex::pattern("^ab+c$");
+    checks = checks + 3;
+    if (!compiled.matches("abbc")) { failures = failures + 1; __writeln("FAIL compiled"); }
+    if (compiled.matches("ac")) { failures = failures + 1; __writeln("FAIL compiled miss"); }
+    if (compiled.text() != "^ab+c$") { failures = failures + 1; __writeln("FAIL text"); }
+
+    // find gives the start of the match, -1 when there is none
+    checks = checks + 2;
+    if (regex::find("b+", "abbbc") != 1) { failures = failures + 1; __writeln("FAIL find"); }
+    if (regex::find("z", "abc") != -1) { failures = failures + 1; __writeln("FAIL find miss"); }
+
+    // replace and split
+    checks = checks + 4;
+    if (regex::replace("a1b22c", "[0-9]+", "#") != "a#b#c") {
+        failures = failures + 1;
+        __writeln("FAIL replace");
+    }
+    if (regex::replace("hello world", "o", "0") != "hell0 w0rld") {
+        failures = failures + 1;
+        __writeln("FAIL replace one");
+    }
+    string[] parts = regex::split("a, b,c", ",\\s*");
+    if (parts.Length != 3) {
+        failures = failures + 1;
+        __writeln("FAIL split length");
+    }
+    if (parts.Length == 3 && (parts[0] != "a" || parts[1] != "b" || parts[2] != "c")) {
+        failures = failures + 1;
+        __writeln("FAIL split pieces");
+    }
+
+    __writeln((checks - failures) + "/" + checks + " regex checks pass");
+    return failures == 0 ? 0 : 1
+}

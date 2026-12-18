@@ -1,0 +1,405 @@
+import std/string
+
+namespace std {
+// A small regular expression engine.
+//
+//     import std/regex
+//
+//     regex::matches("^ab+c$", "abbc")        // true
+//     pattern compiled = regex::pattern("[0-9]+");
+//     compiled.matches("abc 123")              // true
+//     regex::replace("a1b22c", "[0-9]+", "#")  // "a#b#c"
+//     regex::split("a, b,c", ",\\s*")          // ["a", "b", "c"]
+//
+// Supported: literals, `.` (any character but a newline), `*`, `+`, `?`,
+// `[...]` (ranges, a leading `^` negates), `^`/`$` anchors, `|` alternation,
+// `(...)` groups, `\` escapes and the classes `\d`, `\w`, `\s` (and their
+// negations `\D`, `\W`, `\S`). Matching is backtracking, so a pathological
+// pattern on a long text can be slow.
+namespace regex {
+    enum node_kind {
+        Literal, AnyChar, CharClass, AnchorStart, AnchorEnd,
+        Star, Plus, Optional, Concat, Alternate, Group
+    }
+
+    // one parsed piece of a pattern: a leaf, a quantified atom or a sequence
+    class node {
+    public:
+        node_kind kind;
+        string text;
+        node[] children;
+
+        constructor(node_kind kind) {
+            this->kind = kind
+            this->children = []
+        }
+
+        fn add(node child) -> node {
+            this->children = this->children + [child]
+            return this
+        }
+    }
+
+    // recursive descent over the pattern text
+    class parser {
+    private:
+        string source;
+        i64 position;
+
+    public:
+        constructor(string source) {
+            this->source = source
+            this->position = 0
+        }
+
+        fn at_end() -> bool { return this->position >= this->source.Length }
+
+        fn peek() -> string {
+            if (this->at_end()) {
+                return ""
+            }
+            return this->source[this->position]
+        }
+
+        fn take() -> string {
+            string character = this->peek()
+            if (!this->at_end()) {
+                this->position = this->position + 1
+            }
+            return character
+        }
+
+        // alternation: sequence ('|' sequence)*
+        fn parse_expression() -> node {
+            node[] alternatives = [this->parse_sequence()];
+            while (this->peek() == "|") {
+                this->take()
+                alternatives = alternatives + [this->parse_sequence()];
+            }
+            if (alternatives.Length == 1) {
+                return alternatives[0]
+            }
+            node alternate = node(node_kind::Alternate);
+            for (i64 index = 0; index < alternatives.Length; index++) {
+                alternate.add(alternatives[index]);
+            }
+            return alternate
+        }
+
+        // sequence: factor*
+        fn parse_sequence() -> node {
+            node sequence = node(node_kind::Concat);
+            while (!this->at_end() && this->peek() != "|" && this->peek() != ")") {
+                node factor = this->parse_factor();
+                if (factor == null) {
+                    break
+                }
+                sequence.add(factor);
+            }
+            return sequence
+        }
+
+        fn parse_factor() -> node {
+            node atom = this->parse_atom();
+            if (atom == null) {
+                return null
+            }
+            string next = this->peek();
+            if (next == "*" || next == "+" || next == "?") {
+                this->take()
+                node_kind kind = node_kind::Star;
+                if (next == "+") {
+                    kind = node_kind::Plus;
+                } else if (next == "?") {
+                    kind = node_kind::Optional;
+                }
+                node quantifier = node(kind);
+                quantifier.add(atom);
+                return quantifier
+            }
+            return atom
+        }
+
+        fn parse_atom() -> node {
+            string character = this->take();
+            if (character == "") {
+                return null
+            }
+            if (character == "(") {
+                node inner = this->parse_expression();
+                if (this->peek() == ")") {
+                    this->take()
+                }
+                node group = node(node_kind::Group);
+                group.add(inner);
+                return group
+            }
+            if (character == "[") {
+                node char_class = node(node_kind::CharClass);
+                string content = "";
+                if (this->peek() == "^") {
+                    content = "^";
+                    this->take()
+                }
+                while (!this->at_end() && this->peek() != "]") {
+                    content = content + this->take();
+                }
+                if (this->peek() == "]") {
+                    this->take()
+                }
+                char_class.text = content;
+                return char_class
+            }
+            if (character == ".") { return node(node_kind::AnyChar) }
+            if (character == "^") { return node(node_kind::AnchorStart) }
+            if (character == "$") { return node(node_kind::AnchorEnd) }
+            if (character == "\\") {
+                string escaped = this->take();
+                if (escaped == "") {
+                    escaped = "\\"
+                }
+                // the common character classes
+                if (escaped == "d") { return char_class_node("0-9") }
+                if (escaped == "D") { return char_class_node("^0-9") }
+                if (escaped == "w") { return char_class_node("a-zA-Z0-9_") }
+                if (escaped == "W") { return char_class_node("^a-zA-Z0-9_") }
+                if (escaped == "s") { return char_class_node(" \t\r\n") }
+                if (escaped == "S") { return char_class_node("^ \t\r\n") }
+                node literal = node(node_kind::Literal);
+                literal.text = escaped;
+                return literal
+            }
+            node literal = node(node_kind::Literal);
+            literal.text = character;
+            return literal
+        }
+    }
+
+    // `[...]` contents: ranges like a-z, a leading ^ negates
+    fn char_class_node(string content) -> node {
+        node result = node(node_kind::CharClass);
+        result.text = content;
+        return result
+    }
+
+    fn class_matches(string content, string character) -> bool {
+        bool negated = false;
+        i64 index = 0;
+        if (content.Length > 0 && content[0] == "^") {
+            negated = true;
+            index = 1
+        }
+        bool found = false;
+        while (index < content.Length) {
+            string low = content[index];
+            if (index + 2 < content.Length && content[index + 1] == "-") {
+                string high = content[index + 2];
+                if (character >= low && character <= high) {
+                    found = true
+                }
+                index = index + 3
+            } else {
+                if (character == low) {
+                    found = true
+                }
+                index = index + 1
+            }
+        }
+        return negated ? !found : found
+    }
+
+    fn match_single(node expression, string text, i64 at, i64& end) -> bool {
+        if (expression.kind == node_kind::Literal) {
+            if (at < text.Length && text[at] == expression.text) {
+                end = at + 1
+                return true
+            }
+            return false
+        }
+        if (expression.kind == node_kind::AnyChar) {
+            if (at < text.Length && text[at] != "\n") {
+                end = at + 1
+                return true
+            }
+            return false
+        }
+        if (expression.kind == node_kind::CharClass) {
+            if (at < text.Length && class_matches(expression.text, text[at])) {
+                end = at + 1
+                return true
+            }
+            return false
+        }
+        if (expression.kind == node_kind::AnchorStart) {
+            end = at
+            return at == 0
+        }
+        if (expression.kind == node_kind::AnchorEnd) {
+            end = at
+            return at == text.Length
+        }
+        return false
+    }
+
+    fn match_node(node expression, string text, i64 at, i64& end) -> bool {
+        if (expression == null) {
+            end = at
+            return true
+        }
+        if (expression.kind == node_kind::Alternate) {
+            for (i64 index = 0; index < expression.children.Length; index++) {
+                if (match_node(expression.children[index], text, at, end)) {
+                    return true
+                }
+            }
+            return false
+        }
+        if (expression.kind == node_kind::Concat) {
+            return match_sequence(expression.children, 0, text, at, end)
+        }
+        if (expression.kind == node_kind::Group) {
+            return match_node(expression.children[0], text, at, end)
+        }
+        return match_single(expression, text, at, end)
+    }
+
+    fn match_sequence(node[] sequence, i64 index, string text, i64 at, i64& end) -> bool {
+        if (index >= sequence.Length) {
+            end = at
+            return true
+        }
+        node current = sequence[index];
+        if (current.kind == node_kind::Star || current.kind == node_kind::Plus ||
+            current.kind == node_kind::Optional) {
+            // greedy: try the longest repetition first, then give one back
+            node child = current.children[0];
+            i64[] positions = [at];
+            if (current.kind == node_kind::Optional) {
+                i64 once = at;
+                if (match_node(child, text, at, once) && once != at) {
+                    positions = positions + [once];
+                }
+            } else {
+                i64 cursor = at;
+                while (true) {
+                    i64 next = cursor;
+                    if (!match_node(child, text, cursor, next) || next == cursor) {
+                        break
+                    }
+                    positions = positions + [next];
+                    cursor = next
+                }
+            }
+            i64 lowest = current.kind == node_kind::Plus ? 1 : 0;
+            i64 count = positions.Length - 1;
+            while (count >= lowest) {
+                if (match_sequence(sequence, index + 1, text, positions[count], end)) {
+                    return true
+                }
+                count = count - 1
+            }
+            return false
+        }
+        i64 next = at;
+        if (!match_node(current, text, at, next)) {
+            return false
+        }
+        return match_sequence(sequence, index + 1, text, next, end)
+    }
+
+    // a compiled pattern; compile once and reuse for many texts
+    class pattern {
+    private:
+        node root;
+        string source;
+
+    public:
+        constructor(string expression) {
+            this->source = expression
+            parser reader = parser(expression)
+            this->root = reader.parse_expression()
+        }
+
+        // the text of the pattern it was compiled from
+        fn text() -> string { return this->source }
+
+        // the start of the first match at or after `from`, -1 when there is none
+        fn find(string text, i64 from = 0) -> i64 {
+            i64 end = from;
+            return this->find_span(text, from, end)
+        }
+
+        // like find, and `end` receives where the match stops
+        fn find_span(string text, i64 from, i64& end) -> i64 {
+            for (i64 start = from; start <= text.Length; start++) {
+                if (match_node(this->root, text, start, end)) {
+                    return start
+                }
+            }
+            return -1
+        }
+
+        fn matches(string text) -> bool {
+            i64 end = 0;
+            return this->find_span(text, 0, end) >= 0
+        }
+    }
+
+    fn matches(string expression, string text) -> bool {
+        pattern compiled = pattern(expression);
+        return compiled.matches(text)
+    }
+
+    fn find(string expression, string text, i64 from = 0) -> i64 {
+        pattern compiled = pattern(expression);
+        return compiled.find(text, from)
+    }
+
+    // every non-overlapping match replaced (an empty match moves one character)
+    fn replace(string text, string expression, string replacement) -> string {
+        pattern compiled = pattern(expression);
+        string result = "";
+        i64 position = 0;
+        while (position <= text.Length) {
+            i64 end = position;
+            i64 start = compiled.find_span(text, position, end);
+            if (start < 0) {
+                result = result + string::slice(text, position, text.Length - position);
+                return result
+            }
+            result = result + string::slice(text, position, start - position) + replacement;
+            if (end == start) {
+                if (start < text.Length) {
+                    result = result + text[start];
+                }
+                position = start + 1
+            } else {
+                position = end
+            }
+        }
+        return result
+    }
+
+    // the pieces between matches (an empty match only moves the position)
+    fn split(string text, string expression) -> string[] {
+        pattern compiled = pattern(expression);
+        string[] result = [];
+        i64 position = 0;
+        while (position <= text.Length) {
+            i64 end = position;
+            i64 start = compiled.find_span(text, position, end);
+            if (start < 0) {
+                break
+            }
+            if (end == start) {
+                position = start + 1
+                continue
+            }
+            result = result + [string::slice(text, position, start - position)];
+            position = end
+        }
+        result = result + [string::slice(text, position, text.Length - position)];
+        return result
+    }
+}
+}

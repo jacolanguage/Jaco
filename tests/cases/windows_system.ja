@@ -69,5 +69,14 @@ fn main() -> i32 {
     HRGN region = CreateRectRgn(0, 0, 10, 10);
     __writeln(SetWindowRgn(window, region, 1) != 0)
     DestroyWindow(window)
+
+    // memory queries work on any process handle (VirtualQueryEx)
+    i64 page = VirtualAlloc(0, 4096, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
+    i64 basic = alloc(MEMORY_BASIC_INFORMATION_SIZE);
+    __writeln(VirtualQueryEx(GetCurrentProcess(), page, basic,
+                             MEMORY_BASIC_INFORMATION_SIZE) > 0)
+    __writeln(peek_u32(basic, MEMORY_BASIC_STATE) == MEM_COMMIT)
+    free(basic)
+    VirtualFree(page, 0, MEM_RELEASE)
     return 0
 }

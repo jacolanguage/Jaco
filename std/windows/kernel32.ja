@@ -278,6 +278,7 @@ namespace windows {
         BOOL GetModuleHandleExA(u32 flags, char* name, LPVOID module);
         u32 SetErrorMode(u32 mode);
         u64 VirtualQuery(LPVOID address, LPVOID info, u64 length);
+        u64 VirtualQueryEx(HANDLE process, LPVOID address, LPVOID info, u64 length);
 
         // toolhelp snapshots (the entry structs have inline arrays, so they are
         // raw buffers - see the PROCESSENTRY32 offsets below)
@@ -400,11 +401,22 @@ namespace windows {
     const u32 PAGE_EXECUTE_READ = 0x20;
     const u32 PAGE_EXECUTE_READWRITE = 0x40;
     const u32 PAGE_EXECUTE_WRITECOPY = 0x80;
+    const u32 PAGE_GUARD = 0x100;
     const u32 HEAP_NO_SERIALIZE = 1;
     const u32 HEAP_ZERO_MEMORY = 8;
     const u32 GMEM_FIXED = 0;
     const u32 GMEM_MOVEABLE = 2;
     const u32 GMEM_ZEROINIT = 0x40;
+
+    // memory_basic_information (VirtualQuery/VirtualQueryEx) is a 48-byte buffer
+    const i32 MEMORY_BASIC_INFORMATION_SIZE = 48;
+    const i32 MEMORY_BASIC_BASE_ADDRESS = 0;
+    const i32 MEMORY_BASIC_ALLOCATION_BASE = 8;
+    const i32 MEMORY_BASIC_ALLOCATION_PROTECT = 16;
+    const i32 MEMORY_BASIC_REGION_SIZE = 24;
+    const i32 MEMORY_BASIC_STATE = 32;
+    const i32 MEMORY_BASIC_PROTECT = 36;
+    const i32 MEMORY_BASIC_TYPE = 40;
 
     // error codes
     const u32 ERROR_SUCCESS = 0;
