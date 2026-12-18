@@ -1,0 +1,196 @@
+import std/math
+
+namespace collide {
+
+    struct Rect   { f64 x; f64 y; f64 w; f64 h; }
+    struct Circle { f64 x; f64 y; f64 r; }
+    struct Hit    { bool hit; f64 nx; f64 ny; f64 depth; }
+    struct RayHit { bool hit; f64 t; f64 nx; f64 ny; }
+
+    fn no_hit() -> Hit {
+        return Hit { hit: false, nx: 0.0, ny: 0.0, depth: 0.0 }
+    }
+
+    fn no_ray_hit() -> RayHit {
+        return RayHit { hit: false, t: 0.0, nx: 0.0, ny: 0.0 }
+    }
+
+    fn point_in_rect(f64 px, f64 py, Rect r) -> bool {
+        return (px >= r.x) && (px <= r.x + r.w) && (py >= r.y) && (py <= r.y + r.h)
+    }
+
+    fn point_in_circle(f64 px, f64 py, Circle c) -> bool {
+        f64 dx = px - c.x
+        f64 dy = py - c.y
+        return (dx * dx + dy * dy) <= (c.r * c.r)
+    }
+
+    fn rect_rect(Rect a, Rect b) -> Hit {
+        f64 ox = std::math::fmin(a.x + a.w, b.x + b.w) - std::math::fmax(a.x, b.x)
+        f64 oy = std::math::fmin(a.y + a.h, b.y + b.h) - std::math::fmax(a.y, b.y)
+        if (ox <= 0.0 || oy <= 0.0) { return no_hit() }
+
+        f64 acx = a.x + a.w * 0.5
+        f64 acy = a.y + a.h * 0.5
+        f64 bcx = b.x + b.w * 0.5
+        f64 bcy = b.y + b.h * 0.5
+
+        if (ox < oy) {
+            f64 sx = 1.0
+            if (bcx < acx) { sx = -1.0 }
+            return Hit { hit: true, nx: sx, ny: 0.0, depth: ox }
+        }
+        f64 sy = 1.0
+        if (bcy < acy) { sy = -1.0 }
+        return Hit { hit: true, nx: 0.0, ny: sy, depth: oy }
+    }
+
+    fn circle_circle(Circle a, Circle b) -> Hit {
+        f64 dx = b.x - a.x
+        f64 dy = b.y - a.y
+        f64 rs = a.r + b.r
+        f64 d2 = dx * dx + dy * dy
+        if (d2 >= rs * rs) { return no_hit() }
+        f64 d = std::math::sqrt(d2)
+        if (d == 0.0) { return Hit { hit: true, nx: 1.0, ny: 0.0, depth: rs } }
+        return Hit { hit: true, nx: dx / d, ny: dy / d, depth: rs - d }
+    }
+
+    fn circle_rect(Circle c, Rect r) -> Hit {
+        f64 qx = std::math::clamp(c.x, r.x, r.x + r.w)
+        f64 qy = std::math::clamp(c.y, r.y, r.y + r.h)
+        f64 dx = qx - c.x
+        f64 dy = qy - c.y
+        f64 d2 = dx * dx + dy * dy
+        if (d2 >= c.r * c.r) { return no_hit() }
+        f64 d = std::math::sqrt(d2)
+        if (d == 0.0) {
+            f64 left   = c.x - r.x
+            f64 right  = r.x + r.w - c.x
+            f64 top    = c.y - r.y
+            f64 bottom = r.y + r.h - c.y
+            f64 m = std::math::fmin(std::math::fmin(left, right), std::math::fmin(top, bottom))
+            if (m == left)  { return Hit { hit: true, nx:  1.0, ny: 0.0, depth: m + c.r } }
+            if (m == right) { return Hit { hit: true, nx: -1.0, ny: 0.0, depth: m + c.r } }
+            if (m == top)   { return Hit { hit: true, nx: 0.0, ny:  1.0, depth: m + c.r } }
+            return Hit { hit: true, nx: 0.0, ny: -1.0, depth: m + c.r }
+        }
+        return Hit { hit: true, nx: dx / d, ny: dy / d, depth: c.r - d }
+    }
+
+    fn ray_rect(f64 ox, f64 oy, f64 dx, f64 dy, Rect r) -> RayHit {
+        f64 tmin = 0.0
+        f64 tmax = 1000000000000.0
+        f64 hnx = 0.0
+        f64 hny = 0.0
+
+        if (dx == 0.0) {
+            if (ox < r.x || ox > r.x + r.w) { return no_ray_hit() }
+        } else {
+            f64 tx1 = (r.x - ox) / dx
+            f64 tx2 = (r.x + r.w - ox) / dx
+            f64 txnear = std::math::fmin(tx1, tx2)
+            f64 txfar = std::math::fmax(tx1, tx2)
+            if (txnear > tmin) {
+                tmin = txnear
+                hny = 0.0
+                if (dx > 0.0) { hnx = -1.0 } else { hnx = 1.0 }
+            }
+            if (txfar < tmax) { tmax = txfar }
+            if (tmin > tmax) { return no_ray_hit() }
+        }
+
+        if (dy == 0.0) {
+            if (oy < r.y || oy > r.y + r.h) { return no_ray_hit() }
+        } else {
+            f64 ty1 = (r.y - oy) / dy
+            f64 ty2 = (r.y + r.h - oy) / dy
+            f64 tynear = std::math::fmin(ty1, ty2)
+            f64 tyfar = std::math::fmax(ty1, ty2)
+            if (tynear > tmin) {
+                tmin = tynear
+                hnx = 0.0
+                if (dy > 0.0) { hny = -1.0 } else { hny = 1.0 }
+            }
+            if (tyfar < tmax) { tmax = tyfar }
+            if (tmin > tmax) { return no_ray_hit() }
+        }
+
+        if (tmin > 1.0) { return no_ray_hit() }
+        return RayHit { hit: true, t: tmin, nx: hnx, ny: hny }
+    }
+
+    fn move_rect(Rect r, f64 dx, f64 dy, Rect[] solids) -> Rect {
+        Rect out = Rect { x: r.x + dx, y: r.y, w: r.w, h: r.h }
+        foreach (s in solids) {
+            Hit hx = rect_rect(out, s)
+            if (hx.hit) { out.x = out.x - hx.nx * hx.depth }
+        }
+        out.y = out.y + dy
+        foreach (s in solids) {
+            Hit hy = rect_rect(out, s)
+            if (hy.hit) { out.y = out.y - hy.ny * hy.depth }
+        }
+        return out
+    }
+
+    fn move_circle(Circle c, f64 dx, f64 dy, Rect[] solids) -> Circle {
+        Circle out = Circle { x: c.x + dx, y: c.y, r: c.r }
+        foreach (s in solids) {
+            Hit hx = circle_rect(out, s)
+            if (hx.hit) { out.x = out.x - hx.nx * hx.depth }
+        }
+        out.y = out.y + dy
+        foreach (s in solids) {
+            Hit hy = circle_rect(out, s)
+            if (hy.hit) { out.y = out.y - hy.ny * hy.depth }
+        }
+        return out
+    }
+
+    fn on_ground(Rect r, Rect[] solids) -> bool {
+        Rect probe = Rect { x: r.x, y: r.y + 1.0, w: r.w, h: r.h }
+        foreach (s in solids) {
+            Hit h = rect_rect(probe, s)
+            if (h.hit && h.ny > 0.0) { return true }
+        }
+        return false
+    }
+}
+using namespace collide;
+
+fn show_hit(string label, Hit h) -> void {
+    __writeln(label)
+    __writeln(h.hit)
+    __writeln(h.nx)
+    __writeln(h.ny)
+    __writeln(h.depth)
+}
+
+fn main() -> i32 {
+    Rect floor = Rect { x: 0.0, y: 560.0, w: 800.0, h: 40.0 };
+    Rect player = Rect { x: 100.0, y: 100.0, w: 32.0, h: 32.0 };
+    show_hit("rect far", rect_rect(player, floor))
+    Rect touching = Rect { x: 100.0, y: 545.0, w: 32.0, h: 32.0 };
+    show_hit("rect touching", rect_rect(touching, floor))
+    Rect inside = Rect { x: 100.0, y: 570.0, w: 32.0, h: 32.0 };
+    show_hit("rect inside", rect_rect(inside, floor))
+
+    Circle ball = Circle { x: 150.0, y: 150.0, r: 14.0 };
+    show_hit("circle far", circle_rect(ball, floor))
+    Circle low = Circle { x: 150.0, y: 550.0, r: 14.0 };
+    show_hit("circle near", circle_rect(low, floor))
+
+    // a box falling onto the floor stops on top of it
+    f64 y = 100.0;
+    f64 vy = 0.0;
+    for (i64 step = 0; step < 40; step++) {
+        vy = vy + 0.5
+        Rect moved = move_rect(Rect { x: 100.0, y: y, w: 32.0, h: 32.0 }, 0.0, vy, [floor])
+        if (moved.y != y + vy) { vy = 0.0 }
+        y = moved.y
+    }
+    __writeln(y)
+    __writeln(on_ground(Rect { x: 100.0, y: y, w: 32.0, h: 32.0 }, [floor]))
+    return 0
+}

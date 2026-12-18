@@ -31,7 +31,15 @@ namespace math {
 
     fn min<T>(T a, T b) -> T { return a < b ? a : b }
     fn max<T>(T a, T b) -> T { return a > b ? a : b }
-    fn clamp(f64 x, f64 low, f64 high) -> f64 { return max(low, min(x, high)) }
+    // the float forms: a generic T has no static type in the native backend,
+    // so it cannot carry a float (use these for f64/f32 values)
+    fn fmin(f64 a, f64 b) -> f64 { return a < b ? a : b }
+    fn fmax(f64 a, f64 b) -> f64 { return a > b ? a : b }
+    fn clamp(f64 x, f64 low, f64 high) -> f64 {
+        if (x < low) { return low }
+        if (x > high) { return high }
+        return x
+    }
     fn sign(f64 x) -> i64 { return x < 0 ? -1 : x > 0 ? 1 : 0 }
 
     fn pow(f64 a, f64 b) -> f64 { return __pow(a, b) }

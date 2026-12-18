@@ -1719,6 +1719,20 @@ bool Emitter::compile_function(int proto_index, std::string& error) {
                 ? kind_of_declared_type(callee_proto.param_types[index])
                 : Kind::Int;
             Kind argument = meta[static_cast<size_t>(slot)].kind;
+            // a bare type parameter has no static kind, so a float would be
+            // truncated to an integer and the generic body would compare the
+            // wrong bits - reject instead of silently miscompiling
+            std::string generic = index < callee_proto.param_types.size()
+                ? base_type_name(callee_proto.param_types[index])
+                : "";
+            bool generic_destination = generic.size() == 1 &&
+                std::isupper(static_cast<unsigned char>(generic[0])) && !find_class(generic);
+            if (generic_destination && argument == Kind::Float) {
+                fail("a float argument to the generic parameter '" + generic +
+                     "' is not supported by the native backend (it has no static type); "
+                     "use an explicitly typed f64 function (std::math::fmin/fmax)");
+                return {};
+            }
             if (!dynamic_destination) {
                 if (wanted == Kind::Float && argument != Kind::Float) {
                     raw = builder.CreateBitCast(builder.CreateSIToFP(raw, double_type), i64_type);
@@ -2884,10 +2898,14 @@ bool Emitter::compile_function(int proto_index, std::string& error) {
                 bool is_println = name == "__writeln" || name == "std.io.println";
                 bool is_print = name == "__write" || name == "std.io.print";
                 if (is_println || is_print) {
-                    for (int index = 0; index < arg_count; index++) {
+                    // the raw primitives print only their first argument (the VM
+                    // does); std.io.print/println join every argument
+                    bool joins_arguments = name == "std.io.println" || name == "std.io.print";
+                    int printed = joins_arguments ? arg_count : (arg_count > 0 ? 1 : 0);
+                    for (int index = 0; index < printed; index++) {
                         Kind argument = meta[static_cast<size_t>(callee_index + 1 + index)].kind;
                         Value* raw = load(callee_index + 1 + index);
-                        std::string suffix = index + 1 < arg_count ? " " : (is_println ? "\n" : "");
+                        std::string suffix = index + 1 < printed ? " " : (is_println ? "\n" : "");
                         std::vector<Value*> call_args;
                         std::string format;
                         if (argument == Kind::Box) {
@@ -3558,6 +3576,20 @@ bool Emitter::compile_function(int proto_index, std::string& error) {
                         ? kind_of_declared_type(callee_proto.param_types[index])
                         : Kind::Int;
                     Kind argument = meta[static_cast<size_t>(slot)].kind;
+                    // a bare type parameter has no static kind, so a float would
+                    // be truncated to an integer - reject instead of miscompiling
+                    std::string generic = index < callee_proto.param_types.size()
+                        ? base_type_name(callee_proto.param_types[index])
+                        : "";
+                    bool generic_destination = generic.size() == 1 &&
+                        std::isupper(static_cast<unsigned char>(generic[0])) &&
+                        !find_class(generic);
+                    if (generic_destination && argument == Kind::Float) {
+                        return fail("a float argument to the generic parameter '" + generic +
+                                    "' is not supported by the native backend (it has no "
+                                    "static type); use an explicitly typed f64 function "
+                                    "(std::math::fmin/fmax)");
+                    }
                     if (!dynamic_destination) {
                         if (wanted == Kind::Float && argument != Kind::Float) {
                             raw = builder.CreateBitCast(
