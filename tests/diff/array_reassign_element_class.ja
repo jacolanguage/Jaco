@@ -1,0 +1,16 @@
+struct Spark { f64 x; f64 vx; }
+
+fn main() -> i32 {
+    Spark[] sparks = []
+    for (i32 n = 0; n < 2; n++) {
+        sparks = sparks + [Spark { x: 1.5, vx: 0.5 }]
+    }
+    for (i32 m = 0; m < sparks.Length; m++) {
+        Spark s = sparks[m]
+        s.x = s.x + s.vx
+        sparks[m] = s
+    }
+    __writeln(sparks[0].x)
+    __writeln(sparks[1].x)
+    return 0
+}

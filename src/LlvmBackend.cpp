@@ -93,6 +93,15 @@ void merge_meta(Meta& stored, const Meta& incoming) {
             stored.closure_proto = -1;
         }
         stored.class_name.clear();
+    } else if (stored.kind == Kind::Array && incoming.kind == Kind::Array) {
+        // an unknown element class does not erase a known one; only two
+        // different known classes make the element shape unknown
+        if (stored.class_name.empty()) {
+            stored.class_name = incoming.class_name;
+        } else if (!incoming.class_name.empty() &&
+                   stored.class_name != incoming.class_name) {
+            stored.class_name.clear();
+        }
     } else if (stored.kind != incoming.kind || stored.class_name != incoming.class_name ||
                stored.method_name != incoming.method_name ||
                stored.closure_proto != incoming.closure_proto) {
@@ -105,6 +114,30 @@ void merge_meta(Meta& stored, const Meta& incoming) {
         stored.pointee_known = false;
     }
     stored.dynamic = was_dynamic || incoming.dynamic;
+}
+
+// Array element markers kept in Meta::class_name: an object array is
+// "Class[]", an `any` pack is "<any>", and arrays of primitives use these
+// tags so indexing knows the element shape (an empty class means a raw i64).
+const char* const kStringElement = "<string>";
+const char* const kFloatElement = "<float>";
+const char* const kBoolElement = "<bool>";
+
+// the shape of one element of an array with the given element marker
+Meta array_element_meta(const std::string& element_class) {
+    Meta result;
+    if (element_class == kStringElement) {
+        result.kind = Kind::String;
+    } else if (element_class == kFloatElement) {
+        result.kind = Kind::Float;
+    } else if (element_class == kBoolElement) {
+        result.kind = Kind::Bool;
+    } else if (element_class.size() > 2 &&
+               element_class.compare(element_class.size() - 2, 2, "[]") == 0) {
+        result.kind = Kind::Object;
+        result.class_name = element_class.substr(0, element_class.size() - 2);
+    }
+    return result;
 }
 
 long long bits_of(double value) {
@@ -359,6 +392,16 @@ Meta Emitter::meta_for_declared_type(const std::string& type) const {
         result.kind = Kind::Box;
         result.dynamic = true;
         return result;
+    }
+    // an array of primitives remembers its element kind for indexing
+    if (type.find('*') == std::string::npos && type.find('[') != std::string::npos) {
+        if (base == "string" || base == "char") {
+            result.class_name = kStringElement;
+        } else if (base == "f32" || base == "f64" || base == "f16") {
+            result.class_name = kFloatElement;
+        } else if (base == "bool") {
+            result.class_name = kBoolElement;
+        }
     }
     // a bare generic parameter has no static kind
     if (base.size() == 1 && std::isupper(static_cast<unsigned char>(base[0]))) {
@@ -2326,11 +2369,13 @@ bool Emitter::compile_function(int proto_index, std::string& error) {
                 if (source.class_name == "<any>") {
                     result.pointee_kind = Kind::Box;
                     result.pointee_known = true;
-                } else if (source.class_name.size() > 2 &&
-                           source.class_name.compare(source.class_name.size() - 2, 2, "[]") == 0) {
-                    result.pointee_kind = Kind::Object;
-                    result.pointee_class = source.class_name.substr(0, source.class_name.size() - 2);
-                    result.pointee_known = true;
+                } else {
+                    Meta element = array_element_meta(source.class_name);
+                    if (element.kind != Kind::Int) {
+                        result.pointee_kind = element.kind;
+                        result.pointee_class = element.class_name;
+                        result.pointee_known = true;
+                    }
                 }
                 break;
             }
@@ -2469,7 +2514,11 @@ bool Emitter::compile_function(int proto_index, std::string& error) {
                         return fail("adding an array to a non-array is not supported");
                     }
                     std::string element_class = meta[static_cast<size_t>(eval_depth)].class_name;
-                    if (element_class != meta[static_cast<size_t>(eval_depth + 1)].class_name) {
+                    const std::string& right_class =
+                        meta[static_cast<size_t>(eval_depth + 1)].class_name;
+                    if (element_class.empty()) {
+                        element_class = right_class;
+                    } else if (!right_class.empty() && element_class != right_class) {
                         element_class.clear();
                     }
                     push(concat_arrays(a, b), Kind::Array);
@@ -3652,22 +3701,47 @@ bool Emitter::compile_function(int proto_index, std::string& error) {
                         builder.CreateGEP(i64_type, memory, ConstantInt::get(i64_type, index + 2)));
                 }
                 std::string element_class;
+                Kind element_kind = Kind::Int;
                 bool uniform = count > 0;
                 for (int index = 0; index < count; index++) {
                     const Meta& element = meta[static_cast<size_t>(base + index)];
-                    if (element.kind != Kind::Object ||
-                        (!element_class.empty() && element.class_name != element_class)) {
+                    if (element.kind == Kind::Object) {
+                        if (index > 0 && element_kind != Kind::Object) {
+                            uniform = false;
+                            break;
+                        }
+                        if (!element_class.empty() && element.class_name != element_class) {
+                            uniform = false;
+                            break;
+                        }
+                        element_class = element.class_name;
+                        element_kind = Kind::Object;
+                    } else if (element.kind == Kind::String || element.kind == Kind::Float ||
+                               element.kind == Kind::Bool) {
+                        if (index > 0 && element.kind != element_kind) {
+                            uniform = false;
+                            break;
+                        }
+                        element_kind = element.kind;
+                    } else {
                         uniform = false;
                         break;
                     }
-                    element_class = element.class_name;
                 }
                 builder.CreateStore(builder.CreatePtrToInt(memory, i64_type), temp(base));
                 meta[static_cast<size_t>(base)] = Meta{};
                 meta[static_cast<size_t>(base)].kind = Kind::Array;
-                // an array of one object class remembers its element class
-                if (uniform && !element_class.empty()) {
-                    meta[static_cast<size_t>(base)].class_name = element_class + "[]";
+                // a uniform literal remembers its element shape
+                if (uniform) {
+                    if (element_kind == Kind::Object && !element_class.empty()) {
+                        meta[static_cast<size_t>(base)].class_name = element_class + "[]";
+                    } else if (element_kind == Kind::String) {
+                        meta[static_cast<size_t>(base)].class_name = kStringElement;
+                    } else if (element_kind == Kind::Float) {
+                        meta[static_cast<size_t>(base)].class_name = kFloatElement;
+                    } else if (element_kind == Kind::Bool) {
+                        meta[static_cast<size_t>(base)].class_name = kBoolElement;
+                    }
                 }
                 eval_depth = base + 1;
                 break;
@@ -3789,14 +3863,8 @@ bool Emitter::compile_function(int proto_index, std::string& error) {
                     result_meta.kind = Kind::Box;
                     result_meta.dynamic = true;
                 } else {
-                    const std::string& container_class =
-                        meta[static_cast<size_t>(eval_depth)].class_name;
-                    if (container_class.size() > 2 &&
-                        container_class.compare(container_class.size() - 2, 2, "[]") == 0) {
-                        result_meta.kind = Kind::Object;
-                        result_meta.class_name =
-                            container_class.substr(0, container_class.size() - 2);
-                    }
+                    result_meta = array_element_meta(
+                        meta[static_cast<size_t>(eval_depth)].class_name);
                 }
                 meta[static_cast<size_t>(eval_depth)] = result_meta;
                 eval_depth++;

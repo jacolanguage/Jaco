@@ -1,0 +1,6 @@
+[package]
+name = "payload"
+kind = "shared"
+main = "source/main.ja"
+sources = ["source"]
+targets = ["llvm"]

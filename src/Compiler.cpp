@@ -1630,7 +1630,8 @@ void Compiler::compile_expression(const NodePtr& expression) {
                     break;
                 case ResolvedKind::None: {
                     std::string suggestion = suggest_name(expression->name);
-                    std::string message = "line " + std::to_string(expression->line) +
+                    int error_line = expression->line > 0 ? expression->line : current_line;
+                    std::string message = "line " + std::to_string(error_line) +
                                           ": undefined name '" + expression->name + "'";
                     if (!suggestion.empty()) {
                         message += " (did you mean '" + suggestion + "'?)";
@@ -1789,12 +1790,29 @@ void Compiler::compile_expression(const NodePtr& expression) {
             compile_inc_dec(expression);
             break;
         case NodeKind::Ternary: {
+            // A ternary joins two paths into one slot. When one branch is a
+            // float and the other an integer, both paths must store the same
+            // representation (the native backend keeps one static kind per
+            // slot), so cast the branches to f64.
+            auto float_like = [&](const NodePtr& node) {
+                if (!node) return false;
+                if (node->kind == NodeKind::FloatLit) return true;
+                std::optional<TypeRef> type = expression_type(node);
+                return type && (type->name == "f16" || type->name == "f32" ||
+                                type->name == "f64");
+            };
+            bool float_branches = float_like(expression->children[1]) ||
+                                  float_like(expression->children[2]);
+            TypeRef as_float;
+            as_float.name = "f64";
             compile_expression(expression->children[0]);
             int else_jump = emit_jump(OpCode::JumpIfFalse);
             compile_expression(expression->children[1]);
+            if (float_branches) emit_numeric_cast(as_float);
             int end_jump = emit_jump(OpCode::Jump);
             patch_jump(else_jump);
             compile_expression(expression->children[2]);
+            if (float_branches) emit_numeric_cast(as_float);
             patch_jump(end_jump);
             break;
         }
@@ -2779,7 +2797,8 @@ void Compiler::compile_member(const NodePtr& Node) {
             // name the whole expression but quote the missing part first, so
             // the message and the caret both point at it
             std::string suggestion = suggest_name(path[0]);
-            std::string message = "line " + std::to_string(Node->line) +
+            int error_line = Node->line > 0 ? Node->line : current_line;
+            std::string message = "line " + std::to_string(error_line) +
                                   ": undefined name '" + path[0] + "' (used in '" + joined + "')";
             if (!suggestion.empty()) {
                 message += " (did you mean '" + suggestion + "'?)";

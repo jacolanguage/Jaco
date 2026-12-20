@@ -1,0 +1,5 @@
+[package]
+name = "victim"
+main = "source/main.ja"
+sources = ["source"]
+targets = ["llvm"]

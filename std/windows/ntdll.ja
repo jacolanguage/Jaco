@@ -1,0 +1,112 @@
+// ntdll: the native API under kernel32 - status codes, image sections,
+// process queries and the loader entry points. Most NTSTATUS values are
+// negative i32 values; test them with nt_success or compare against the
+// STATUS_ constants (the hex form is in the comment).
+import std/windows
+
+namespace std {
+    namespace windows {
+        typedef i32 NTSTATUS;
+
+        struct UNICODE_STRING {
+            u16 Length;
+            u16 MaximumLength;
+            LPWSTR Buffer;
+        }
+
+        // process_basic_information is a 48-byte buffer on x64
+        struct PROCESS_BASIC_INFORMATION {
+            LPVOID Reserved1;
+            LPVOID PebBaseAddress;
+            LPVOID Reserved2_0;
+            LPVOID Reserved2_1;
+            ULONG_PTR UniqueProcessId;
+            LPVOID Reserved3;
+        }
+
+        const i32 PROCESS_BASIC_INFORMATION_SIZE = 48;
+        const i32 PROCESS_BASIC_EXIT_STATUS = 0;
+        const i32 PROCESS_BASIC_PEB_ADDRESS = 8;
+        const i32 PROCESS_BASIC_UNIQUE_PROCESS_ID = 24;
+
+        extern "C" from "ntdll" {
+            // memory sections (the API behind CreateFileMapping/MapViewOfFile)
+            NTSTATUS NtCreateSection(LPVOID section, u32 access, LPVOID attributes,
+                LPVOID maximum_size, u32 page_protection,
+                u32 allocation_attributes, HANDLE file);
+            NTSTATUS NtMapViewOfSection(HANDLE section, HANDLE process, LPVOID base_address,
+                u64 zero_bits, u64 commit_size, LPVOID section_offset,
+                LPVOID view_size, u32 inherit_disposition,
+                u32 allocation_type, u32 page_protection);
+            NTSTATUS NtUnmapViewOfSection(HANDLE process, LPVOID base_address);
+            NTSTATUS NtClose(HANDLE handle);
+
+            // process and memory queries
+            NTSTATUS NtQueryInformationProcess(HANDLE process, u32 info_class, LPVOID info,
+                u32 size, LPVOID returned);
+            NTSTATUS NtQueryVirtualMemory(HANDLE process, LPVOID address, u32 info_class,
+                LPVOID info, u64 size, LPVOID returned);
+            NTSTATUS NtQuerySystemInformation(u32 info_class, LPVOID info, u32 size,
+                LPVOID returned);
+
+            // loader
+            NTSTATUS LdrLoadDll(LPCWSTR search_path, LPVOID flags, LPVOID module_name,
+                LPVOID module);
+            NTSTATUS LdrGetProcedureAddress(HANDLE module, LPVOID name, u32 ordinal,
+                LPVOID address);
+            NTSTATUS LdrUnloadDll(HANDLE module);
+            void RtlInitUnicodeString(LPVOID destination, LPCWSTR source);
+
+            // status helpers
+            u32 RtlNtStatusToDosError(NTSTATUS status);
+        }
+
+        // NT_SUCCESS: a status with the highest bit clear (>= 0) is a success
+        fn nt_success(i32 status) -> bool {
+            return status >= 0;
+        }
+
+        // section access rights (the DesiredAccess of NtCreateSection)
+        const u32 SECTION_QUERY = 0x0001;
+        const u32 SECTION_MAP_WRITE = 0x0002;
+        const u32 SECTION_MAP_READ = 0x0004;
+        const u32 SECTION_MAP_EXECUTE = 0x0008;
+        const u32 SECTION_EXTEND_SIZE = 0x0010;
+        const u32 SECTION_ALL_ACCESS = 0xF001F;
+
+        // allocation attributes (what kind of section)
+        const u32 SEC_FILE = 0x800000;
+        const u32 SEC_IMAGE = 0x1000000;
+        const u32 SEC_PROTECTED_IMAGE = 0x2000000;
+        const u32 SEC_RESERVE = 0x4000000;
+        const u32 SEC_COMMIT = 0x8000000;
+        const u32 SEC_NOCACHE = 0x10000000;
+        const u32 SEC_WRITECOMBINE = 0x40000000;
+        const u32 SEC_LARGE_PAGES = 0x80000000;
+
+        // the InheritDisposition of NtMapViewOfSection
+        const u32 VIEW_SHARE = 1;
+        const u32 VIEW_UNMAP = 2;
+
+        // NtQueryInformationProcess classes
+        const u32 PROCESS_INFO_BASIC = 0;
+        const u32 PROCESS_INFO_WOW64 = 26;
+        const u32 PROCESS_INFO_IMAGE_FILE_NAME = 27;
+        const u32 PROCESS_INFO_IMAGE_INFORMATION = 45;
+
+        // NtQueryVirtualMemory classes
+        const u32 MEMORY_INFO_BASIC = 0;
+
+        // NTSTATUS values as the i32 a function returns (hex in the comment)
+        const i32 STATUS_SUCCESS = 0;
+        const i32 STATUS_INVALID_HANDLE = -1073741816;        // 0xC0000008
+        const i32 STATUS_INVALID_PARAMETER = -1073741811;     // 0xC000000D
+        const i32 STATUS_NOT_MAPPED_VIEW = -1073741799;       // 0xC0000019
+        const i32 STATUS_ACCESS_DENIED = -1073741790;         // 0xC0000022
+        const i32 STATUS_BUFFER_TOO_SMALL = -1073741789;      // 0xC0000023
+        const i32 STATUS_PROCEDURE_NOT_FOUND = -1073741702;   // 0xC000007A
+        const i32 STATUS_DLL_NOT_FOUND = -1073741515;         // 0xC0000135
+        const i32 STATUS_DLL_INIT_FAILED = -1073741502;       // 0xC0000142
+        const i32 STATUS_IMAGE_ALREADY_LOADED = -1073741554;  // 0xC000010E
+    }
+}

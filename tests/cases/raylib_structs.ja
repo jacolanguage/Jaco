@@ -1,5 +1,5 @@
-#define RAYLIB_LIBRARY "test_ports/raylib.dll"
-#define RAYLIB_IMPORT_LIBRARY "test_ports/raylibdll.lib"
+#define RAYLIB_LIBRARY "raylib.dll"
+#define RAYLIB_IMPORT_LIBRARY "raylibdll.lib"
 
 struct Color { u8 r; u8 g; u8 b; u8 a; }
 struct Vector2 { f32 x; f32 y; }

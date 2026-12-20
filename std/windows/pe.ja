@@ -1,0 +1,141 @@
+// pe: the layout of a mapped PE image (a module in memory or a file's bytes),
+// read through the buffer helpers. Offsets follow the Windows PE format:
+// the DOS header holds e_lfanew, then the NT signature, the file header and
+// the optional header (PE32 or PE32+), then the section table.
+import std/windows
+
+namespace std {
+    namespace windows {
+        const i32 PE_DOS_LFANEW = 0x3C;
+        const i32 PE_SIGNATURE_SIZE = 4;
+        const i32 PE_FILE_HEADER_SIZE = 20;
+        const i32 PE_OPTIONAL_HEADER = 24;          // from the e_lfanew offset
+        const i32 PE_FILE_SECTION_COUNT = 2;        // in the file header
+        const i32 PE_FILE_OPTIONAL_SIZE = 16;
+        const i32 PE_OPTIONAL_ENTRY_POINT = 16;
+        const i32 PE_OPTIONAL_IMAGE_BASE = 24;      // 8 bytes in PE32+, 4 in PE32
+        const i32 PE_OPTIONAL_IMAGE_BASE_32 = 28;
+        const i32 PE_OPTIONAL_SIZE_OF_IMAGE = 56;
+        const i32 PE_OPTIONAL_SIZE_OF_HEADERS = 60;
+        const i32 PE_SECTION_HEADER_SIZE = 40;
+        const i32 PE_SECTION_NAME_SIZE = 8;
+        const i32 PE_SECTION_VIRTUAL_SIZE = 8;
+        const i32 PE_SECTION_VIRTUAL_ADDRESS = 12;
+        const i32 PE_SECTION_RAW_SIZE = 16;
+        const i32 PE_SECTION_RAW_POINTER = 20;
+        const i32 PE_SECTION_CHARACTERISTICS = 36;
+
+        const u16 PE32_MAGIC = 0x10B;
+        const u16 PE32_PLUS_MAGIC = 0x20B;
+
+        const u32 IMAGE_SCN_CNT_CODE = 0x00000020;
+        const u32 IMAGE_SCN_MEM_EXECUTE = 0x20000000;
+        const u32 IMAGE_SCN_MEM_READ = 0x40000000;
+        const u32 IMAGE_SCN_MEM_WRITE = 0x80000000;
+
+        fn pe_lfanew(i64 image) -> i32 {
+            return peek_i32(image, PE_DOS_LFANEW);
+        }
+
+        fn pe_file_header(i64 image) -> i32 {
+            return pe_lfanew(image) + PE_SIGNATURE_SIZE;
+        }
+
+        fn pe_optional_header(i64 image) -> i32 {
+            return pe_lfanew(image) + PE_OPTIONAL_HEADER;
+        }
+
+        fn pe_magic(i64 image) -> u16 {
+            return peek_u16(image, pe_optional_header(image));
+        }
+
+        fn pe_is_64(i64 image) -> bool {
+            return pe_magic(image) == PE32_PLUS_MAGIC;
+        }
+
+        fn pe_section_count(i64 image) -> u16 {
+            return peek_u16(image, pe_file_header(image) + PE_FILE_SECTION_COUNT);
+        }
+
+        fn pe_optional_size(i64 image) -> u16 {
+            return peek_u16(image, pe_file_header(image) + PE_FILE_OPTIONAL_SIZE);
+        }
+
+        fn pe_section_table(i64 image) -> i32 {
+            return pe_optional_header(image) + (i32)pe_optional_size(image);
+        }
+
+        fn pe_section_entry(i64 image, i32 index) -> i32 {
+            return pe_section_table(image) + index * PE_SECTION_HEADER_SIZE;
+        }
+
+        fn pe_entry_point(i64 image) -> u32 {
+            return peek_u32(image, pe_optional_header(image) + PE_OPTIONAL_ENTRY_POINT);
+        }
+
+        fn pe_image_base(i64 image) -> i64 {
+            if (pe_is_64(image)) {
+                return peek_i64(image, pe_optional_header(image) + PE_OPTIONAL_IMAGE_BASE);
+            }
+            return (i64)peek_u32(image, pe_optional_header(image) + PE_OPTIONAL_IMAGE_BASE_32);
+        }
+
+        fn pe_size_of_image(i64 image) -> u32 {
+            return peek_u32(image, pe_optional_header(image) + PE_OPTIONAL_SIZE_OF_IMAGE);
+        }
+
+        fn pe_size_of_headers(i64 image) -> u32 {
+            return peek_u32(image, pe_optional_header(image) + PE_OPTIONAL_SIZE_OF_HEADERS);
+        }
+
+        fn pe_section_virtual_address(i64 image, i32 index) -> u32 {
+            return peek_u32(image, pe_section_entry(image, index) + PE_SECTION_VIRTUAL_ADDRESS);
+        }
+
+        fn pe_section_virtual_size(i64 image, i32 index) -> u32 {
+            return peek_u32(image, pe_section_entry(image, index) + PE_SECTION_VIRTUAL_SIZE);
+        }
+
+        fn pe_section_raw_size(i64 image, i32 index) -> u32 {
+            return peek_u32(image, pe_section_entry(image, index) + PE_SECTION_RAW_SIZE);
+        }
+
+        fn pe_section_raw_pointer(i64 image, i32 index) -> u32 {
+            return peek_u32(image, pe_section_entry(image, index) + PE_SECTION_RAW_POINTER);
+        }
+
+        fn pe_section_characteristics(i64 image, i32 index) -> u32 {
+            return peek_u32(image, pe_section_entry(image, index) + PE_SECTION_CHARACTERISTICS);
+        }
+
+        // the section name is at most 8 bytes and may fill them all (no NUL)
+        fn pe_section_name(i64 image, i32 index) -> string {
+            i32 entry = pe_section_entry(image, index);
+            string name = "";
+            i32 offset = 0;
+            while (offset < PE_SECTION_NAME_SIZE) {
+                u32 code = peek_u32(image, entry + offset) & 0xFF;
+                if (code == 0) {
+                    break
+                }
+                name = name + (char)code;
+                offset = offset + 1;
+            }
+            return name;
+        }
+
+        // index of the first section whose characteristics contain every bit of
+        // `wanted` (e.g. IMAGE_SCN_MEM_EXECUTE), or -1
+        fn pe_find_section(i64 image, u32 wanted) -> i32 {
+            i32 count = (i32)pe_section_count(image);
+            i32 index = 0;
+            while (index < count) {
+                if ((pe_section_characteristics(image, index) & wanted) == wanted) {
+                    return index
+                }
+                index = index + 1;
+            }
+            return -1
+        }
+    }
+}

@@ -1,4 +1,4 @@
-extern "C" from "test_ports/raylib.dll" {
+extern "C" from "raylib.dll" {
     void InitWindow(i32 width, i32 height, string title);
     bool WindowShouldClose();
     void BeginDrawing();

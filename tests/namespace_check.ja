@@ -1,4 +1,4 @@
-import test_ports/raylib
+import raylib
 
 fn main() -> i32 {
     InitWindow(640, 360, "game")

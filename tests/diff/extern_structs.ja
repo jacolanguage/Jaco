@@ -6,8 +6,8 @@
 #define C_LIBRARY "libc.so.6"
 #endif
 
-#define RAYLIB_LIBRARY "test_ports/raylib.dll"
-#define RAYLIB_IMPORT_LIBRARY "test_ports/raylibdll.lib"
+#define RAYLIB_LIBRARY "raylib.dll"
+#define RAYLIB_IMPORT_LIBRARY "raylibdll.lib"
 
 struct DivT { i32 quot; i32 rem; }
 struct Vector2 { f32 x; f32 y; }

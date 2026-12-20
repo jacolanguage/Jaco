@@ -1,0 +1,13 @@
+// The injection test's target: a plain process that stays alive until the
+// injector stops it (or the safety timeout runs out).
+import std/windows/kernel32
+
+using namespace std.windows;
+
+fn main() -> i32 {
+    u32 start = GetTickCount();
+    while (GetTickCount() - start < 30000) {
+        Sleep(100);
+    }
+    return 0
+}

@@ -84,6 +84,31 @@ def main():
     check(result.returncode == 0 and "triple: 42" in result.stdout,
           "build with a path dependency", result.stdout + result.stderr)
 
+    # a workspace root's build directories apply to every member, even when a
+    # member sets its own
+    workspace = BUILD / "workspace"
+    write(workspace / "jaco.toml",
+          "[workspace]\nmembers = [\"one\", \"two\"]\n\n[package]\n"
+          "name = \"ws\"\nversion = \"0.1.0\"\n"
+          "output = \"out\"\nbin_output = \"out/bin\"\nobj_output = \"out/obj\"\n")
+    write(workspace / "one" / "jaco.toml",
+          "[package]\nname = \"one\"\nmain = \"source/main.ja\"\nsources = [\"source\"]\n"
+          "targets = [\"llvm\"]\nbin_output = \"member-bin\"\n")
+    write(workspace / "one" / "source" / "main.ja", "fn main() -> i32 { return 0 }\n")
+    write(workspace / "two" / "jaco.toml",
+          "[package]\nname = \"two\"\nmain = \"source/main.ja\"\nsources = [\"source\"]\n"
+          "targets = [\"llvm\"]\n")
+    write(workspace / "two" / "source" / "main.ja", "fn main() -> i32 { return 0 }\n")
+    result = run([jaco, "build"], workspace)
+    detail = result.stdout + result.stderr
+    if "LLVM support was not compiled in" not in detail:
+        exe_suffix = ".exe" if os.name == "nt" else ""
+        check(result.returncode == 0
+              and (workspace / "out" / "bin" / ("one" + exe_suffix)).exists()
+              and (workspace / "out" / "bin" / ("two" + exe_suffix)).exists()
+              and not (workspace / "one" / "member-bin").exists(),
+              "workspace members follow the root's build directories", detail)
+
     # jaco init creates a TOML manifest
     fresh = BUILD / "fresh"
     result = run([jaco, "init", "fresh"], BUILD)

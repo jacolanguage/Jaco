@@ -1,7 +1,0 @@
-fn main() -> i32 {
-    i64[] values = __new_array(4)
-    values[0] = 7
-    values[1] = 9
-    __writeln(values[0] + values[1])
-    return 0
-}

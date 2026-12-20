@@ -1,20 +1,3 @@
-// Everything Windows: import this to get the core types and every DLL module.
+// Everything Windows: kept for programs that import std/windows/mod.
+// std/windows.ja now globs this whole directory, so this is a single import.
 import std/windows
-import std/windows/kernel32
-import std/windows/user32
-import std/windows/gdi32
-import std/windows/advapi32
-import std/windows/shell32
-import std/windows/comctl32
-import std/windows/comdlg32
-import std/windows/ole32
-import std/windows/oleaut32
-import std/windows/crt
-import std/windows/ws2_32
-import std/windows/winmm
-import std/windows/shlwapi
-import std/windows/version
-import std/windows/psapi
-import std/windows/dwmapi
-import std/windows/uxtheme
-import std/windows/wininet

@@ -7,11 +7,11 @@ import std/raylib/raylib
 
 #ifndef RAYLIB_LIBRARY
 #ifdef JACO_OS_WINDOWS
-#define RAYLIB_LIBRARY "test_ports/raylib.dll"
-#define RAYLIB_IMPORT_LIBRARY "test_ports/raylibdll.lib"
+#define RAYLIB_LIBRARY "raylib.dll"
+#define RAYLIB_IMPORT_LIBRARY "raylibdll.lib"
 #else
-#define RAYLIB_LIBRARY "test_ports/libraylib.so"
-#define RAYLIB_IMPORT_LIBRARY "test_ports/libraylib.so"
+#define RAYLIB_LIBRARY "libraylib.so"
+#define RAYLIB_IMPORT_LIBRARY "libraylib.so"
 #endif
 #endif
 

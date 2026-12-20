@@ -682,7 +682,19 @@ std::string build_fingerprint(const std::string& manifest,
     return std::to_string(hash);
 }
 
-int command_build(const std::vector<std::string>& args) {
+// Build directories a workspace root hands to its members. A set (non-empty)
+// path is resolved against the root directory so every member writes to the
+// same place, like one shared target directory.
+struct WorkspaceBuildDirectories {
+    std::string directory;
+    std::string output;
+    std::string bin_output;
+    std::string obj_output;
+    std::string bc_output;
+};
+
+int command_build(const std::vector<std::string>& args,
+                  const WorkspaceBuildDirectories* workspace_directories = nullptr) {
     std::string manifest;
     std::string backend;
     std::string profile_name;
@@ -729,6 +741,26 @@ int command_build(const std::vector<std::string>& args) {
     }
     ProjectConfig config = load_project(manifest);
     std::string project_directory = directory_of(manifest);
+    if (workspace_directories) {
+        // the workspace root's explicit build directories apply to every
+        // member; they are relative to the root, not to the member
+        auto resolve = [&](const std::string& path) {
+            return std::filesystem::absolute(join_path(workspace_directories->directory, path))
+                .lexically_normal().string();
+        };
+        if (!workspace_directories->output.empty()) {
+            config.output = resolve(workspace_directories->output);
+        }
+        if (!workspace_directories->bin_output.empty()) {
+            config.bin_output = resolve(workspace_directories->bin_output);
+        }
+        if (!workspace_directories->obj_output.empty()) {
+            config.obj_output = resolve(workspace_directories->obj_output);
+        }
+        if (!workspace_directories->bc_output.empty()) {
+            config.bc_output = resolve(workspace_directories->bc_output);
+        }
+    }
     // a library dependency builds this project again; a cycle or a repeated
     // path must not recurse forever
     static std::set<std::string> building_projects;
@@ -752,6 +784,14 @@ int command_build(const std::vector<std::string>& args) {
     const bool shared_library = config.kind == "shared";
     // a workspace root builds every member first
     if (!config.workspace_members.empty()) {
+        WorkspaceBuildDirectories member_directories;
+        // absolute: the member build changes the working directory
+        member_directories.directory =
+            std::filesystem::absolute(project_directory).lexically_normal().string();
+        if (config.output_set) member_directories.output = config.output;
+        if (config.bin_output_set) member_directories.bin_output = config.bin_output;
+        if (config.obj_output_set) member_directories.obj_output = config.obj_output;
+        if (config.bc_output_set) member_directories.bc_output = config.bc_output;
         for (const std::string& member : config.workspace_members) {
             std::string member_manifest = join_path(member, "jaco.toml");
             if (!std::filesystem::exists(member_manifest)) {
@@ -774,7 +814,7 @@ int command_build(const std::vector<std::string>& args) {
             std::filesystem::path previous = std::filesystem::current_path();
             std::error_code ignored;
             std::filesystem::current_path(member, ignored);
-            int code = command_build(member_args);
+            int code = command_build(member_args, &member_directories);
             std::filesystem::current_path(previous, ignored);
             if (code != 0) {
                 return code;

@@ -1,6 +1,6 @@
 import std/io
 
-extern "C" from "test_ports/raylib.dll" {
+extern "C" from "raylib.dll" {
     i32 GetFPS();
     bool IsWindowReady();
 }

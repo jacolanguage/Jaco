@@ -1,0 +1,357 @@
+// Module stomping proof of concept for the Win32 bindings.
+//
+// The injector starts victim.exe (a process it owns), then:
+//   1. loads winmm.dll into it with a normal remote thread,
+//   2. finds winmm's .text section from its PE headers,
+//   3. overwrites the start of .text with a 12-byte stub
+//          mov rax, LoadLibraryA
+//          jmp rax
+//      (a thread's parameter arrives in rcx, so LoadLibraryA gets it),
+//   4. starts a remote thread at the stomped address with payload.dll's path,
+//   5. restores .text and stops the victim.
+// The payload's dll_main writes payload.loaded, which is the pass check.
+// Nothing outside the process this program starts is touched.
+import std/windows
+import std/windows/kernel32
+import std/windows/ntdll
+import std/windows/pe
+
+using namespace std.windows;
+
+const string MARKER_FILE = "payload.loaded";
+const string STOMP_MODULE = "winmm.dll";
+const string PAYLOAD_FILE = "payload.dll";
+const string VICTIM_FILE = "RobloxPlayerBeta.exe";
+
+fn main() -> i32 {
+    return run_test()
+}
+
+// --- small helpers ---------------------------------------------------------
+
+fn executable_path() -> string {
+    i64 buffer = alloc(MAX_PATH + 8);
+    zero(buffer, MAX_PATH + 8);
+    GetModuleFileNameA(0, buffer, MAX_PATH);
+    // the string may point into the buffer on the native backend, so the
+    // buffer stays alive for the rest of the program
+    return peek_string(buffer, 0)
+}
+
+fn directory_of(string path) -> string {
+    i32 index = path.Length - 1;
+    while (index >= 0 && path[index] != "\\") {
+        index = index - 1;
+    }
+    string directory = "";
+    i32 position = 0;
+    while (position < index) {
+        directory = directory + path[position];
+        position = position + 1;
+    }
+    return directory
+}
+
+fn last_error_text(string what) -> string {
+    return what + " failed, error " + (string)GetLastError()
+}
+
+// a remote buffer holding `size` bytes copied from `data`
+fn remote_bytes(HANDLE process, i64 data, i64 size) -> i64 {
+    i64 remote = VirtualAllocEx(process, 0, size, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
+    if (remote == 0) {
+        return 0
+    }
+    i64 written = alloc(8);
+    zero(written, 8);
+    WriteProcessMemory(process, remote, data, size, written);
+    free(written);
+    return remote
+}
+
+fn remote_string(HANDLE process, string text) -> i64 {
+    i64 size = text.Length + 1;
+    i64 local = alloc(size + 8);
+    zero(local, size + 8);
+    poke_string(local, 0, text);
+    i64 remote = remote_bytes(process, local, size);
+    free(local);
+    return remote
+}
+
+// the base address of a module loaded in a process
+fn module_base(u32 pid, string name) -> i64 {
+    HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPMODULE | TH32CS_SNAPMODULE32, pid);
+    if (snapshot == INVALID_HANDLE_VALUE) {
+        return 0
+    }
+    i64 entry = module_entry_new();
+    i64 base = 0;
+    if (Module32First(snapshot, entry) != 0) {
+        do {
+            if (lstrcmpiA(module_entry_name(entry), name) == 0) {
+                base = module_entry_base(entry);
+                break
+            }
+        } while (Module32Next(snapshot, entry) != 0)
+    }
+    free(entry);
+    CloseHandle(snapshot);
+    return base
+}
+
+// the address of `procedure` as the target process sees it: the module's base
+// there plus the offset in our copy (the same system DLL, only relocated)
+fn remote_procedure(u32 pid, string module, string procedure) -> i64 {
+    i64 target = module_base(pid, module);
+    if (target == 0) {
+        return 0
+    }
+    HMODULE local = GetModuleHandleA(module);
+    if (local == 0) {
+        return 0
+    }
+    i64 found = GetProcAddress(local, procedure);
+    if (found == 0) {
+        return 0
+    }
+    return target + (found - local)
+}
+
+// [address, size] of a module's executable section in a process, [] on failure
+fn module_text(HANDLE process, i64 base) -> i64[] {
+    i64 headers = alloc(4096);
+    zero(headers, 4096);
+    i64 read = alloc(8);
+    if (ReadProcessMemory(process, base, headers, 4096, read) == 0) {
+        free(read);
+        free(headers);
+        return []
+    }
+    free(read);
+    i32 index = -1;
+    i32 count = (i32)pe_section_count(headers);
+    i32 current = 0;
+    while (current < count) {
+        if (pe_section_name(headers, current) == ".text") {
+            index = current;
+            break
+        }
+        current = current + 1;
+    }
+    if (index < 0) {
+        index = pe_find_section(headers, IMAGE_SCN_MEM_EXECUTE);
+    }
+    if (index < 0) {
+        free(headers);
+        return []
+    }
+    i64 address = base + (i64)pe_section_virtual_address(headers, index);
+    i64 size = (i64)pe_section_raw_size(headers, index);
+    free(headers);
+    return [address, size]
+}
+
+// 48 B8 <address> FF E0  =  mov rax, address; jmp rax
+fn stomp_stub(i64 address) -> i64 {
+    i64 stub = alloc(32);
+    zero(stub, 32);
+    poke_i32(stub, 0, 0xB848);
+    poke_i32(stub, 2, (i32)(address & 0xFFFFFFFF));
+    poke_i32(stub, 6, (i32)(address >> 32));
+    poke_i32(stub, 10, 0xE0FF);
+    return stub
+}
+
+// the entry point RVA of an image file, read by mapping it as an image
+// section with the native API (no loader, so nothing runs)
+fn image_entry_point(string path) -> u32 {
+    HANDLE file = CreateFileA(path, GENERIC_READ, FILE_SHARE_READ, 0, OPEN_EXISTING, 0, 0);
+    if (file == INVALID_HANDLE_VALUE) {
+        return 0
+    }
+    i64 section = alloc(8);
+    zero(section, 8);
+    NTSTATUS status = NtCreateSection(section, SECTION_MAP_READ, 0, 0, PAGE_READONLY,
+                                      SEC_IMAGE, file);
+    CloseHandle(file);
+    if (!nt_success(status)) {
+        free(section);
+        return 0
+    }
+    i64 base = alloc(8);
+    zero(base, 8);
+    i64 view_size = alloc(8);
+    zero(view_size, 8);
+    i64 offset = alloc(8);
+    zero(offset, 8);
+    HANDLE process = GetCurrentProcess();
+    status = NtMapViewOfSection(peek_i64(section, 0), process, base, 0, 0, offset,
+                                view_size, VIEW_SHARE, 0, PAGE_READONLY);
+    u32 entry = 0;
+    if (nt_success(status)) {
+        entry = pe_entry_point(peek_i64(base, 0));
+        NtUnmapViewOfSection(process, peek_i64(base, 0));
+    }
+    NtClose(peek_i64(section, 0));
+    free(offset);
+    free(view_size);
+    free(base);
+    free(section);
+    return entry
+}
+
+// --- the test --------------------------------------------------------------
+
+fn run_test() -> i32 {
+    DeleteFileA(MARKER_FILE);
+    i32 result = 0;
+
+    __writeln("[1] starting the victim");
+    string directory = directory_of(executable_path());
+    string victim_path = directory + "\\" + VICTIM_FILE;
+    string command = "\"" + victim_path + "\"";
+    i64 startup = alloc(STARTUPINFOA_SIZE);
+    zero(startup, STARTUPINFOA_SIZE);
+    poke_i32(startup, 0, STARTUPINFOA_SIZE);   // cb
+    i64 info = alloc(PROCESS_INFORMATION_SIZE);
+    zero(info, PROCESS_INFORMATION_SIZE);
+    if (CreateProcessA(0, command, 0, 0, 0, 0, 0, 0, startup, info) == 0) {
+        __writeln(last_error_text("CreateProcessA"));
+        free(startup);
+        free(info);
+        return 1
+    }
+    u32 pid = peek_u32(info, 16);
+    HANDLE process = peek_i64(info, 0);
+    CloseHandle(peek_i64(info, 8));
+    free(startup);
+    free(info);
+    __writeln("[2] victim pid " + (string)pid);
+    Sleep(300);
+
+    u32 access = PROCESS_CREATE_THREAD | PROCESS_VM_OPERATION | PROCESS_VM_WRITE |
+    PROCESS_VM_READ | PROCESS_QUERY_INFORMATION;
+    HANDLE target = OpenProcess(access, 0, pid);
+    if (target == 0) {
+        __writeln(last_error_text("OpenProcess"));
+        TerminateProcess(process, 1);
+        CloseHandle(process);
+        return 1
+    }
+
+    // load the module to stomp with an ordinary remote thread
+    __writeln("[3] loading " + STOMP_MODULE + " in the victim");
+    i64 load_library = remote_procedure(pid, "kernel32.dll", "LoadLibraryA");
+    if (load_library == 0) {
+        __writeln("cannot find LoadLibraryA in the victim");
+        TerminateProcess(process, 1);
+        CloseHandle(target);
+        CloseHandle(process);
+        return 1
+    }
+    i64 module_name = remote_string(target, STOMP_MODULE);
+    HANDLE loader = CreateRemoteThread(target, 0, 0, load_library, module_name, 0, 0);
+    if (loader == 0) {
+        __writeln(last_error_text("CreateRemoteThread(LoadLibraryA)"));
+        TerminateProcess(process, 1);
+        CloseHandle(target);
+        CloseHandle(process);
+        return 1
+    }
+    WaitForSingleObject(loader, 10000);
+    CloseHandle(loader);
+    VirtualFreeEx(target, module_name, 0, MEM_RELEASE);
+
+    i64 stomp_base = module_base(pid, STOMP_MODULE);
+    if (stomp_base == 0) {
+        __writeln(STOMP_MODULE + " did not load in the victim");
+        TerminateProcess(process, 1);
+        CloseHandle(target);
+        CloseHandle(process);
+        return 1
+    }
+    i64[] text = module_text(target, stomp_base);
+    if (text.Length < 2) {
+        __writeln("cannot find " + STOMP_MODULE + "'s .text section");
+        TerminateProcess(process, 1);
+        CloseHandle(target);
+        CloseHandle(process);
+        return 1
+    }
+    i64 text_address = text[0];
+    i64 text_size = text[1];
+    __writeln("[4] .text at " + (string)text_address + ", " + (string)text_size + " bytes");
+
+    // keep the original code so the module can be restored
+    i32 stub_size = 12;
+    i64 original = alloc(32);
+    zero(original, 32);
+    i64 read = alloc(8);
+    zero(read, 8);
+    ReadProcessMemory(target, text_address, original, stub_size, read);
+
+    i64 old_protect = alloc(8);
+    zero(old_protect, 8);
+    if (VirtualProtectEx(target, text_address, stub_size, PAGE_EXECUTE_READWRITE,
+            old_protect) == 0) {
+        __writeln(last_error_text("VirtualProtectEx"));
+        result = 1;
+    } else {
+        i64 stub = stomp_stub(load_library);
+        WriteProcessMemory(target, text_address, stub, stub_size, read);
+        FlushInstructionCache(target, text_address, stub_size);
+        free(stub);
+
+        // run the stomped stub with the payload path as its parameter
+        string payload_file = directory + "\\" + PAYLOAD_FILE;
+        u32 entry = image_entry_point(payload_file);
+        __writeln("[5] running the stomped stub (payload entry " + (string)entry + ")");
+        if (entry == 0) {
+            __writeln("cannot read " + PAYLOAD_FILE + "'s entry point");
+            result = 1;
+        }
+        i64 payload_path = remote_string(target, payload_file);
+        HANDLE worker = CreateRemoteThread(target, 0, 0, text_address, payload_path, 0, 0);
+        i64 payload_base = 0;
+        if (worker == 0) {
+            __writeln(last_error_text("CreateRemoteThread(stub)"));
+        } else {
+            WaitForSingleObject(worker, 10000);
+            i64 code = alloc(8);
+            zero(code, 8);
+            GetExitCodeThread(worker, code);
+            payload_base = peek_i64(code, 0);
+            free(code);
+            CloseHandle(worker);
+        }
+        VirtualFreeEx(target, payload_path, 0, MEM_RELEASE);
+
+        // put the module back the way it was
+        WriteProcessMemory(target, text_address, original, stub_size, read);
+        i64 restored = alloc(8);
+        zero(restored, 8);
+        VirtualProtectEx(target, text_address, stub_size, peek_u32(old_protect, 0),
+            restored);
+        FlushInstructionCache(target, text_address, stub_size);
+        free(restored);
+
+        u32 attributes = GetFileAttributesA(MARKER_FILE);
+        bool marker = attributes != 0xFFFFFFFF;
+        if (payload_base != 0 && marker) {
+            __writeln("[6] PASS: payload loaded at " + (string)payload_base);
+        } else {
+            __writeln("[6] FAIL: payload base " + (string)payload_base +
+                ", marker " + (marker ? "yes" : "no"));
+            result = 1;
+        }
+    }
+
+    free(old_protect);
+    free(read);
+    free(original);
+    TerminateProcess(process, 0);
+    CloseHandle(target);
+    CloseHandle(process);
+    return result
+}

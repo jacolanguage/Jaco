@@ -47,6 +47,12 @@ struct ProjectConfig {
     std::string bin_output;
     std::string obj_output;
     std::string bc_output;
+    // whether the manifest set the key explicitly; a workspace member only
+    // inherits the root's build directories when it has its own defaults
+    bool output_set = false;
+    bool bin_output_set = false;
+    bool obj_output_set = false;
+    bool bc_output_set = false;
     // everything listed here is built (llvm and/or bytecode); `target` is the
     // old single-target setting still honored when this is empty
     std::vector<std::string> targets;

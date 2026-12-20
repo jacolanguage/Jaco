@@ -85,11 +85,12 @@ free(buffer);
 with a real API.
 
 `std/windows/` binds the Win32 API: the shared types, constants and buffer
-helpers are in `std/windows.ja`, and each DLL has its own module under
-`std/windows/` (`kernel32`, `user32`, `gdi32`, `advapi32`, `shell32`,
-`comctl32`, `comdlg32`, `ole32`, `oleaut32`, `ws2_32`, `winmm`, `shlwapi`,
-`version`, `psapi`, `dwmapi`, `uxtheme`, `wininet`); `import std/windows/mod`
-pulls in all of them.
+helpers are in `std/windows/core.ja`, and each DLL has its own module under
+`std/windows/` (`kernel32`, `user32`, `gdi32`, `advapi32`, `ntdll`,
+`shell32`, `comctl32`, `comdlg32`, `ole32`, `oleaut32`, `ws2_32`, `winmm`,
+`shlwapi`, `version`, `psapi`, `dwmapi`, `uxtheme`, `wininet`, plus `pe` for
+PE image headers). `std/windows.ja` globs the whole directory
+(`import std/windows/*`), so `import std/windows` pulls in all of them.
 
 
 ## Comments

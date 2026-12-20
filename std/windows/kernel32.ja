@@ -103,9 +103,15 @@ namespace windows {
         void ExitProcess(u32 exit_code);
         HANDLE CreateThread(LPVOID attributes, i64 stack_size, LPVOID start,
                             LPVOID parameter, u32 flags, LPVOID thread_id);
+        HANDLE CreateRemoteThread(HANDLE process, LPVOID attributes, u64 stack_size,
+                                  LPVOID start, LPVOID parameter, u32 flags,
+                                  LPVOID thread_id);
         u32 ResumeThread(HANDLE thread);
         u32 SuspendThread(HANDLE thread);
         BOOL TerminateThread(HANDLE thread, u32 exit_code);
+        BOOL GetThreadContext(HANDLE thread, LPVOID context);
+        BOOL SetThreadContext(HANDLE thread, LPVOID context);
+        u32 QueueUserAPC(LPVOID function, HANDLE thread, u64 data);
         u32 WaitForSingleObject(HANDLE object, u32 millis);
         u32 WaitForMultipleObjects(u32 count, LPVOID handles, BOOL wait_all, u32 millis);
         void Sleep(u32 millis);
@@ -132,15 +138,18 @@ namespace windows {
 
         // modules and handles
         HMODULE GetModuleHandleA(char* name);
+        HMODULE GetModuleHandleW(LPCWSTR name);
         HMODULE LoadLibraryA(char* name);
-        LPVOID GetProcAddress(HMODULE library, char* name);
+        HMODULE LoadLibraryW(LPCWSTR name);
         BOOL FreeLibrary(HMODULE library);
+        LPVOID GetProcAddress(HMODULE library, char* name);
         BOOL CloseHandle(HANDLE object);
         BOOL DuplicateHandle(HANDLE process, HANDLE source, HANDLE target_process,
                              LPVOID target, u32 access, BOOL inherit, u32 options);
         u32 GetLastError();
         void SetLastError(u32 code);
         u32 GetModuleFileNameA(HMODULE module, i8* name, u32 size);
+        u32 GetModuleFileNameW(HMODULE module, i16* name, u32 size);
 
         // console
         HANDLE GetStdHandle(u32 which);
@@ -223,6 +232,12 @@ namespace windows {
         LPVOID VirtualAlloc(LPVOID address, u64 size, u32 type, u32 protect);
         BOOL VirtualFree(LPVOID address, u64 size, u32 type);
         BOOL VirtualProtect(LPVOID address, u64 size, u32 protect, LPVOID old);
+        LPVOID VirtualAllocEx(HANDLE process, LPVOID address, u64 size, u32 type,
+                             u32 protect);
+        BOOL VirtualFreeEx(HANDLE process, LPVOID address, u64 size, u32 type);
+        BOOL VirtualProtectEx(HANDLE process, LPVOID address, u64 size, u32 protect,
+                              LPVOID old);
+        BOOL FlushInstructionCache(HANDLE process, LPVOID address, u64 size);
         void RtlMoveMemory(LPVOID destination, LPVOID source, u64 length);
         void RtlZeroMemory(LPVOID destination, u64 length);
         void GetSystemInfo(LPVOID info);
@@ -340,7 +355,21 @@ namespace windows {
 
     // process, thread and wait
     const u32 PROCESS_ALL_ACCESS = 0x1FFFFF;
+    const u32 PROCESS_TERMINATE = 0x0001;
+    const u32 PROCESS_CREATE_THREAD = 0x0002;
+    const u32 PROCESS_VM_OPERATION = 0x0008;
+    const u32 PROCESS_VM_READ = 0x0010;
+    const u32 PROCESS_VM_WRITE = 0x0020;
+    const u32 PROCESS_DUP_HANDLE = 0x0040;
+    const u32 PROCESS_QUERY_INFORMATION = 0x0400;
+    const u32 PROCESS_QUERY_LIMITED_INFORMATION = 0x1000;
     const u32 THREAD_ALL_ACCESS = 0x1FFFFF;
+    const u32 THREAD_TERMINATE = 0x0001;
+    const u32 THREAD_SUSPEND_RESUME = 0x0002;
+    const u32 THREAD_GET_CONTEXT = 0x0008;
+    const u32 THREAD_SET_CONTEXT = 0x0010;
+    const u32 THREAD_QUERY_INFORMATION = 0x0040;
+    const u32 THREAD_QUERY_LIMITED_INFORMATION = 0x0800;
     const u32 SYNCHRONIZE = 0x00100000;
     const u32 STILL_ACTIVE = 259;
     const u32 CREATE_SUSPENDED = 4;
@@ -390,8 +419,16 @@ namespace windows {
     // memory
     const u32 MEM_COMMIT = 0x1000;
     const u32 MEM_RESERVE = 0x2000;
+    const u32 MEM_DECOMMIT = 0x4000;
     const u32 MEM_RELEASE = 0x8000;
+    const u32 MEM_FREE = 0x10000;
+    const u32 MEM_PRIVATE = 0x20000;
+    const u32 MEM_MAPPED = 0x40000;
     const u32 MEM_RESET = 0x80000;
+    const u32 MEM_TOP_DOWN = 0x100000;
+    const u32 MEM_WRITE_WATCH = 0x200000;
+    const u32 MEM_PHYSICAL = 0x400000;
+    const u32 MEM_IMAGE = 0x1000000;
     const u32 MEM_LARGE_PAGES = 0x20000000;
     const u32 PAGE_NOACCESS = 1;
     const u32 PAGE_READONLY = 2;
@@ -450,6 +487,29 @@ namespace windows {
 
     // a critical section is opaque: allocate CRITICAL_SECTION_SIZE bytes
     const i32 CRITICAL_SECTION_SIZE = 40;
+
+    // context (x64): allocate CONTEXT_SIZE bytes, set ContextFlags first
+    const i32 CONTEXT_SIZE = 1232;
+    const i32 CONTEXT_FLAGS = 48;
+    const i32 CONTEXT_RAX = 120;
+    const i32 CONTEXT_RCX = 128;
+    const i32 CONTEXT_RDX = 136;
+    const i32 CONTEXT_RBX = 144;
+    const i32 CONTEXT_RSP = 152;
+    const i32 CONTEXT_RBP = 160;
+    const i32 CONTEXT_R8 = 184;
+    const i32 CONTEXT_R9 = 192;
+    const i32 CONTEXT_RIP = 248;
+    const u32 CONTEXT_CONTROL = 0x100001;
+    const u32 CONTEXT_INTEGER = 0x100002;
+    const u32 CONTEXT_FULL = 0x10000B;
+
+    fn context_new(u32 flags) -> i64 {
+        i64 context = alloc(CONTEXT_SIZE);
+        zero(context, CONTEXT_SIZE);
+        poke_i32(context, CONTEXT_FLAGS, (i32)flags);
+        return context;
+    }
 
     // toolhelp snapshots
     const u32 TH32CS_SNAPHEAPLIST = 1;

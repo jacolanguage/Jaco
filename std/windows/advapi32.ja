@@ -24,6 +24,22 @@ namespace windows {
         i32 HighPart;
     }
 
+    struct LUID_AND_ATTRIBUTES {
+        LUID Luid;
+        u32 Attributes;
+    }
+
+    struct TOKEN_PRIVILEGES {
+        u32 PrivilegeCount;
+        LUID_AND_ATTRIBUTES Privilege;
+    }
+
+    // token_privileges is a 16-byte buffer: count at 0, LUID at 4, attributes at 12
+    const i32 TOKEN_PRIVILEGES_SIZE = 16;
+    const i32 TOKEN_PRIVILEGES_COUNT = 0;
+    const i32 TOKEN_PRIVILEGES_LUID = 4;
+    const i32 TOKEN_PRIVILEGES_ATTRIBUTES = 12;
+
     extern "C" from "advapi32" using "advapi32.lib" {
         // registry
         LSTATUS RegOpenKeyExA(HKEY key, char* subkey, u32 options, u32 access, LPVOID result);
@@ -56,6 +72,9 @@ namespace windows {
         BOOL GetTokenInformation(HANDLE token, i32 kind, LPVOID info, u32 size,
                                  LPVOID returned);
         BOOL LookupPrivilegeValueA(char* system, char* name, LPVOID luid);
+        BOOL AdjustTokenPrivileges(HANDLE token, BOOL disable_all, LPVOID new_state,
+                                   u32 buffer_length, LPVOID previous,
+                                   LPVOID return_length);
 
         // services
         HANDLE OpenSCManagerA(char* machine, char* database, u32 access);
@@ -111,6 +130,12 @@ namespace windows {
     // tokens
     const u32 TOKEN_QUERY = 8;
     const u32 TOKEN_ADJUST_PRIVILEGES = 0x20;
+    const u32 SE_PRIVILEGE_ENABLED = 2;
+    const u32 SE_PRIVILEGE_REMOVED = 4;
+    const string SE_DEBUG_NAME = "SeDebugPrivilege";
+    const string SE_SHUTDOWN_NAME = "SeShutdownPrivilege";
+    const string SE_BACKUP_NAME = "SeBackupPrivilege";
+    const string SE_RESTORE_NAME = "SeRestorePrivilege";
     const i32 TokenElevation = 20;
     const i32 TokenUser = 1;
     const i32 TokenGroups = 2;

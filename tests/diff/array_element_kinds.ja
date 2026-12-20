@@ -1,0 +1,14 @@
+fn join(string[] items) -> string {
+    string out = ""
+    foreach (item in items) { out = out + item + "|" }
+    return out
+}
+
+fn main() -> i32 {
+    __writeln(join(["a", "b", "c"]))
+    f64[] xs = [1.5, 2.5]
+    __writeln(xs[0] + xs[1])
+    bool[] flags = [true, false]
+    if (flags[0] && !flags[1]) { __writeln("flags ok") }
+    return 0
+}

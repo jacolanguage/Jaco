@@ -1,6 +1,11 @@
+[workspace]
+members = ["payload", "victim", "injector"]
+
 [package]
-name = "proj"
-kind = "shared"
-main = "source/proj.ja"
-sources = ["source"]
-targets = ["llvm"]
+name = "serpent"
+version = "0.1.0"
+
+output = "build"
+bin_output = "build/dist"
+obj_output = "build/obj"
+bc_output  = "build/bc"

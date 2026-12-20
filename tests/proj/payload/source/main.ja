@@ -1,0 +1,12 @@
+import std/windows
+import std/windows/kernel32
+import std/windows/user32
+
+using namespace std.windows
+using namespace std
+
+fn dll_main(HINSTANCE instance, DWORD reason, LPVOID reserved) -> void {
+    if (reason == windows::DLL_PROCESS_ATTACH) {
+        MessageBoxA(nullref, "injected", "nigger123", 0)
+    }
+}

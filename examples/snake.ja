@@ -1,4 +1,4 @@
-import test_ports/raylib
+import raylib
 
 using namespace raylib;
 
@@ -90,7 +90,6 @@ fn main(i32 argc, i8** argv) -> i32 {
                         if (next_x == food_x && next_y == food_y) {
                             score++
                             if (length < capacity - 1) { length++ }
-                            if (speed > 4) { speed-- }
                             food_x = GetRandomValue(0, cols - 1)
                             food_y = GetRandomValue(0, rows - 1)
                         }

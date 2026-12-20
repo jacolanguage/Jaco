@@ -295,6 +295,14 @@ ProjectConfig load_project(const std::string& path) {
         config.bin_output = text_field("bin_output", config.bin_output);
         config.obj_output = text_field("obj_output", config.obj_output);
         config.bc_output = text_field("bc_output", config.bc_output);
+        auto is_string_field = [&table](const std::string& key) {
+            const TomlValue* found = table.find(key);
+            return found && found->is_string();
+        };
+        config.output_set = is_string_field("output");
+        config.bin_output_set = is_string_field("bin_output");
+        config.obj_output_set = is_string_field("obj_output");
+        config.bc_output_set = is_string_field("bc_output");
         config.repository = text_field("repository", config.repository);
         config.description = text_field("description", config.description);
         config.license = text_field("license", config.license);
@@ -401,6 +409,7 @@ ProjectConfig load_project(const std::string& path) {
         config.version = json_string(root, "version", config.version);
         config.main = json_string(root, "main", config.main);
         config.output = json_string(root, "output", config.output);
+        config.output_set = root.object_data.find("output") != root.object_data.end();
         config.target = json_string(root, "target", config.target);
         config.kind = json_string(root, "kind", config.kind);
         auto sources = root.object_data.find("sources");

@@ -1,8 +1,5 @@
 [package]
-name = "app"
+name = "injector"
 main = "source/main.ja"
 sources = ["source"]
 targets = ["llvm"]
-
-[dependencies]
-proj = { path = ".." }

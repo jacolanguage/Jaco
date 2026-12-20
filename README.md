@@ -175,6 +175,11 @@ test_dir = "tests"                   # jaco test
 install_dir = "build/bin"            # jaco install
 ```
 
+A workspace root's `output`, `bin_output`, `obj_output` and `bc_output` apply
+to every member (resolved against the root), so one build directory can
+collect the artifacts of the whole workspace; a member's own settings for
+those keys are overridden.
+
 `jaco test` runs every `*.ja` under the test directory on the VM (a test
 passes when it exits 0), and `jaco install` copies the built executable into
 the install directory (`~/.jaco/bin` by default). `jaco fetch` writes a
@@ -238,7 +243,7 @@ core (`__write`, `__input`, `__read_file`, `__os`, `__pow`, ... installed by the
 | `std/random` | `random` class: `next`, `below`, `between`, `fraction`, `chance`, `choice` |
 | `std/fs` | `fs::read_file`, `fs::write_file`, `fs::exists` |
 | `std/os` | `os::name`, `os::is_windows`, `os::is_linux`, `os::is_macos` |
-| `std/windows` | Win32 API bindings: shared types and buffer helpers in `std/windows.ja`; one module per DLL under `std/windows/` - `kernel32`, `user32`, `gdi32`, `advapi32`, `shell32`, `comctl32`, `comdlg32`, `ole32`, `oleaut32`, `crt` (the UCRT streams), `ws2_32`, `winmm`, `shlwapi`, `version`, `psapi`, `dwmapi`, `uxtheme`, `wininet`; `import std/windows/mod` for everything, `using namespace std::windows;` for unqualified names |
+| `std/windows` | Win32 API bindings: shared types and buffer helpers in `std/windows/core.ja`; one module per DLL under `std/windows/` - `kernel32`, `user32`, `gdi32`, `advapi32`, `ntdll`, `shell32`, `comctl32`, `comdlg32`, `ole32`, `oleaut32`, `crt` (the UCRT streams), `ws2_32`, `winmm`, `shlwapi`, `version`, `psapi`, `dwmapi`, `uxtheme`, `wininet`, `pe` (PE image helpers); `std/windows.ja` globs the directory, so `import std/windows` is everything, and `using namespace std::windows;` gives unqualified names |
 
 Imports are file-based: `import std/io` pulls in `std/io.ja`, and
 `import lib/util` pulls in `lib/util.ja` relative to the importing file (or a

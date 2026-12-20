@@ -1,0 +1,13 @@
+fn main() -> i32 {
+    f64 x = 0.25
+    f64 low = x > 1 ? x : 1
+    __writeln(low)
+    f64 high = x > 0.1 ? x : 1
+    __writeln(high)
+    f64 up = x > 1 ? 1 : x
+    __writeln(up)
+    i64 n = 3
+    f64 mixed = n > 10 ? 0.5 : n
+    __writeln(mixed)
+    return 0
+}

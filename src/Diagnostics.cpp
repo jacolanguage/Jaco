@@ -243,6 +243,10 @@ void report_diagnostic(const std::string& source_path, const std::string& messag
         if (line_number > 0) std::cerr << ":" << line_number;
         if (column_number > 0) std::cerr << ":" << column_number;
         std::cerr << "\n";
+    } else if (line_number > 0) {
+        std::cerr << styled("dim", "  --> ") << "line " << line_number;
+        if (column_number > 0) std::cerr << ", column " << column_number;
+        std::cerr << "\n";
     }
     if (line_number <= 0 || source_path.empty()) {
         return;
